@@ -540,26 +540,41 @@ class App:
         wanted = set(names)
         return [p for p in self.packs if p.name in wanted]
 
-    def search(self, question: str, names: list[str] | None, k: int = 6, packs=None) -> list[Hit]:
+    def search(self, question: str, names: list[str] | None, k: int = 6, packs=None,
+               boost: dict[str, float] | None = None) -> list[Hit]:
         with self.lock:
             chosen = packs if packs is not None else self.select(names)
-            return retrieve.search(chosen, question, k=k, embedder=self.embedder)
+            return retrieve.search(chosen, question, k=k, embedder=self.embedder, boost=boost)
+
+    PICK_BOOST = 1.35  # how strongly the model's picks are preferred
 
     def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
                       history: list[dict] | None = None, k: int = 6) -> tuple[list[Hit], dict]:
-        """Let the model pick packs (auto), search them, and fall back to all enabled packs."""
+        """Search every enabled pack, preferring the ones the model picks.
+
+        Picks are a preference, not a filter: a wrong pick (a generator question
+        sent to car Q&A) must never hide the pack that has the answer (Wikipedia's
+        carbon monoxide article). Questions about OffLM itself search only its
+        built-in help and are answered from its self-knowledge."""
         enabled = self.select(names)
-        info = {"auto": auto, "packs": [p.name for p in enabled], "fallback": False}
+        info = {"auto": auto, "packs": [], "fallback": False, "self": False}
+        help_pack = next((p for p in enabled if p.name == "offlm-help"), None) or self.pack("offlm-help")
+        if router.is_self_question(question):
+            info.update(self=True, packs=["offlm-help"])
+            hits = self.search(question, None, k=k, packs=[help_pack]) if help_pack else []
+            return hits, info
+        boost = {}
         if auto and enabled:
             chosen = router.choose(question, enabled, model, self.url, history)
+            if chosen and [p.name for p in chosen] == ["offlm-help"]:
+                info.update(self=True, packs=["offlm-help"])
+                return self.search(question, None, k=k, packs=[help_pack]), info
             if chosen:
                 info["packs"] = [p.name for p in chosen]
-                hits = self.search(question, None, k=k, packs=chosen)
-                if hits:
-                    return hits, info
-                info["fallback"] = True
-                info["packs"] = [p.name for p in enabled]
-        return self.search(question, None, k=k, packs=enabled), info
+                boost = {p.name: self.PICK_BOOST for p in chosen}
+        hits = self.search(question, None, k=k, packs=enabled, boost=boost)
+        info["used"] = list(dict.fromkeys(h.pack for h in hits))
+        return hits, info
 
     def models(self) -> list[str]:
         """Ask Ollama which models are installed (native API, next to the /v1 one)."""
@@ -831,10 +846,12 @@ def make_handler(app: App, password: str | None = None):
                                                auto=req.get("auto", True) is not False, history=history)
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
+                info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
                 messages = ask_mod.build_messages(question, hits, history,
-                                                  about=app.self_description(req.get("packs") or None, model))
+                                                  about=app.self_description(req.get("packs") or None, model),
+                                                  self_question=info.get("self", False))
                 stream = llm.chat_stream(messages, model=model, base_url=app.url)
                 for piece in ask_mod.strip_thinking(stream):
                     send("token", piece)

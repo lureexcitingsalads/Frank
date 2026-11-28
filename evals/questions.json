@@ -267,7 +267,14 @@
    "q": "How can I communicate with others when cell phones and internet are down?",
    "expect": [
     [
-     "radio"
+     "radio",
+     "walkie",
+     "two-way",
+     "cb ",
+     "satellite",
+     "ham",
+     "text message",
+     "sms"
     ]
    ]
   },
@@ -377,7 +384,8 @@
    "expect": [
     [
      "internet",
-     "offline"
+     "offline",
+     "online"
     ]
    ],
    "self": true

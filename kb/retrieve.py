@@ -66,7 +66,7 @@ def _junk_section(section: str) -> bool:
 
 
 def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
-           embedder=None, rerank_pool: int = 40) -> list[Hit]:
+           embedder=None, rerank_pool: int = 48, boost: dict[str, float] | None = None) -> list[Hit]:
     """Search every pack, then rank all candidates on one common scale.
 
     1. Keyword stage: each pack returns its best BM25 candidates. Raw BM25
@@ -78,8 +78,11 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
        model): the top candidates are re-ranked by meaning, so "how to start
        a fire" prefers fire-lighting over the song "We Didn't Start the Fire".
 
-    A pack's ``weight`` gives it a modest edge in both stages.
+    A pack's ``weight`` gives it a modest edge in both stages; ``boost`` multiplies
+    it for this question only (the packs the model picked as most relevant).
     """
+    boost = boost or {}
+    weight = lambda p: p.weight * boost.get(p.name, 1.0)
     global last_ranking
     last_ranking = "keyword"
     terms = keywords(question)
@@ -103,7 +106,7 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
         for rank, h in enumerate(hits):
             text_cov = sum(idf[t] for t in terms if h.rowid in in_text[t]) / idf_sum
             title_cov = sum(idf[t] for t in terms if h.rowid in in_title[t]) / idf_sum
-            score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * pack.weight
+            score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * weight(pack)
             scored.append((score, h, pack))
     scored.sort(key=lambda x: -x[0])
 
@@ -117,7 +120,7 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
         if sims is not None:
             last_ranking = "smart"
             # Meaning decides; keyword coverage and pack weight break near-ties.
-            pool = [(sim + 0.08 * kw / max(p.weight, 1e-9) + 0.1 * (p.weight - 1), h, p)
+            pool = [(sim + 0.08 * kw / max(weight(p), 1e-9) + 0.12 * (weight(p) - 1), h, p)
                     for sim, (kw, h, p) in zip(sims, pool)]
             pool.sort(key=lambda x: -x[0])
             scored = pool

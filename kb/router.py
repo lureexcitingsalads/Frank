@@ -19,8 +19,9 @@ ROUTER_PROMPT = """You choose which knowledge sources to search to answer a ques
 Pick the 1 to 4 most relevant sources from the list, best first.
 Include the general encyclopedia when the question is general knowledge, about a
 definition, history, science or a famous thing, or when you are unsure.
-If the question is about OffLM itself (this assistant: its packs/repositories/library,
-models, settings, health, updates or how to use it), pick offlm-help.
+If the question is about you, the assistant, or OffLM itself (its packs/repositories/
+library, models, settings, health, updates, what it can or can't do, how to use it),
+pick ONLY offlm-help.
 Reply with JSON only, like {"packs": ["name1", "name2"]}."""
 
 # Descriptions for packs whose manifest has none (packs built before this existed).
@@ -41,6 +42,8 @@ _KNOWN = [
     (r"^superuser", "Q&A: computers, Windows, software, hardware troubleshooting"),
     (r"^(askubuntu|unix\.)", "Q&A: Linux, Ubuntu, command line, shell"),
     (r"(mdwiki|medicine|wikimed)", "Medical and health encyclopedia, first aid"),
+    (r"(prepper|prepar|post-disaster|disaster|emergenc|survival|zimgit)",
+     "Emergency preparedness and survival guides: power outages, water, food storage, shelter, first aid, disasters"),
     (r"gutenberg", "Classic books and literature (Project Gutenberg)"),
 ]
 
@@ -56,6 +59,23 @@ def friendly_title(pack) -> str:
     if title.endswith("(MediaWiki dump)") or title == pack.name:
         return _FRIENDLY.get(pack.name, title.replace(" (MediaWiki dump)", ""))
     return title
+
+
+_SELF = [
+    re.compile(r"\boff ?lm\b", re.I),
+    # "what can't you do", "who are you", "how do you work", "are you working"
+    re.compile(r"^\W*(what|who|how|are|can|do|does|why|where)\b[^?]{0,25}\b(you|your|yourself)\b[^?]{0,25}\??\W*$", re.I),
+    # "what repositories/packs do we have downloaded", "what's installed"
+    re.compile(r"\b(what|which|how many|list)\b.{0,40}\b(packs?|repositor\w*|librar\w*|databases?|knowledge|models?)\b"
+               r".{0,40}\b(have|got|installed|downloaded|built|available|using)\b", re.I),
+    re.compile(r"\b(what|which)\b.{0,30}\b(installed|downloaded)\b", re.I),
+]
+
+
+def is_self_question(question: str) -> bool:
+    """Questions about the assistant itself, recognised without asking the model."""
+    q = question.strip()
+    return len(q) < 160 and any(p.search(q) for p in _SELF)
 
 
 def describe(pack) -> str:

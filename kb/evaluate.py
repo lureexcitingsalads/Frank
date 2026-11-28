@@ -155,7 +155,8 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         t_search = time.time() - start
         try:
             about = app.self_description(None, model) if hasattr(app, "self_description") else None
-            answer = "".join(ask.strip_thinking(llm.chat_stream(ask.build_messages(t["q"], hits, about=about),
+            answer = "".join(ask.strip_thinking(llm.chat_stream(ask.build_messages(t["q"], hits, about=about,
+                                                                                   self_question=info.get("self", False)),
                                                                 model=model, base_url=app.url)))
         except llm.LLMUnavailable as e:
             raise RuntimeError(f"The answer model isn't reachable ({e}). Fix 'Model server' in the health check.")
@@ -177,7 +178,8 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         report["results"].append({
             "id": t["id"], "q": t["q"], "topic": t.get("topic", ""), "origin": t["origin"], "passed": passed,
             "facts_ok": ok_facts, "missing_facts": missing_facts, "pack_ok": pack_ok, "cited": cited,
-            "judge": g, "gap": bool(gap), "looked_in": info["packs"], "fallback": info["fallback"],
+            "judge": g, "gap": bool(gap), "looked_in": info["packs"] or info.get("used", []),
+            "fallback": info.get("fallback", False), "used": info.get("used", []),
             "sources": [f"{h.pack}: {h.title}" + (f" > {h.section}" if h.section else "") for h in hits],
             "answer": answer, "seconds": round(time.time() - start, 1), "search_seconds": round(t_search, 1),
         })
@@ -250,7 +252,7 @@ def to_markdown(r: dict) -> str:
         if j.get("verdict") == "bad":
             why.append("judge: bad")
         lines.append(f"\n### {x['q']}\n- why: {', '.join(why) or '?'}"
-                     f"\n- looked in: {', '.join(x['looked_in'])}{' (fallback to all)' if x['fallback'] else ''}"
+                     f"\n- picked: {', '.join(x['looked_in']) or 'none'} · sources from: {', '.join(x.get('used') or []) or '-'}"
                      f"\n- top sources: {'; '.join(x['sources'][:3]) or 'none'}"
                      f"\n- judge: {json.dumps(j) if j else 'n/a'}"
                      f"\n- answer: {x['answer'][:600].strip()}")

@@ -224,6 +224,15 @@
    "installed": "^(my|own|home|household)",
    "get": "Make a packs-src folder with your appliance and vehicle manuals, insurance policies, medical notes, contacts and how-tos for your home",
    "topics": "my manual appliance warranty insurance policy furnace water heater model owner's manual contact phone number account"
+  },
+  {
+   "id": "kiwix-prepper",
+   "name": "Kiwix preparedness collections (post-disaster, water, food, medicine)",
+   "kind": "kiwix",
+   "kiwix": "post-disaster",
+   "installed": "prepper|prepar|post-disaster|disaster|emergenc|survival|zimgit",
+   "size": "varies",
+   "topics": "emergency disaster power outage blackout water purify food storage preserve shelter heat cold generator first aid evacuation survival"
   }
  ]
 }

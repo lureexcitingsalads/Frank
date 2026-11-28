@@ -347,9 +347,10 @@ async function doAsk(question) {
   }
   if (routed && routed.auto) {
     const r = document.createElement("div"); r.className = "routed";
-    r.innerHTML = routed.fallback
-      ? `🔎 The picked packs had nothing, so all ${routed.packs.length} were searched`
-      : `🔎 Looked in: <b>${routed.titles.map(esc).join("</b>, <b>")}</b>`;
+    const used = (routed.used_titles || []).filter(t => !routed.titles.includes(t));
+    r.innerHTML = routed.self ? `🔎 About OffLM itself`
+      : (routed.titles.length ? `🔎 Preferred: <b>${routed.titles.map(esc).join("</b>, <b>")}</b>` : `🔎 Searched all packs`)
+        + (used.length ? ` · also used: ${used.map(esc).join(", ")}` : "");
     m.appendChild(r);
   }
   if (hits.length) m.appendChild(sourceCards(hits, id));

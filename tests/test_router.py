@@ -77,17 +77,21 @@ class RouterTests(unittest.TestCase):
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))
         self.assertIsNone(router.choose("anything", self.packs, "m", "http://127.0.0.1:9/v1"))
 
-    def test_server_falls_back_when_chosen_packs_find_nothing(self):
+    def test_picks_are_a_preference_not_a_filter(self):
         from kb import server
         app = server.App(Path(self.tmp.name), "m", self.url)
         try:
+            # A wrong pick must not hide the pack that has the answer.
             FakeRouterLLM.reply = '{"packs": ["programming-starter"]}'
             hits, info = app.routed_search("diesel compression ignition", None, "m", auto=True)
-            self.assertTrue(info["fallback"])  # programming notes know nothing about diesels
+            self.assertEqual(info["packs"], ["programming-starter"])
             self.assertIn("Diesel engine", [h.title for h in hits])
-            FakeRouterLLM.reply = '{"packs": ["enwiki"]}'
-            hits, info = app.routed_search("diesel compression ignition", None, "m", auto=True)
-            self.assertEqual((info["packs"], info["fallback"]), (["enwiki"], False))
+            # Questions about OffLM itself go to its manual, without asking the model.
+            FakeRouterLLM.seen.clear()
+            hits, info = app.routed_search("What can't you do?", None, "m", auto=True)
+            self.assertTrue(info["self"])
+            self.assertTrue(all(h.pack == "offlm-help" for h in hits))
+            self.assertEqual(FakeRouterLLM.seen, [])
         finally:
             for p in app.packs:
                 p.close()
