@@ -21,6 +21,10 @@ import time
 from pathlib import Path
 
 from . import ollama_api, settings
+
+
+class Cancelled(Exception):
+    """Raised inside an in-process task (quality tests) when Cancel is pressed."""
 from . import zim as zim_mod
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -111,6 +115,11 @@ class Builder:
             if item["id"] in busy:
                 return False
             self.queue.append({**item, "overwrite": overwrite})
+            # Automatic tests (after an update) step aside for anything the user starts.
+            yield_now = (self.current is not None and self.current.get("yields") and not item.get("yields"))
+            if yield_now:
+                self._cancelled = True
+                self.current["yielded"] = True
         self._wake.set()
         return True
 
@@ -122,10 +131,13 @@ class Builder:
         return self.enqueue({"id": "portable:setup", "kind": "portable", "pack": None, "path": "",
                              "label": "Prepare this folder for a USB drive (downloads Python + Ollama)"})
 
-    def enqueue_task(self, job_id: str, label: str, fn, on_success=None) -> bool:
-        """Run fn(log) -> (ok, message) in the background like a build (updates, undo)."""
+    def enqueue_task(self, job_id: str, label: str, fn, on_success=None, yields: bool = False,
+                     cancellable: bool = True) -> bool:
+        """Run fn(log) -> (ok, message) in the background like a build (updates, tests).
+        ``yields``: stop it as soon as the user starts something else (automatic tests).
+        ``cancellable``: False for updates, which must not stop half-way."""
         return self.enqueue({"id": job_id, "kind": "task", "label": label, "pack": None, "path": "",
-                             "fn": fn, "on_success": on_success})
+                             "fn": fn, "on_success": on_success, "yields": yields, "cancellable": cancellable})
 
     def enqueue_pull(self, model: str, url: str | None = None) -> bool:
         return self.enqueue({"id": f"pull:{model}", "kind": "pull", "label": f"Download model {model}",
@@ -136,6 +148,8 @@ class Builder:
             if job_id and self.current and self.current["id"] != job_id:
                 self.queue = collections.deque(j for j in self.queue if j["id"] != job_id)
                 return
+            if self.current and self.current.get("cancellable") is False:
+                return  # an update must finish (it undoes itself if it fails)
             self._cancelled = True
             proc = self._proc
         if proc and proc.poll() is None:
@@ -196,6 +210,8 @@ class Builder:
                         job["log"].append(line)
             ok = not self._cancelled
             message = "Cancelled" if self._cancelled else f"{job['model']} is ready"
+            if self._cancelled:
+                ok = False
         except RuntimeError as e:
             message = str(e)
         with self._lock:
@@ -206,11 +222,17 @@ class Builder:
 
     def _run_task(self, job: dict):
         def log(line):
+            if self._cancelled and job.get("cancellable", True):
+                raise Cancelled()  # tasks log between steps, so this is where they stop
             with self._lock:
                 job["log"].append(str(line))
                 job["progress"] = str(line)
         try:
             ok, message = job["fn"](log)
+        except Cancelled:
+            ok = False
+            message = ("Stopped so your build could start. Run the tests again when you like."
+                       if job.get("yielded") else "Cancelled")
         except Exception as e:
             ok, message = False, f"Unexpected error: {e}"
         with self._lock:

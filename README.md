@@ -138,14 +138,19 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
 
 ### Phone and tablet
 
-In ⚙ Setup, turn on **Phone & tablet access** by choosing a password. Setup then
-shows the address to open on your phone (same Wi-Fi), e.g. `http://192.168.1.50:8765/`.
-The phone asks for the password (any username works); the PC itself never needs it.
-In Chrome's menu, **Add to Home screen** gives it an app icon.
+1. On the PC: **⚙ Setup → Phone & tablet → 📱 Connect a phone**. A QR code appears.
+2. On the phone: point the **camera** at the code and tap the link. OffLM opens, already
+   signed in (no address or password to type).
+3. Tap **Add to Home screen** (Chrome menu ⋮, or Share on iPhone). From then on it's an app icon.
 
-**Away from home:** install **Tailscale** (free) on the PC and the phone, signed in
-to the same account. Setup then also shows a `100.x.x.x` address that works from
-anywhere, on Wi-Fi or mobile data. Don't forward a port on your router instead.
+Each phone gets its own key; Setup lists connected phones with **Remove**. The PC itself
+never needs signing in. **Away from home:** install the free **Tailscale** app on the PC and
+the phone (same account). OffLM finds it by itself and puts the PC's Tailscale name in the
+QR code, so the phone works on Wi-Fi or mobile data. Don't forward a port on your router.
+
+If a phone can't connect at all, Windows Firewall is blocking it: Windows Security →
+Firewall → Allow an app → tick Private and Public for Python. A password (for any browser,
+typed at the address shown) is under "Other options".
 
 ### Smart ranking
 
@@ -291,6 +296,7 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/router.py`** — the model picks which packs to search for each question.
 - **`kb/zimserve.py`** — serves original ZIM pages with pictures for "Open page".
 - **`kb/parallel.py`** — keeps big imports from running out of memory.
+- **`kb/tailscale.py`, `kb/static/`** — Tailscale name lookup; QR code library (MIT), app icon and manifest.
 - **`kb/settings.py`, `kb/ollama_api.py`** — settings stored on the drive (hashed phone password); Ollama model management.
 - **`kb/llm.py`, `kb/ask.py`** — call the local model over the OpenAI-compatible API with a "cite your sources" prompt. The hidden reasoning that thinking models emit is stripped.
 

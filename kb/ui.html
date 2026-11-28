@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OffLM</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="theme-color" content="#c2571a">
+<script src="/static/qrcode.js"></script>
 <style>
 :root {
   --bg: #f6f5f2; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6a66; --line: #e3e1db;
@@ -78,6 +83,10 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
   font-size: 12px; font-weight: 700; flex: none; margin-top: 2px; background: var(--user); color: var(--muted); }
 .hstat.ok { background: #2e7d4f; color: #fff; } .hstat.warn { background: #d08a12; color: #fff; }
 .hstat.fail { background: var(--danger); color: #fff; }
+.pairbox { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--bg); }
+.qr { width: 210px; height: 210px; background: #fff; border-radius: 8px; padding: 6px; flex: none; }
+.qr svg { width: 100%; height: 100%; }
+.steps { margin: 0 0 8px; padding-left: 20px; } .steps li { margin-bottom: 4px; }
 .feedback { display: flex; gap: 6px; margin-top: 8px; }
 .feedback .btn { padding: 3px 9px; }
 .autopick { display: flex; gap: 6px; align-items: center; cursor: pointer; margin-top: 8px; }
@@ -509,6 +518,7 @@ function showView(name) {
 const showLibrary = open => showView(open ? "library" : null);
 
 // ---------------- Setup ----------------
+let pairing = null, pairDevices = -1;
 let pwDraft = "", health = null, healthAt = 0, explained = {}, updateCheck = null;
 async function loadHealth(force = false) {
   if (!force && health && Date.now() - healthAt < 8000) return health;
@@ -572,7 +582,9 @@ function qualityHtml(lib) {
   const run = lib.jobs.current && lib.jobs.current.id === "eval:run" ? lib.jobs.current : null;
   let h = `<h3>Quality tests</h3><div class="card">`;
   if (run) {
-    h += `<b>Testing… </b><span class="meta">${esc(run.progress || "")}</span><div class="bar busy"><i></i></div>`;
+    h += `<div class="libhead"><div><b>Testing… </b><span class="meta">${esc(run.progress || "")}</span></div>
+      <button class="btn danger" data-act="cancel" data-id="eval:run">Cancel</button></div>
+      <div class="bar busy"><i></i></div><div class="hint">Stops after the current question. Starting a build or download stops automatic tests by itself.</div>`;
   } else {
     const r = e.latest;
     h += r ? `<div class="libhead"><div><b>${r.summary.passed} of ${r.summary.tests} passed</b> (${r.summary.pass_rate}%)
@@ -689,24 +701,38 @@ function renderSetup(d, lib) {
     }
     h += `</div>`;
   }
-  h += `<h3>Phone &amp; tablet access</h3><div class="card">`;
+  h += `<h3>Phone &amp; tablet</h3><div class="card">`;
+  const ts = d.tailscale;
   if (d.local_only) {
     h += `OffLM was started in "this PC only" mode. Restart it with Start OffLM to allow phones.`;
   } else if (!d.local) {
-    h += d.phone ? `Phone access is on. You're connected.` : `Phone access is off.`;
-  } else if (d.phone) {
-    h += `<div class="libhead"><div><b>On.</b> On your phone (same Wi-Fi), open:</div>
-        <button class="btn danger" data-act="disable_phone">Turn off</button></div>
-      <div>${d.addresses.map(a => `<span class="addr">${esc(a)}</span>`).join("") || '<span class="hint">No network found.</span>'}</div>
-      <div class="hint" style="margin-top:8px">Enter the password when asked (any username). Addresses starting with 100. are Tailscale and work from anywhere.
-      If the phone can't connect, allow Python through Windows Firewall when Windows asks.</div>
-      <div class="field"><input id="pw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
-      <button class="btn" data-act="set_password">Change password</button></div>`;
+    h += `✓ This device is connected. Phones are managed on the PC running OffLM.`;
   } else {
-    h += `<b>Off.</b> Choose a password to let your phone or tablet use OffLM. This PC never needs it.
-      <div class="field"><input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="new-password">
-      <button class="btn primary" data-act="set_password">Turn on</button></div>
-      <div class="hint" style="margin-top:8px">To use it away from home, install Tailscale (free) on this PC and your phone.</div>`;
+    h += `<div class="libhead"><div>${ts ? `✓ Tailscale is on (this PC is <b>${esc(ts.name)}</b>): phones can use OffLM from anywhere.`
+          : `Phones on the same Wi-Fi can connect. For use away from home, install the free <b>Tailscale</b> app on this PC and your phone.`}</div>
+        <button class="btn primary" data-act="pair">📱 Connect a phone</button></div>`;
+    if (pairing) {
+      const main = pairing.urls[0];
+      h += main ? `<div class="pairbox"><div id="qr" class="qr"></div><div>
+          <ol class="steps"><li>On the phone, ${ts ? "open the <b>Tailscale</b> app and make sure it's on" : "connect to the same Wi-Fi as this PC"}.</li>
+          <li>Point the phone's <b>camera</b> at this code and tap the link.</li>
+          <li>OffLM opens, signed in. Tap <b>Add to Home screen</b> to get an app icon.</li></ol>
+          <div class="hint">Code works once, for ${pairing.minutes} minutes. ${main.how}.</div>
+          <details><summary class="hint" style="cursor:pointer">Can't scan? Type this instead</summary><span class="addr">${esc(main.url)}</span></details>
+          </div></div>` : `<div class="hint">No network found on this PC.</div>`;
+    }
+    if (d.devices.length) {
+      h += `<div class="list" style="margin-top:12px">` + d.devices.map(x => `<div class="row"><div class="grow"><div class="name">${esc(x.name)}</div>
+        <div class="meta">connected ${esc(x.added)} · last used ${esc(x.last_seen)}</div></div>
+        <button class="btn danger" data-act="remove_device" data-id="${esc(x.id)}">Remove</button></div>`).join("") + `</div>`;
+    }
+    h += `<details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Other options: password, turn off</summary>
+      <div class="hint" style="margin-top:6px">A password lets any browser sign in by typing it (any username) at one of these addresses:
+      ${d.addresses.map(a => `<span class="addr">${esc(a)}</span>`).join(" ") || "none"}</div>
+      <div class="field"><input id="pw" type="password" placeholder="${d.password_set ? "New password" : "Password"} (6+ characters)" autocomplete="new-password">
+      <button class="btn" data-act="set_password">${d.password_set ? "Change password" : "Set password"}</button>
+      ${d.phone ? `<button class="btn danger" data-act="disable_phone">Turn off phone access</button>` : ""}</div>
+      <div class="hint">If a phone can't connect at all: on this PC open Windows Security → Firewall → Allow an app, and tick Private and Public for Python.</div></details>`;
   }
   h += `</div>`;
   if (lib.jobs.recent.some(r => r.id.startsWith("pull:"))) {
@@ -714,6 +740,13 @@ function renderSetup(d, lib) {
       `<div class="row"><div class="grow"><div class="name">${r.ok ? "✓" : "✗"} ${esc(r.label)}</div><div class="meta">${esc(r.message)}</div></div></div>`).join("") + `</div>`;
   }
   libview.innerHTML = h + `</div>`;
+  if (pairing && pairing.urls[0] && window.qrcode && $("#qr")) {
+    const qr = qrcode(0, "M"); qr.addData(pairing.urls[0].url); qr.make();
+    $("#qr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+  }
+  if (pairing && pairDevices >= 0 && d.devices.length > pairDevices) {   // the phone just connected
+    toast(`✓ ${d.devices[d.devices.length - 1].name} is connected`); pairing = null; pairDevices = -1; pollLibrary();
+  }
 }
 async function doFix(fix, b) {
   if (fix.action === "update" && !confirm("Install the update now? OffLM restarts by itself when it's done.")) return;
@@ -788,6 +821,12 @@ libview.addEventListener("click", e => {
   if (act === "recheck") { b.disabled = true; explained = {}; return loadHealth(true).then(() => pollLibrary()); }
   if (act === "fix") return doFix(JSON.parse(b.dataset.fix), b);
   if (act === "explain") { explained[b.dataset.id] = "…"; pollLibrary(); return explainCheck(b.dataset.id); }
+  if (act === "pair") return fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "pair" }) }).then(r => r.json()).then(d2 => {
+        if (d2.error) return toast(d2.error);
+        pairing = d2; pairDevices = (libview.querySelectorAll('[data-act="remove_device"]') || []).length; pollLibrary();
+      });
+  if (act === "remove_device") return confirm("Remove this phone? It will need to scan a new code to connect again.") && setupAction({ action: act, id: b.dataset.id });
   if (act === "set_password") return setupAction({ action: act, password: $("#pw").value });
   if (act === "disable_phone") return confirm("Turn off phone access?") && setupAction({ action: act });
   if (act === "pull_model") { b.disabled = true; return setupAction({ action: act, model: b.dataset.model }); }
@@ -860,6 +899,14 @@ $("#browsebtn2").onclick = () => showView("browse");
 $("#autopick").checked = store.get("autopick", true);
 $("#autopick").onchange = e => store.set("autopick", e.target.checked);
 
+if (new URLSearchParams(location.search).get("paired")) {
+  window.history.replaceState(null, "", "/");
+  const isIOS = /iPhone|iPad/.test(navigator.userAgent);
+  addMsg("bot", `<p><b>✓ This ${isIOS ? "iPhone" : "phone"} is connected to OffLM.</b></p>
+    <p>Add it to your home screen so it opens like an app: ${isIOS ? "tap <b>Share</b> → <b>Add to Home Screen</b>"
+      : "tap <b>⋮</b> (Chrome menu) → <b>Add to Home screen</b>"}${window.matchMedia("(display-mode: standalone)").matches ? "" : ""}.</p>
+    <p class="hint">Works anywhere while Tailscale is on, as long as the PC is on with OffLM running.</p>`);
+}
 loadPacks(); loadModels(); pollLibrary(); loadHealth(); q.focus();
 </script>
 </body>

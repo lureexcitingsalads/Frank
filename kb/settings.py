@@ -14,6 +14,7 @@ import json
 import os
 import secrets
 import threading
+import time
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -55,7 +56,76 @@ def set_password(password: str | None) -> None:
 
 
 def phone_enabled() -> bool:
-    return bool(os.environ.get("KB_PASSWORD") or load().get("phone_password"))
+    return bool(os.environ.get("KB_PASSWORD") or load().get("phone_password") or load().get("devices")
+                or any(exp > time.time() for exp in _pairing.values()))
+
+
+# -- phones connected by QR code (no password to type) ------------------------------------
+_pairing: dict[str, float] = {}  # one-time code -> expiry time (kept in memory only)
+PAIRING_MINUTES = 10
+
+
+def _sha(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_pairing_code() -> str:
+    for code, exp in list(_pairing.items()):
+        if exp < time.time():
+            del _pairing[code]
+    code = secrets.token_urlsafe(18)
+    _pairing[code] = time.time() + PAIRING_MINUTES * 60
+    return code
+
+
+def redeem_pairing(code: str, device_name: str) -> str | None:
+    """Swap a valid one-time code for a long-lived device key (stored hashed)."""
+    exp = _pairing.pop(code, None)
+    if not exp or exp < time.time():
+        return None
+    token = secrets.token_urlsafe(32)
+    data = load()
+    data.setdefault("devices", []).append({
+        "id": secrets.token_hex(4), "name": device_name[:60], "hash": _sha(token),
+        "added": time.strftime("%Y-%m-%d %H:%M"), "last_seen": time.strftime("%Y-%m-%d %H:%M")})
+    save(data)
+    return token
+
+
+_seen_written: dict[str, float] = {}
+
+
+def check_device(token: str | None) -> bool:
+    if not token:
+        return False
+    h = _sha(token)
+    data = load()
+    for d in data.get("devices", []):
+        if hmac.compare_digest(d["hash"], h):
+            if time.time() - _seen_written.get(d["id"], 0) > 3600:  # note "last used", at most hourly
+                d["last_seen"] = time.strftime("%Y-%m-%d %H:%M")
+                _seen_written[d["id"]] = time.time()
+                save(data)
+            return True
+    return False
+
+
+def clear_devices() -> None:
+    data = load()
+    data["devices"] = []
+    save(data)
+
+
+def devices() -> list[dict]:
+    return [{k: d[k] for k in ("id", "name", "added", "last_seen")} for d in load().get("devices", [])]
+
+
+def remove_device(device_id: str) -> bool:
+    data = load()
+    before = len(data.get("devices", []))
+    data["devices"] = [d for d in data.get("devices", []) if d["id"] != device_id]
+    save(data)
+    return len(data["devices"]) < before
 
 
 def check_header(header: str | None) -> bool:

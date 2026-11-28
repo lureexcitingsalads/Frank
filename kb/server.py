@@ -35,11 +35,24 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import doctor, embed, evaluate, library, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import doctor, embed, evaluate, library, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
+STATIC_DIR = Path(__file__).with_name("static")
+STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".png": "image/png",
+                ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
+COOKIE = "offlm_device"
+
+
+def _device_name(user_agent: str) -> str:
+    ua = user_agent or ""
+    kind = ("iPhone" if "iPhone" in ua else "iPad" if "iPad" in ua else "Android phone" if "Android" in ua
+            else "Windows PC" if "Windows" in ua else "Mac" if "Macintosh" in ua else "Device")
+    browser = ("Firefox" if "Firefox" in ua else "Edge" if "Edg/" in ua else "Samsung Internet" if "SamsungBrowser" in ua
+               else "Chrome" if "Chrome" in ua else "Safari" if "Safari" in ua else "")
+    return f"{kind}{' (' + browser + ')' if browser else ''}"
 
 
 def _hit_json(h: Hit, app=None) -> dict:
@@ -197,7 +210,8 @@ class App:
         return checks
 
     # -- quality tests -----------------------------------------------------------------
-    def start_eval(self, model: str | None = None, label: str = "", only: list[str] | None = None) -> bool:
+    def start_eval(self, model: str | None = None, label: str = "", only: list[str] | None = None,
+                   automatic: bool = False) -> bool:
         model = model or self.model
         def job(log):
             r = evaluate.run(self, model, log, only=only, label=label)
@@ -206,7 +220,8 @@ class App:
             if r.get("compare"):
                 msg += f", {r['compare']['change']:+d} points since last run"
             return True, msg
-        return self.builder.enqueue_task("eval:run", "Quality tests", job)
+        return self.builder.enqueue_task("eval:run", "Quality tests" + (" (automatic, after update)" if automatic else ""),
+                                         job, yields=automatic)
 
     def _eval_after_update(self) -> None:
         try:
@@ -215,7 +230,7 @@ class App:
             pass
         installed = ollama_api.models(self.url) or []
         if any("embed" not in m["name"] for m in installed) and evaluate.latest():
-            self.start_eval(label="after update")
+            self.start_eval(label="after update", automatic=True)
 
     def _mark_eval_after_update(self) -> None:
         try:
@@ -290,7 +305,8 @@ class App:
             def after():
                 self._mark_eval_after_update()  # test the new version once it has restarted
                 self.request_restart()
-            return {"queued": self.builder.enqueue_task(f"task:{action}", label, fn, on_success=after)}, 200
+            return {"queued": self.builder.enqueue_task(f"task:{action}", label, fn, on_success=after,
+                                                        cancellable=False)}, 200
         if action == "run_eval":
             return {"queued": self.start_eval(), "message": "Quality tests started (about 30 s per question)."}, 200
         if action == "check_updates":
@@ -430,6 +446,8 @@ class App:
         return {"local": local, "phone": settings.phone_enabled(), "port": self.port,
                 "addresses": [f"http://{a}:{self.port}/" for a in lan_addresses()] if self.host != "127.0.0.1" else [],
                 "local_only": self.host == "127.0.0.1",
+                "tailscale": tailscale.status(), "devices": settings.devices(),
+                "password_set": bool(settings.load().get("phone_password")),
                 "ollama": installed is not None, "models": installed or [], "recommended": rec,
                 "downloading": sorted(b[5:] for b in busy if b.startswith("pull:")),
                 "data_root": str(settings.DATA_ROOT),
@@ -440,11 +458,28 @@ class App:
 
     def setup_action(self, req: dict, local: bool) -> tuple[dict, int]:
         action = req.get("action")
+        if action in ("pair", "remove_device") and not local:
+            return {"error": "Connect phones from the PC running OffLM."}, 403
+        if action == "pair":
+            code = settings.new_pairing_code()
+            ts = tailscale.status() or {}
+            urls = []
+            if ts.get("dns") and ts.get("magicdns"):
+                urls.append({"url": f"http://{ts['dns']}:{self.port}/pair?c={code}", "how": "Tailscale (anywhere)"})
+            if ts.get("ip"):
+                urls.append({"url": f"http://{ts['ip']}:{self.port}/pair?c={code}", "how": "Tailscale (anywhere)"})
+            for a in lan_addresses():
+                if not a.startswith("100."):
+                    urls.append({"url": f"http://{a}:{self.port}/pair?c={code}", "how": "Same Wi-Fi only"})
+            return {"code": code, "urls": urls, "minutes": settings.PAIRING_MINUTES}, 200
+        if action == "remove_device":
+            return {"ok": settings.remove_device(str(req.get("id", "")))}, 200
         if action in ("set_password", "disable_phone"):
             if not local:
                 return {"error": "Phone access can only be changed on the PC running OffLM."}, 403
             if action == "disable_phone":
                 settings.set_password(None)
+                settings.clear_devices()
                 return {"ok": True}, 200
             pw = str(req.get("password", ""))
             if len(pw) < 6:
@@ -633,10 +668,34 @@ def make_handler(app: App, password: str | None = None):
         def _local(self) -> bool:
             return _is_local(self.client_address[0])
 
+        def _cookie(self, name: str) -> str | None:
+            for part in (self.headers.get("Cookie") or "").split(";"):
+                k, _, v = part.strip().partition("=")
+                if k == name:
+                    return v
+            return None
+
+        def _pair(self, code: str):
+            """The QR code's link: swap the one-time code for this device's own key (a cookie)."""
+            token = settings.redeem_pairing(code, _device_name(self.headers.get("User-Agent", "")))
+            if not token:
+                body = ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                        "<body style='font:16px system-ui;max-width:420px;margin:15vh auto;padding:0 16px'>"
+                        "<h2>This code has expired</h2><p>On the PC, open ⚙ Setup → Connect a phone again "
+                        "and scan the new code.</p>").encode()
+                return self._send(body, "text/html; charset=utf-8", 410)
+            self.send_response(302)
+            self.send_header("Set-Cookie", f"{COOKIE}={token}; Max-Age=63072000; Path=/; HttpOnly; SameSite=Lax")
+            self.send_header("Location", "/?paired=1")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def _check_auth(self) -> bool:
             """The PC itself never needs a password. Other devices need phone access
             turned on (a password set in Setup) and must give that password."""
             if self._local():
+                return True
+            if settings.check_device(self._cookie(COOKIE)):
                 return True
             if not (password or settings.phone_enabled()):
                 self.send_response(403)
@@ -730,9 +789,11 @@ def make_handler(app: App, password: str | None = None):
             self.wfile.write(data)
 
         def do_GET(self):
+            u = urlparse(self.path)
+            if u.path == "/pair":  # before the auth check: the code IS the authentication
+                return self._pair((parse_qs(u.query).get("c") or [""])[0])
             if not self._check_auth():
                 return
-            u = urlparse(self.path)
             qs = parse_qs(u.query)
             if u.path == "/":
                 data = UI_FILE.read_bytes()
@@ -761,6 +822,12 @@ def make_handler(app: App, password: str | None = None):
                 smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
                 self._json({"default": app.model, "models": app.models(),
                             "smart": smart, "embed_model": app.embedder.model})
+            elif u.path == "/manifest.webmanifest" or u.path.startswith("/static/"):
+                name = "manifest.webmanifest" if u.path == "/manifest.webmanifest" else u.path[8:]
+                f = (STATIC_DIR / name).resolve()
+                if f.parent != STATIC_DIR.resolve() or not f.is_file():
+                    return self._json({"error": "not found"}, 404)
+                self._send(f.read_bytes(), STATIC_TYPES.get(f.suffix, "application/octet-stream"), cache=True)
             elif u.path.startswith("/zim/"):
                 self._zim(unquote(u.path[5:]), u.query)
             elif u.path == "/read":
