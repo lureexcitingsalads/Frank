@@ -57,7 +57,7 @@ class RouterTests(unittest.TestCase):
         wiki = next(p for p in self.packs if p.name == "enwiki")
         self.assertIn("encyclopedia", router.describe(wiki).lower())
         mech = next(p for p in self.packs if p.name == "mechanical-starter")
-        self.assertIn("Replace or extend", router.describe(mech))  # its own pack.json description
+        self.assertIn("sample showing the pack format", router.describe(mech))  # its own pack.json description
 
     def test_picks_packs_with_fast_json_request(self):
         FakeRouterLLM.reply = '{"packs": ["mechanical-starter", "ENWIKI", "no-such-pack"]}'
