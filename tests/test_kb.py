@@ -187,6 +187,31 @@ class EndToEnd(unittest.TestCase):
             srv.server_close()
         self.assertEqual(text, "Gear pumps are robust [1].")
 
+    def test_web_ui_server(self):
+        import urllib.request
+        from kb import server
+        app = server.App(self.packs[0].path.parent, model="m", url="http://127.0.0.1:9/v1")
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_port}"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            self.assertIn(b"OffLM", opener.open(base + "/").read())
+            names = [p["name"] for p in json.load(opener.open(base + "/api/packs"))]
+            self.assertIn("mechanical-starter", names)
+            hits = json.load(opener.open(base + "/api/search?q=foamy+oil&packs=mechanical-starter"))
+            self.assertEqual(hits[0]["section"], "Cavitation versus aeration")
+            req = urllib.request.Request(base + "/api/ask", data=b'{"question": "gear pump"}',
+                                         headers={"Content-Type": "application/json"})
+            stream = opener.open(req).read().decode()
+            self.assertIn("event: sources", stream)
+            self.assertIn("event: error", stream)  # no model running -> friendly error, not a crash
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            for p in app.packs:
+                p.close()
+
     def test_unreachable_server_gives_help(self):
         with self.assertRaises(llm.LLMUnavailable):
             list(llm.chat_stream([], base_url="http://127.0.0.1:9/v1", timeout=2))

@@ -64,6 +64,19 @@ server works, e.g. `llama-server -m model.gguf --port 8080` with
 `--url http://localhost:8080/v1`. You can also set `KB_MODEL`, `KB_LLM_URL` and
 `KB_PACKS` as environment variables.
 
+## Browser UI (no terminal needed)
+
+On Windows, **double-click `OffLM.bat`**. A page opens in your browser at
+<http://localhost:8765>. Keep the black window open while you use it; close it
+to stop. On Mac/Linux, run `python3 -m kb serve`.
+
+- **Ask** mode: the model answers from your ticked packs. Click a `[1]` citation to open that source.
+- **Search only** mode: shows matching passages instantly, with no model needed.
+- Tick or untick packs and pick any installed Ollama model from the sidebar.
+- To use it from a phone or tablet on the same Wi-Fi, run `py -m kb serve --host 0.0.0.0`
+  and open `http://<this-PC's-IP>:8765` there. Windows may ask to allow it through the firewall.
+  Only do this on a network you trust: anyone on it can use the page.
+
 ## Adding Wikipedia (the base pack)
 
 Download a dump from <https://dumps.wikimedia.org/>. The `pages-articles` file
@@ -155,6 +168,7 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/packs.py`** — build packs from `.md`, `.txt`, `.html` and `.pdf` files.
 - **`kb/chunking.py`** — split text into ~200–350-word passages that never cross a section boundary.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
+- **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
 - **`kb/llm.py`, `kb/ask.py`** — call the local model over the OpenAI-compatible API with a "cite your sources" prompt. The hidden reasoning that thinking models emit is stripped.
 
 Tests: `python3 -m unittest discover -s tests`
@@ -164,6 +178,5 @@ Tests: `python3 -m unittest discover -s tests`
 1. **Semantic search**: add local embeddings alongside keyword search, so "engine won't turn over" also finds "cranking" articles.
 2. **Stack Exchange ingester**: Stack Overflow, Mechanics SE and Electrical Engineering SE are a goldmine for a programming or mechanical pack (CC BY-SA, on archive.org).
 3. **Infobox facts**: keep key/value data (engine specs, populations, dates) that the cleaner currently drops.
-4. **Simple web UI** so it can be used from a phone or tablet on the shop network.
-5. **Pack registry**: version numbers and a `kb install` command for sharing packs.
-6. **Optional LoRA fine-tune** for shop vocabulary and answer style.
+4. **Pack registry**: version numbers and a `kb install` command for sharing packs.
+5. **Optional LoRA fine-tune** for shop vocabulary and answer style.

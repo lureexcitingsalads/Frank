@@ -6,6 +6,7 @@
   search      "query"     retrieval only, no model needed
   ask         "question"  answer with a local LLM, citing sources
   chat                    interactive ask loop
+  serve                   open the browser UI (http://localhost:8765)
 """
 
 from __future__ import annotations
@@ -133,6 +134,13 @@ def cmd_chat(args):
             history += [{"role": "user", "content": q}, {"role": "assistant", "content": ans}]
 
 
+def cmd_serve(args):
+    from . import server
+
+    server.serve(_packs_dir(args), host=args.host, port=args.port, model=args.model,
+                 url=args.url, open_browser=not args.no_browser)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="kb", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--packs-dir", help="where *.kbpack files live (default: ./packs or $KB_PACKS)")
@@ -173,6 +181,15 @@ def main(argv=None):
             p.add_argument("--model", default=llm.DEFAULT_MODEL)
             p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
         p.set_defaults(func=fn)
+
+    p = sub.add_parser("serve", help="open the browser UI")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--host", default="127.0.0.1",
+                   help="use 0.0.0.0 to allow phones/tablets on your network to connect")
+    p.add_argument("--model", default=llm.DEFAULT_MODEL)
+    p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
+    p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    p.set_defaults(func=cmd_serve)
 
     args = ap.parse_args(argv)
     try:
