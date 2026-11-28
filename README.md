@@ -79,6 +79,35 @@ to stop. On Mac/Linux, run `python3 -m kb serve`.
   and open `http://<this-PC's-IP>:8765` there. Windows may ask to allow it through the firewall.
   Only do this on a network you trust: anyone on it can use the page.
 
+## Run it from a portable drive
+
+Everything can live in one folder that you copy to a USB SSD and run on any
+Windows PC, with nothing to install:
+
+```
+S:\OLLM\                  <- copy this whole folder
+   OffLM\                 code, packs, OffLM-Portable.bat
+   models\                Ollama models
+   runtime\python\        portable Python (no install)
+   runtime\ollama\        portable Ollama, incl. NVIDIA GPU support
+```
+
+1. **Once, on a PC with internet:** right-click `Make-Portable.ps1` and choose
+   **Run with PowerShell**. If Windows blocks it, run
+   `powershell -ExecutionPolicy Bypass -File .\Make-Portable.ps1` instead.
+   It downloads the no-install Python (~10 MB) and Ollama (~1-2 GB) into `runtime\`.
+2. Make sure your models are in `models\`. If you set `OLLAMA_MODELS` to that folder, they already are.
+3. **On any PC:** double-click `OffLM\OffLM-Portable.bat`. It starts Ollama and the
+   UI from the drive and uses the drive's models and packs.
+
+Things to know:
+- **Drive format must be exFAT or NTFS.** FAT32 can't hold files over 4 GB, and models and packs are bigger than that.
+- **Use a USB SSD**, not a thumb drive. A 5 GB model loads from a slow stick very slowly.
+- **GPU:** fast on PCs with an NVIDIA card and drivers. Otherwise it runs on the CPU, which works but is slower.
+- **Building packs:** the portable Python handles everything except ZIM and PDF imports
+  (those need `libzim`/`pypdf`). Build those on your main PC and copy the `.kbpack` across.
+- Windows may show a SmartScreen warning the first time Ollama starts from a USB drive. Choose "More info, then Run anyway".
+
 ## Adding Wikipedia (the base pack)
 
 Download a dump from <https://dumps.wikimedia.org/>. The `pages-articles` file
