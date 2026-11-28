@@ -7,6 +7,9 @@ Standard library only. Serves one page plus a JSON/streaming API:
   GET  /api/models       models available in Ollama (best effort)
   GET  /api/search?q=..  retrieval only
   POST /api/ask          {"question", "packs", "model", "history"} -> SSE stream
+  GET  /api/library      downloads, packs, build progress
+  POST /api/library      {"action": build|rebuild|build_all|cancel|delete_pack|
+                                    delete_download|install_libzim, "id"/"name"}
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import ask as ask_mod
-from . import embed, llm, retrieve
+from . import embed, library, llm, retrieve
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -44,18 +47,102 @@ class App:
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
         self._seen: dict = {}
+        self.hold: set[str] = set()  # packs released while they're being rebuilt
+        Path(packs_dir).mkdir(parents=True, exist_ok=True)
         self.refresh()
+        self.builder = library.Builder(packs_dir, on_before=self._release, on_done=self._built)
 
-    def refresh(self) -> None:
+    def refresh(self, force: bool = False) -> None:
         """Pick up packs that were added, rebuilt or deleted since the last look."""
-        current = {p: p.stat().st_mtime for p in sorted(Path(self.packs_dir).glob("*.kbpack"))}
-        if current == self._seen:
+        files = sorted(p for p in Path(self.packs_dir).glob("*.kbpack") if p.stem not in self.hold)
+        current = {p: p.stat().st_mtime for p in files}
+        if current == self._seen and not force:
             return
         with self.lock:
             for p in self.packs:
                 p.close()
-            self.packs = retrieve.load_packs(self.packs_dir) if current else []
+            self.packs = [retrieve.Pack(f) for f in files]
             self._seen = current
+
+    def _release(self, pack: str) -> None:
+        """Close a pack's file so it can be rebuilt or deleted (Windows locks open files)."""
+        self.hold.add(pack)
+        self.refresh(force=True)
+
+    def _built(self, pack: str | None) -> None:
+        self.hold.discard(pack)
+        self.refresh(force=True)
+
+    def installed(self) -> list[dict]:
+        out = []
+        for p in self.packs:
+            m = p.meta
+            src = m.get("source", "") if m.get("source", "").endswith(".zim") else m.get("version", "")
+            out.append({"name": p.name, "file": p.path.name, "title": m.get("title", p.name),
+                        "docs": int(m.get("doc_count") or 0), "size": library._human(p.path.stat().st_size),
+                        "built_at": m.get("built_at", ""), "source_file": src})
+        return out
+
+    def library_state(self) -> dict:
+        self.refresh()
+        installed = self.installed()
+        return {"roots": [str(r) for r in library.library_roots(self.packs_dir)],
+                "packs_dir": str(self.packs_dir), "libzim": library.libzim_installed(),
+                "sources": library.discover(self.packs_dir, installed), "packs": installed,
+                "busy": sorted(self.builder.busy_packs()), "jobs": self.builder.status()}
+
+    def library_action(self, req: dict) -> tuple[dict, int]:
+        action, target = req.get("action"), req.get("id") or req.get("name") or ""
+        state = self.library_state()
+        sources = {s["id"]: s for s in state["sources"]}
+        if action in ("build", "rebuild"):
+            src = sources.get(target)
+            if not src:
+                return {"error": "unknown source"}, 404
+            if src["kind"] == "zim" and not state["libzim"]:
+                return {"error": "The ZIM reader isn't installed yet. Click 'Install ZIM reader' first."}, 409
+            queued = self.builder.enqueue(src, overwrite=action == "rebuild" or src["built"])
+            return {"queued": queued}, 200
+        if action == "build_all":
+            n = 0
+            for src in state["sources"]:
+                if src["built"] or (src["kind"] == "zim" and not state["libzim"]):
+                    continue
+                n += self.builder.enqueue(src)
+            return {"queued": n}, 200
+        if action == "cancel":
+            self.builder.cancel(target or None)
+            return {"ok": True}, 200
+        if action == "install_libzim":
+            return {"queued": self.builder.enqueue_install_libzim()}, 200
+        if action == "delete_pack":
+            if target in self.builder.busy_packs():
+                return {"error": "That pack is being built. Cancel the build first."}, 409
+            pack = next((p for p in self.packs if p.name == target), None)
+            if not pack:
+                return {"error": "unknown pack"}, 404
+            path = pack.path
+            self._release(target)
+            try:
+                path.unlink()
+            except OSError as e:
+                return {"error": f"Couldn't delete: {e}"}, 500
+            finally:
+                self.hold.discard(target)
+                self.refresh(force=True)
+            return {"ok": True}, 200
+        if action == "delete_download":
+            src = sources.get(target)
+            if not src or src["kind"] not in ("zim", "wiki"):
+                return {"error": "unknown download"}, 404
+            if src["pack"] in self.builder.busy_packs():
+                return {"error": "That file is being built. Cancel the build first."}, 409
+            try:
+                Path(src["path"]).unlink()
+            except OSError as e:
+                return {"error": f"Couldn't delete: {e}"}, 500
+            return {"ok": True}, 200
+        return {"error": "unknown action"}, 400
 
     def select(self, names: list[str] | None):
         if not names:
@@ -155,6 +242,8 @@ def make_handler(app: App, password: str | None = None):
                 smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
                 self._json({"default": app.model, "models": app.models(),
                             "smart": smart, "embed_model": app.embedder.model})
+            elif u.path == "/api/library":
+                self._json(app.library_state())
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]
@@ -165,12 +254,16 @@ def make_handler(app: App, password: str | None = None):
         def do_POST(self):
             if not self._check_auth():
                 return
-            if urlparse(self.path).path != "/api/ask":
+            path = urlparse(self.path).path
+            if path not in ("/api/ask", "/api/library"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
             except (ValueError, json.JSONDecodeError):
                 return self._json({"error": "bad request"}, 400)
+            if path == "/api/library":
+                body, status = app.library_action(req)
+                return self._json(body, status)
             question = str(req.get("question", "")).strip()
             if not question:
                 return self._json({"error": "empty question"}, 400)

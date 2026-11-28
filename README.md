@@ -111,9 +111,25 @@ to stop. On Mac/Linux, run `python3 -m kb serve`.
 - Built a new pack while it's open? Refresh the page and it appears. (On Windows,
   close OffLM before *rebuilding* an existing pack with `--overwrite`, since open files are locked.)
 
-## Building packs without typing commands
+## Building packs from the UI
 
-Put downloads here, then double-click **`Build-Packs.bat`**:
+Click **📚 Library** in the sidebar. It lists every download it finds in
+`S:\OLLM`, `S:\OLLM\zims` and `S:\OLLM\dumps` (the folder that holds OffLM,
+plus those two), and your `packs-src` folders. From there:
+
+- **Build** one, or **Build all new**. Builds run in the background with a live
+  progress bar, one at a time; the rest wait in a queue. Keep chatting meanwhile.
+- **Cancel** a build. The old pack, if any, is untouched.
+- **Rebuild** after updating your notes or downloading a newer snapshot.
+- **Delete** a pack, or delete a download you no longer need (the pack stays).
+- **Install ZIM reader** in one click if it's missing.
+
+New packs appear in the sidebar automatically when a build finishes. The
+build runs inside the OffLM window, so keep that window open until it's done.
+
+### Or without the UI
+
+Put downloads in the folders above, then double-click **`Build-Packs.bat`**:
 
 - `S:\OLLM\zims\` for Kiwix `.zim` files
 - `S:\OLLM\dumps\` for Wikipedia/Wikibooks `*-pages-articles.xml.bz2` dumps
@@ -265,6 +281,7 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/chunking.py`** — split text into ~200–350-word passages that never cross a section boundary.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
+- **`kb/library.py`** — finds downloads and runs background builds for the Library screen.
 - **`kb/llm.py`, `kb/ask.py`** — call the local model over the OpenAI-compatible API with a "cite your sources" prompt. The hidden reasoning that thinking models emit is stripped.
 
 Tests: `python3 -m unittest discover -s tests`
