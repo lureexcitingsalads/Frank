@@ -103,6 +103,25 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
 - **⚙ Setup**: download or delete models (any name from ollama.com/library works),
   and turn phone access on or off.
 
+### Health check, fixes and updates
+
+**⚙ Setup → Health check** tests everything that can go wrong (model server,
+models, graphics card use, disk space, packs, pictures, ZIM reader, half-finished
+builds, failed builds) and explains each problem in plain words. Where it can,
+it offers a **Fix it** button (start Ollama, download a missing model, install the
+ZIM reader, clean up, try a failed build again). **Explain** asks your local model
+what went wrong, using the build log and OffLM's own manual.
+
+OffLM's manual (this README and CATALOG.md) is also built in as the **OffLM help**
+pack, so you can just ask things like "how do I use OffLM from my phone?".
+
+**⚙ Setup → Updates → Check for updates** shows what's new and installs it with one
+click: OffLM saves the current version, installs the new one, **tests it, and puts
+the old one back by itself if the test fails**, then restarts. **Undo last update**
+goes back a version. Packs, models, downloads and settings are never touched.
+Updates use Git when it's installed; otherwise OffLM downloads the new version from
+GitHub directly (this needs the repository to be public).
+
 ### Phone and tablet
 
 In ⚙ Setup, turn on **Phone & tablet access** by choosing a password. Setup then
@@ -253,6 +272,7 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
 - **`kb/library.py`** — finds downloads and runs background builds and model downloads.
+- **`kb/doctor.py`, `kb/updater.py`** — health check with fixes; safe self-update with self-test, rollback and undo.
 - **`kb/router.py`** — the model picks which packs to search for each question.
 - **`kb/zimserve.py`** — serves original ZIM pages with pictures for "Open page".
 - **`kb/parallel.py`** — keeps big imports from running out of memory.

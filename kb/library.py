@@ -122,6 +122,11 @@ class Builder:
         return self.enqueue({"id": "portable:setup", "kind": "portable", "pack": None, "path": "",
                              "label": "Prepare this folder for a USB drive (downloads Python + Ollama)"})
 
+    def enqueue_task(self, job_id: str, label: str, fn, on_success=None) -> bool:
+        """Run fn(log) -> (ok, message) in the background like a build (updates, undo)."""
+        return self.enqueue({"id": job_id, "kind": "task", "label": label, "pack": None, "path": "",
+                             "fn": fn, "on_success": on_success})
+
     def enqueue_pull(self, model: str, url: str | None = None) -> bool:
         return self.enqueue({"id": f"pull:{model}", "kind": "pull", "label": f"Download model {model}",
                              "pack": None, "path": "", "model": model, "url": url})
@@ -199,9 +204,28 @@ class Builder:
                                     "message": message, "seconds": int(time.time() - job["started"])})
         self.on_done(None)
 
+    def _run_task(self, job: dict):
+        def log(line):
+            with self._lock:
+                job["log"].append(str(line))
+                job["progress"] = str(line)
+        try:
+            ok, message = job["fn"](log)
+        except Exception as e:
+            ok, message = False, f"Unexpected error: {e}"
+        with self._lock:
+            self.current = None
+            self.recent.appendleft({"id": job["id"], "label": job["label"], "ok": ok, "message": message,
+                                    "seconds": int(time.time() - job["started"]), "details": list(job["log"])[-30:]})
+        self.on_done(None)
+        if ok and job.get("on_success"):
+            job["on_success"]()
+
     def _run(self, job: dict):
         if job["kind"] == "pull":
             return self._run_pull(job)
+        if job["kind"] == "task":
+            return self._run_task(job)
         if job.get("pack"):
             self.on_before(job["pack"])
         env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")

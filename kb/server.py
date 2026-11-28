@@ -19,6 +19,8 @@ from __future__ import annotations
 import base64
 import hmac
 import re
+import shutil
+import subprocess
 import json
 import os
 import socket
@@ -32,7 +34,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import embed, library, llm, ollama_api, retrieve, router, settings
+from . import doctor, embed, library, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -78,6 +80,125 @@ class App:
         self.refresh()
         self.builder = library.Builder(packs_dir, on_before=self._release, on_done=self._built)
         self.zims = ZimShelf(packs_dir)
+        self.update_info: dict = {}
+        self._ensure_help_pack()
+
+    # -- built-in help pack: OffLM's own manual, so the model can answer "how do I..." --
+    HELP_FILES = ("README.md", "CATALOG.md")
+
+    def _ensure_help_pack(self) -> None:
+        import hashlib
+        import tempfile
+        app_dir = Path(__file__).resolve().parent.parent
+        files = [app_dir / f for f in self.HELP_FILES if (app_dir / f).exists()]
+        if not files:
+            return
+        digest = hashlib.sha1(b"".join(f.read_bytes() for f in files)).hexdigest()[:12]
+        out = Path(self.packs_dir) / "offlm-help.kbpack"
+        current = self.pack("offlm-help")
+        if current is not None and current.meta.get("version") == digest:
+            return
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                for f in files:
+                    shutil.copy2(f, Path(d) / f.name)
+                (Path(d) / "pack.json").write_text(json.dumps({
+                    "name": "offlm-help", "title": "OffLM help (built in)", "version": digest,
+                    "description": "How to use, set up and fix OffLM itself: packs, Library, models, "
+                                   "phone access, USB drive, updates, errors, where to download knowledge",
+                    "license": "OffLM documentation", "weight": "1.0"}))
+                if current is not None:
+                    self._release("offlm-help")
+                packs_mod.build(d, str(out), overwrite=True)
+        except Exception as e:  # never stop OffLM starting over its manual
+            print(f"  (couldn't build the help pack: {e})", file=sys.stderr)
+        finally:
+            self.hold.discard("offlm-help")
+            self.refresh(force=True)
+
+    # -- health check, fixes, updates --------------------------------------------------
+    def health(self) -> list[dict]:
+        checks = doctor.run(self)
+        if self.update_info.get("available"):
+            n = len(self.update_info["changes"])
+            checks.insert(0, {"id": "update", "title": "Update available", "status": "warn",
+                              "detail": f"{n} improvement{'s' if n != 1 else ''} ready to install.",
+                              "fix": {"action": "update", "label": "Update now"}, "log": ""})
+        return checks
+
+    def _builds_running(self) -> bool:
+        st = self.builder.status()
+        return any(not j["id"].startswith("pull:") for j in ([st["current"]] if st["current"] else []) + st["queue"])
+
+    def request_restart(self) -> None:
+        """Exit with code 3; OffLM.bat starts OffLM again (picking up new code)."""
+        threading.Timer(1.5, lambda: os._exit(3)).start()
+
+    def doctor_fix(self, fix: dict) -> tuple[dict, int]:
+        action = fix.get("action")
+        if action == "pull_model":
+            return self.setup_action({"action": "pull_model", "model": fix.get("model")}, local=True)
+        if action == "install_libzim":
+            return {"queued": self.builder.enqueue_install_libzim()}, 200
+        if action == "retry":
+            job_id = str(fix.get("id", ""))
+            return self.library_action({"action": "rebuild" if any(
+                s["id"] == job_id and s["built"] for s in self.library_state()["sources"]) else "build", "id": job_id})
+        if action == "cleanup":
+            busy = self.builder.busy_packs()
+            freed = 0
+            for f in list(Path(self.packs_dir).glob("*.kbpack.partial")) + list((Path(self.packs_dir) / ".tmp").glob("*")):
+                if f.is_file() and not any(f.name.startswith(b + ".") for b in busy) and not busy:
+                    freed += f.stat().st_size
+                    try:
+                        f.unlink()
+                    except OSError:
+                        pass
+            return {"ok": True, "message": f"Freed {freed / 1e9:.1f} GB"}, 200
+        if action == "start_ollama":
+            exe = doctor.ollama_exe()
+            if not exe:
+                return {"error": "Ollama isn't installed on this PC or the drive."}, 404
+            host = urlparse(ollama_api.base_url(self.url)).netloc or "127.0.0.1:11434"
+            env = dict(os.environ, OLLAMA_HOST=host)
+            if (settings.DATA_ROOT / "models" / "manifests").exists():
+                env["OLLAMA_MODELS"] = str(settings.DATA_ROOT / "models")
+            kw = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW}
+                  if os.name == "nt" else {"start_new_session": True})
+            subprocess.Popen([exe, "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             stdin=subprocess.DEVNULL, **kw)
+            return {"ok": True, "message": "Starting Ollama…"}, 200
+        if action in ("update", "undo_update"):
+            if self._builds_running():
+                return {"error": "Wait for the current build to finish, then update."}, 409
+            fn = updater.apply if action == "update" else updater.undo
+            label = "Update OffLM" if action == "update" else "Undo the last update"
+            return {"queued": self.builder.enqueue_task(f"task:{action}", label, fn,
+                                                        on_success=self.request_restart)}, 200
+        if action == "check_updates":
+            self.update_info = updater.check()
+            return {"ok": True, **self.update_info, "version": updater.current_version()}, 200
+        return {"error": "unknown fix"}, 400
+
+    def explain(self, check: dict, model: str) -> str:
+        """Ask the local model what a problem means, using OffLM's own manual."""
+        help_pack = self.pack("offlm-help")
+        hits = self.search(f"{check['title']} {check['detail']}", None, k=4,
+                           packs=[help_pack] if help_pack else []) if help_pack else []
+        manual = ask_mod.format_sources(hits, max_words=220) if hits else "(manual not available)"
+        prompt = (f"OffLM (an offline question-answering app) reported this problem:\n"
+                  f"CHECK: {check['title']}\nSTATUS: {check['status']}\nDETAILS: {check['detail']}\n"
+                  f"LOG (last lines):\n{check.get('log') or '(none)'}\n\n"
+                  f"RELEVANT PARTS OF THE OFFLM MANUAL:\n{manual}\n\n"
+                  "Explain in plain words, for a non-programmer, what most likely went wrong and give "
+                  "numbered steps to fix it in the OffLM app (Library, Setup, Browse) where possible. "
+                  "Be brief. If the log doesn't say enough, say what to check.")
+        messages = [{"role": "system", "content": "You are OffLM's built-in troubleshooter."},
+                    {"role": "user", "content": prompt}]
+        try:
+            return "".join(ask_mod.strip_thinking(llm.chat_stream(messages, model=model, base_url=self.url)))
+        except llm.LLMUnavailable as e:
+            return f"The model isn't available to explain this ({e}). Fix the 'Model server' check first."
 
     def pack(self, name: str):
         return next((p for p in self.packs if p.name == name), None)
@@ -500,6 +621,10 @@ def make_handler(app: App, password: str | None = None):
                 self._zim(unquote(u.path[5:]))
             elif u.path == "/read":
                 self._read((qs.get("pack") or [""])[0], (qs.get("title") or [""])[0])
+            elif u.path == "/api/health":
+                self._json({"checks": app.health(), "version": updater.current_version(),
+                            "backups": len(updater.backups()), "update": app.update_info,
+                            "local": self._local()})
             elif u.path == "/api/library":
                 self._json(app.library_state())
             elif u.path == "/api/setup":
@@ -515,7 +640,7 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
-            if path not in ("/api/ask", "/api/library", "/api/setup"):
+            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -526,6 +651,16 @@ def make_handler(app: App, password: str | None = None):
                 return self._json(body, status)
             if path == "/api/setup":
                 body, status = app.setup_action(req, local=self._local())
+                return self._json(body, status)
+            if path == "/api/health":
+                if req.get("action") == "explain":
+                    check = next((c for c in app.health() if c["id"] == req.get("id")), None)
+                    if not check:
+                        return self._json({"error": "That problem is gone. Run the check again."}, 404)
+                    return self._json({"text": app.explain(check, req.get("model") or app.model)})
+                if req.get("action") in ("update", "undo_update", "start_ollama") and not self._local():
+                    return self._json({"error": "Do this on the PC running OffLM."}, 403)
+                body, status = app.doctor_fix(req)
                 return self._json(body, status)
             question = str(req.get("question", "")).strip()
             if not question:

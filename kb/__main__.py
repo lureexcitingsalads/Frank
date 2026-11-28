@@ -167,6 +167,26 @@ def cmd_chat(args):
             history += [{"role": "user", "content": q}, {"role": "assistant", "content": ans}]
 
 
+def cmd_selftest(args):
+    """Quick check that this copy of OffLM works (run by the updater before switching)."""
+    import tempfile
+    from . import ask, chunking, embed, library, mediawiki, packs, router, server, settings, store, updater, wikitext  # noqa: F401
+    from . import doctor, htmltext, zimserve  # noqa: F401
+
+    ui = Path(server.UI_FILE).read_text(encoding="utf-8")
+    assert "<script>" in ui and "</html>" in ui, "ui.html looks broken"
+    sample = Path(__file__).resolve().parent.parent / "packs-src" / "mechanical-starter"
+    with tempfile.TemporaryDirectory() as d:
+        out = packs.build(str(sample), str(Path(d) / "t.kbpack"))
+        p = store.Pack(out)
+        try:
+            hits = retrieve.search([p], "pump cavitation aeration")
+            assert hits and "Cavitation" in hits[0].section, "search returned the wrong result"
+        finally:
+            p.close()
+    print("selftest OK")
+
+
 def cmd_serve(args):
     from . import server
 
@@ -232,6 +252,9 @@ def main(argv=None):
             p.add_argument("--model", default=llm.DEFAULT_MODEL)
             p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
         p.set_defaults(func=fn)
+
+    p = sub.add_parser("selftest", help="check that this copy of OffLM works")
+    p.set_defaults(func=cmd_selftest)
 
     p = sub.add_parser("serve", help="open the browser UI")
     p.add_argument("--port", type=int, default=8765)

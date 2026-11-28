@@ -6,9 +6,16 @@ rem  Works from a USB drive on any Windows PC: it uses the Python and Ollama
 rem  stored on the drive (runtime\), and offers a one-time setup if missing.
 rem  Keep this window open while you use OffLM. Close it to stop.
 rem ======================================================================
+rem Run from a temporary copy: Windows reads .bat files while running them,
+rem and an update may replace this file. The copy is never touched.
+if not defined OFFLM_APP (
+  set "OFFLM_APP=%~dp0"
+  copy /y "%~f0" "%TEMP%\offlm-launcher.bat" >nul
+  "%TEMP%\offlm-launcher.bat" %*
+)
 setlocal
-cd /d "%~dp0"
-for %%I in ("%~dp0..") do set "ROOT=%%~fI"
+cd /d "%OFFLM_APP%"
+for %%I in ("%OFFLM_APP%..") do set "ROOT=%%~fI"
 set "KB_DATA_ROOT=%ROOT%"
 set "ASKED="
 
@@ -33,7 +40,7 @@ echo   After that, this folder runs on any Windows PC with nothing to install.
 echo.
 choice /c YN /m "  Download now (needs internet)"
 if errorlevel 2 goto missing
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Make-Portable.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%OFFLM_APP%Make-Portable.ps1"
 goto detect
 
 :missing
@@ -64,5 +71,13 @@ if "%OLL%"=="pc" (
   )
 )
 echo.
+:serve
 "%PY%" -m kb serve %*
+rem Exit code 3 = OffLM updated itself: start the new version.
+if %errorlevel%==3 (
+  echo.
+  echo   Restarting OffLM with the new version...
+  echo.
+  goto serve
+)
 if errorlevel 1 pause

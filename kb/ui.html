@@ -74,6 +74,10 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 #libbtn, .sidebtn { width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--bg); cursor: pointer; text-align: left; display: flex; justify-content: space-between; align-items: center; }
 #libbtn:hover, .sidebtn:hover { border-color: var(--accent); }
+.hstat { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; flex: none; margin-top: 2px; background: var(--user); color: var(--muted); }
+.hstat.ok { background: #2e7d4f; color: #fff; } .hstat.warn { background: #d08a12; color: #fff; }
+.hstat.fail { background: var(--danger); color: #fff; }
 .autopick { display: flex; gap: 6px; align-items: center; cursor: pointer; margin-top: 8px; }
 .routed { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 .routed b { color: var(--text); font-weight: 600; }
@@ -453,7 +457,7 @@ async function pollLibrary() {
   try { d = await (await fetch("/api/library")).json(); } catch { return; }
   libState = d;
   const jobs = [d.jobs.current, ...d.jobs.queue].filter(Boolean);
-  const building = jobs.some(j => !j.id.startsWith("pull:") && !j.id.startsWith("portable:"));
+  const building = jobs.some(j => !/^(pull|portable|task):/.test(j.id));
   const pulling = jobs.some(j => j.id.startsWith("pull:"));
   $("#libbadge").hidden = !building;
   if (wasBuilding && !building) { loadPacks(); toast("Build finished. New packs are in the sidebar."); }
@@ -476,11 +480,57 @@ function showView(name) {
 const showLibrary = open => showView(open ? "library" : null);
 
 // ---------------- Setup ----------------
-let pwDraft = "";
+let pwDraft = "", health = null, healthAt = 0, explained = {}, updateCheck = null;
+async function loadHealth(force = false) {
+  if (!force && health && Date.now() - healthAt < 8000) return health;
+  try { health = await (await fetch("/api/health")).json(); healthAt = Date.now(); } catch {}
+  if (health) $("#setupbadge").hidden = !health.checks.some(c => c.status === "fail");
+  return health;
+}
 async function pollSetup(lib) {
   let d;
   try { d = await (await fetch("/api/setup")).json(); } catch { return; }
+  await loadHealth();
   renderSetup(d, lib);
+}
+const ICON = { ok: "✓", warn: "!", fail: "✗", info: "i" };
+function healthHtml(lib) {
+  if (!health) return "";
+  const problems = health.checks.filter(c => c.status === "fail" || c.status === "warn");
+  const task = lib.jobs.current && lib.jobs.current.id.startsWith("task:") ? lib.jobs.current : null;
+  let h = `<div class="libhead"><h3>Health check</h3><button class="btn" data-act="recheck">Check again</button></div>`;
+  h += problems.length ? "" : `<div class="card"><b>✓ Everything looks fine.</b></div>`;
+  h += `<div class="list">` + health.checks.map(c => {
+    const ex = explained[c.id];
+    return `<div class="row" style="align-items:flex-start"><span class="hstat ${c.status}">${ICON[c.status]}</span>
+      <div class="grow"><div class="name">${esc(c.title)}</div><div class="meta">${esc(c.detail)}</div>
+      ${ex ? `<div class="card" style="margin-top:8px">${ex === "…" ? '<span class="thinking">Asking the model…</span>' : md(ex, "x")}</div>` : ""}</div>
+      ${c.fix ? `<button class="btn primary" data-act="fix" data-fix='${esc(JSON.stringify(c.fix))}'>${esc(c.fix.label)}</button>` : ""}
+      ${(c.status === "fail" || c.status === "warn") && !ex ? `<button class="btn" data-act="explain" data-id="${esc(c.id)}" title="Ask the model what this means">Explain</button>` : ""}</div>`;
+  }).join("") + `</div>`;
+
+  // Updates
+  const v = health.version || {};
+  h += `<h3>Updates</h3><div class="card">`;
+  if (task) {
+    h += `<b>${esc(task.label)}…</b><div class="bar busy"><i></i></div><div class="logbox">${esc((task.log || []).join("\n"))}</div>`;
+  } else {
+    h += `<div class="libhead"><div>Version <b>${esc(v.sha || "?")}</b>${v.date ? ` · ${esc(v.date)}` : ""}
+      <div class="meta">${esc(v.subject || "")}</div></div>
+      <button class="btn" data-act="fix" data-fix='{"action":"check_updates"}'>Check for updates</button></div>`;
+    const u = updateCheck || health.update || {};
+    if (u.error) h += `<div class="hint" style="margin-top:8px">${esc(u.error)}</div>`;
+    else if (u.available) {
+      h += `<div style="margin-top:10px"><b>${u.changes.length} improvement${u.changes.length > 1 ? "s" : ""} available:</b><ul>`
+        + u.changes.slice(0, 12).map(c => `<li>${esc(c.subject)} <span class="meta">${esc(c.date)}</span></li>`).join("")
+        + `</ul><button class="btn primary" data-act="fix" data-fix='{"action":"update"}'>Update now</button>
+        <span class="hint"> Your packs, models and settings stay. OffLM restarts by itself.</span></div>`;
+    } else if (updateCheck) h += `<div class="hint" style="margin-top:8px">✓ You have the newest version.</div>`;
+    if (health.backups) h += `<div style="margin-top:10px"><button class="btn" data-act="fix" data-fix='{"action":"undo_update"}'>Undo last update</button></div>`;
+    const lastTask = lib.jobs.recent.find(r => r.id.startsWith("task:"));
+    if (lastTask && !lastTask.ok) h += `<div class="card warn" style="margin-top:10px"><b>✗ ${esc(lastTask.label)}</b><div class="meta">${esc(lastTask.message)}</div></div>`;
+  }
+  return h + `</div>`;
 }
 function renderSetup(d, lib) {
   if (libview.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't wipe typing
@@ -488,7 +538,7 @@ function renderSetup(d, lib) {
   const dl = new Set(d.downloading);
   let h = `<div class="lib"><div class="libhead"><h2>Setup</h2><button class="btn" data-act="close">← Back to chat</button></div>
     <div class="hint">Everything is stored in <code>${esc(d.data_root)}</code>. Copy that folder to a USB drive and it runs on another PC.</div>`;
-
+  h += healthHtml(lib);
   h += `<h3>Answer models</h3>`;
   if (!d.ollama) {
     h += `<div class="card warn"><b>The model server (Ollama) isn't running.</b> Close OffLM and start it again with <b>Start OffLM</b>.
@@ -559,6 +609,40 @@ function renderSetup(d, lib) {
   }
   libview.innerHTML = h + `</div>`;
 }
+async function doFix(fix, b) {
+  if (fix.action === "update" && !confirm("Install the update now? OffLM restarts by itself when it's done.")) return;
+  if (fix.action === "undo_update" && !confirm("Go back to the previous version of OffLM?")) return;
+  if (b) b.disabled = true;
+  const r = await fetch("/api/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fix) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) toast(d.error || "Something went wrong");
+  else if (fix.action === "check_updates") { updateCheck = d; }
+  else if (d.message) toast(d.message);
+  if (fix.action === "update" || fix.action === "undo_update") watchRestart();
+  await loadHealth(true); await pollLibrary();
+}
+async function explainCheck(id) {
+  try {
+    const r = await fetch("/api/health", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "explain", id, model: $("#model").value }) });
+    const d = await r.json();
+    explained[id] = d.text || d.error || "No answer.";
+  } catch { explained[id] = "Couldn't reach OffLM."; }
+  pollLibrary();
+}
+let restartWatch = null;
+function watchRestart() {
+  // After an update OffLM restarts: wait until it's gone, then until it's back, then reload.
+  let sawDown = false;
+  clearInterval(restartWatch);
+  restartWatch = setInterval(async () => {
+    try {
+      await fetch("/api/health", { cache: "no-store" });
+      if (sawDown) { clearInterval(restartWatch); location.reload(); }
+    } catch { if (!sawDown) { sawDown = true; toast("Restarting OffLM with the new version…"); } }
+  }, 2000);
+  setTimeout(() => clearInterval(restartWatch), 10 * 60 * 1000);
+}
 async function setupAction(body) {
   const r = await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
@@ -584,6 +668,9 @@ libview.addEventListener("click", e => {
   if (act === "titles") { browsePack = b.dataset.name; browseQ = ""; return renderTitles(); }
   if (act === "packs") { browsePack = null; return renderBrowse(); }
   if (act === "more") { b.disabled = true; return renderTitles(true); }
+  if (act === "recheck") { b.disabled = true; explained = {}; return loadHealth(true).then(() => pollLibrary()); }
+  if (act === "fix") return doFix(JSON.parse(b.dataset.fix), b);
+  if (act === "explain") { explained[b.dataset.id] = "…"; pollLibrary(); return explainCheck(b.dataset.id); }
   if (act === "set_password") return setupAction({ action: act, password: $("#pw").value });
   if (act === "disable_phone") return confirm("Turn off phone access?") && setupAction({ action: act });
   if (act === "pull_model") { b.disabled = true; return setupAction({ action: act, model: b.dataset.model }); }
@@ -656,7 +743,7 @@ $("#browsebtn2").onclick = () => showView("browse");
 $("#autopick").checked = store.get("autopick", true);
 $("#autopick").onchange = e => store.set("autopick", e.target.checked);
 
-loadPacks(); loadModels(); pollLibrary(); q.focus();
+loadPacks(); loadModels(); pollLibrary(); loadHealth(); q.focus();
 </script>
 </body>
 </html>

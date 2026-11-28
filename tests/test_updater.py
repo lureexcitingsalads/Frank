@@ -1,0 +1,70 @@
+"""Updating without Git: GitHub's ZIP of the main branch, copied over the code."""
+
+import io
+import json
+import shutil
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from kb import updater
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class ZipUpdate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.app = base / "OffLM"
+        shutil.copytree(ROOT, self.app, ignore=shutil.ignore_patterns(".git", "__pycache__", "packs"))
+        (self.app / "packs").mkdir()
+        (self.app / "packs" / "mine.kbpack").write_bytes(b"user data")
+        (self.app / "packs-src" / "my-notes").mkdir()
+        (self.app / "packs-src" / "my-notes" / "a.md").write_text("# My notes")
+        # A GitHub-style archive: everything under "OffLM-main/", commit SHA as the zip comment.
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for f in self.app.rglob("*"):
+                rel = f.relative_to(self.app)
+                if f.is_file() and rel.parts[0] not in ("packs",) and "my-notes" not in rel.parts:
+                    data = f.read_bytes()
+                    if rel.as_posix() == "README.md":
+                        data += b"\nNEW IN THIS VERSION\n"
+                    z.writestr(f"OffLM-main/{rel.as_posix()}", data)
+            z.writestr("OffLM-main/packs/evil.kbpack", b"must never be copied")
+            z.comment = b"abc1234def5678"
+        self.zip = buf.getvalue()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _fake_open(self, req, timeout=0):
+        resp = io.BytesIO(self.zip)
+        resp.__enter__ = lambda s=resp: s
+        resp.__exit__ = lambda *a: False
+        return resp
+
+    def test_zip_update_keeps_user_data_and_records_version(self):
+        with mock.patch.object(updater, "APP_DIR", self.app), \
+             mock.patch.object(updater, "VERSION_FILE", self.app / ".offlm-version"), \
+             mock.patch.object(updater, "BACKUPS", Path(self.tmp.name) / "backups"), \
+             mock.patch.object(updater, "uses_git", lambda: False), \
+             mock.patch.object(updater._opener, "open", self._fake_open):
+            ok, msg = updater.apply(log=lambda *_: None)
+            self.assertTrue(ok, msg)
+            self.assertIn("NEW IN THIS VERSION", (self.app / "README.md").read_text())
+            self.assertEqual(json.loads((self.app / ".offlm-version").read_text())["sha"], "abc1234")
+            self.assertEqual((self.app / "packs" / "mine.kbpack").read_bytes(), b"user data")
+            self.assertFalse((self.app / "packs" / "evil.kbpack").exists())
+            self.assertTrue((self.app / "packs-src" / "my-notes" / "a.md").exists())
+            # and undo puts the old README back
+            ok, msg = updater.undo(log=lambda *_: None)
+            self.assertTrue(ok, msg)
+            self.assertNotIn("NEW IN THIS VERSION", (self.app / "README.md").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
