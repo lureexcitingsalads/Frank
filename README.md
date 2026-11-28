@@ -115,6 +115,26 @@ python3 -m kb ingest-wiki enwikibooks-latest-pages-articles.xml.bz2 \
     --site https://en.wikibooks.org/wiki/ --weight 1.3
 ```
 
+## Adding Kiwix ZIM files (Stack Exchange, iFixit, WikiMed, ...)
+
+Kiwix packages whole websites as single `.zim` files: every Stack Exchange
+site, iFixit repair guides, WikiMed, Project Gutenberg, developer docs and
+more. Browse them at <https://library.kiwix.org>.
+
+```bash
+py -m pip install libzim            # one time
+py -m kb ingest-zim S:\OLLM\zims\mechanics.stackexchange.com_en_all_2026-10.zim
+```
+
+Stack Exchange imports keep only question pages. Each answer is labelled with
+its vote score and whether it was accepted, and downvoted answers are dropped.
+Links point back to the live site. `--include`/`--exclude` (regex on page
+paths), `--min-words` and `--limit` let you tune any import.
+
+**See [CATALOG.md](CATALOG.md)** for a list of recommended sources across
+general knowledge, programming, money, trades and health, with licenses, sizes
+and exact commands.
+
 ## Making a knowledge pack
 
 A pack is just a folder of documents plus a `pack.json`:
@@ -165,7 +185,9 @@ Search itself is instant on any machine. The model's writing is the slow part.
 
 - **`kb/store.py`** — the `.kbpack` format: SQLite with an FTS5 full-text index using BM25 ranking, plus the pack's manifest.
 - **`kb/mediawiki.py`, `kb/wikitext.py`** — stream and clean MediaWiki dumps.
-- **`kb/packs.py`** — build packs from `.md`, `.txt`, `.html` and `.pdf` files.
+- **`kb/zim.py`** — import Kiwix ZIM files (needs `libzim`), with per-site profiles.
+- **`kb/htmltext.py`** — HTML to sectioned text: drops menus, infoboxes, comments and vote widgets; keeps code blocks.
+- **`kb/packs.py`** — build packs from `.md` (incl. `---` front matter), `.txt`, `.html` and `.pdf` files.
 - **`kb/chunking.py`** — split text into ~200–350-word passages that never cross a section boundary.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
@@ -176,7 +198,7 @@ Tests: `python3 -m unittest discover -s tests`
 ## Roadmap
 
 1. **Semantic search**: add local embeddings alongside keyword search, so "engine won't turn over" also finds "cranking" articles.
-2. **Stack Exchange ingester**: Stack Overflow, Mechanics SE and Electrical Engineering SE are a goldmine for a programming or mechanical pack (CC BY-SA, on archive.org).
+2. **Pack groups** in the UI ("Programming", "Money", "Shop") to switch sets of packs in one click.
 3. **Infobox facts**: keep key/value data (engine specs, populations, dates) that the cleaner currently drops.
 4. **Pack registry**: version numbers and a `kb install` command for sharing packs.
 5. **Optional LoRA fine-tune** for shop vocabulary and answer style.

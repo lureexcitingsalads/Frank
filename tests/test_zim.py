@@ -1,0 +1,170 @@
+"""ZIM import tests. Builds small ZIMs with libzim's writer; skipped if libzim isn't installed."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from kb import htmltext, retrieve
+
+try:
+    from libzim.writer import Creator, Hint, Item, StringProvider
+except ImportError:  # pragma: no cover
+    Creator = None
+
+SE_QUESTION = """<!DOCTYPE html><html><head><title>Why does my hydraulic pump whine? - Motor Vehicle Maintenance</title>
+<style>.x{}</style><script>var a=1;</script></head><body>
+<header class="s-topbar"><ol class="s-navigation"><li><a href="questions">Questions</a></li><li>Tags</li><li>Users</li></ol></header>
+<div class="container"><div id="left-sidebar" class="left-sidebar"><nav>Home Questions Tags Users</nav></div>
+<div id="question-header"><h1><a class="question-hyperlink">Why does my hydraulic pump whine?</a></h1></div>
+<div><span>Asked</span><time>Jan 3, 2020</time> Viewed 12k times</div>
+<div id="mainbar" role="main">
+ <div id="question" class="question" data-questionid="1" data-score="25">
+  <div class="post-layout"><div class="votecell post-layout--left"><div class="js-vote-count">25</div></div>
+  <div class="postcell post-layout--right"><div class="s-prose js-post-body"><p>My loader's hydraulic pump whines loudly when cold. What causes this?</p></div>
+   <div class="post-taglist"><a class="post-tag">hydraulics</a><a class="post-tag">loader</a></div>
+   <div class="post-signature"><div class="user-info">asked by SomeUser 1,234 reputation</div></div></div></div>
+  <div class="post-layout--right js-post-comments-component"><div id="comments-1" class="comments js-comments-container">
+   <ul class="comments-list"><li><span class="comment-copy">Is the oil level ok? COMMENTNOISE</span></li></ul></div></div>
+ </div>
+ <div id="answers"><div id="answers-header"><div class="answers-subheader"><h2>3 Answers</h2></div></div>
+  <div id="answer-2" class="answer  accepted-answer" data-answerid="2" data-score="40">
+   <div class="post-layout"><div class="votecell"><div class="js-vote-count">40</div></div>
+   <div class="postcell"><div class="s-prose js-post-body"><p>A whine when cold is classic <strong>cavitation</strong>: thick oil can't fill the pump inlet fast enough.
+   Check the suction strainer and use the correct viscosity oil for your climate.</p>
+   <pre><code>Check list:
+  1. strainer
+
+  2. inlet hose</code></pre></div>
+   <div class="post-signature"><div class="user-info">answered by Expert 50k</div></div></div></div>
+  </div>
+  <div id="answer-3" class="answer" data-answerid="3" data-score="-4">
+   <div class="post-layout"><div class="postcell"><div class="s-prose js-post-body"><p>DOWNVOTEDNOISE just buy a new machine lol it is broken beyond repair surely.</p></div></div></div>
+  </div>
+ </div>
+</div>
+<div id="sidebar" class="show-votes"><h4>Linked</h4><a>SIDEBARNOISE other question</a></div>
+</div></body></html>"""
+
+SE_TAG_PAGE = "<html><body><h1>Questions tagged hydraulics</h1>" + "<p>TAGLISTNOISE question title here " * 40 + "</p></body></html>"
+SE_USER_PAGE = "<html><body><h1>SomeUser</h1>" + "<p>USERNOISE profile text about me " * 40 + "</p></body></html>"
+
+WIKI_PAGE = """<html><head><title>Hydraulic pump</title></head><body>
+<h1>Hydraulic pump</h1>
+<div class="hatnote">HATNOTENOISE For other uses see Pump.</div>
+<table class="infobox"><tr><td>INFOBOXNOISE Type: pump</td></tr></table>
+<p>A hydraulic pump is a mechanical source of power that converts mechanical power into hydraulic energy.<sup class="reference"><a>[1]</a></sup>
+It generates flow with enough power to overcome pressure induced by the load at the pump outlet.</p>
+<h2>Types<span class="mw-editsection">[edit]</span></h2>
+<h3>Gear pumps</h3><p>Gear pumps are simple and economical pumps with fixed displacement, widely used on tractors and loaders because they tolerate contamination.</p>
+<ul><li>External gear pumps</li><li>Internal gear pumps</li></ul>
+<h2>References</h2><ol class="references"><li>REFNOISE Smith 2001</li></ol>
+<div class="navbox">NAVBOXNOISE Pumps Valves Cylinders</div>
+</body></html>"""
+
+
+def build_zim(path: Path, name: str, pages: list[tuple[str, str, str]], redirects=()):
+    class Page(Item):
+        def __init__(self, p, t, html):
+            super().__init__()
+            self.p, self.t, self.html = p, t, html
+
+        def get_path(self):
+            return self.p
+
+        def get_title(self):
+            return self.t
+
+        def get_mimetype(self):
+            return "text/html"
+
+        def get_contentprovider(self):
+            return StringProvider(self.html)
+
+        def get_hints(self):
+            return {Hint.FRONT_ARTICLE: True}
+
+    with Creator(str(path)).config_indexing(False, "eng") as c:
+        c.set_mainpath(pages[0][0])
+        for k, v in {"Name": name, "Title": f"{name} test", "Language": "eng", "Date": "2026-11-01",
+                     "Description": "test zim", "Creator": "test", "Publisher": "test"}.items():
+            c.add_metadata(k, v)
+        for p, t, html in pages:
+            c.add_item(Page(p, t, html))
+        for p, t, target in redirects:
+            c.add_redirection(p, t, target, {})
+
+
+class HtmlTextTests(unittest.TestCase):
+    def test_stack_exchange_page(self):
+        title, secs = htmltext.extract(SE_QUESTION)
+        self.assertEqual(title, "Why does my hydraulic pump whine?")
+        names = [n for n, _ in secs]
+        self.assertIn("Question (score 25)", names)
+        self.assertIn("Answer (score 40, accepted)", names)
+        text = "\n".join(t for _, t in secs)
+        for noise in ("COMMENTNOISE", "DOWNVOTEDNOISE", "SIDEBARNOISE", "reputation", "var a", "Users"):
+            self.assertNotIn(noise, text)
+        self.assertIn("cavitation", text)
+        self.assertIn("```\nCheck list:\n  1. strainer\n  2. inlet hose\n```", text)
+
+    def test_wikipedia_page(self):
+        title, secs = htmltext.extract(WIKI_PAGE)
+        self.assertEqual(title, "Hydraulic pump")
+        text = "\n".join(t for _, t in secs)
+        for noise in ("HATNOTENOISE", "INFOBOXNOISE", "REFNOISE", "NAVBOXNOISE", "[1]", "[edit]"):
+            self.assertNotIn(noise, text)
+        self.assertIn("Types > Gear pumps", [n for n, _ in secs])
+        self.assertIn("- External gear pumps", text)
+
+
+@unittest.skipIf(Creator is None, "libzim not installed")
+class ZimIngestTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from kb import zim
+
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = Path(cls.tmp.name)
+        se = d / "mechanics.stackexchange.com_en_all_2026-11.zim"
+        build_zim(se, "mechanics.stackexchange.com_en_all", [
+            ("questions/1/why-does-my-hydraulic-pump-whine", "Why does my hydraulic pump whine?", SE_QUESTION),
+            ("questions/tagged/hydraulics", "Questions tagged hydraulics", SE_TAG_PAGE),
+            ("users/7/someuser", "SomeUser", SE_USER_PAGE),
+        ], redirects=[("questions/1", "Why does my hydraulic pump whine?", "questions/1/why-does-my-hydraulic-pump-whine")])
+        wk = d / "wikipedia_en_mechanics_maxi_2026-11.zim"
+        build_zim(wk, "wikipedia_en_mechanics", [("Hydraulic_pump", "Hydraulic pump", WIKI_PAGE)])
+        cls.packs_dir = d / "packs"
+        cls.se_pack = zim.ingest(str(se), packs_dir=cls.packs_dir, workers=1)
+        cls.wk_pack = zim.ingest(str(wk), packs_dir=cls.packs_dir, workers=2)  # exercise the process pool
+        cls.packs = retrieve.load_packs(cls.packs_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.packs:
+            p.close()
+        cls.tmp.cleanup()
+
+    def test_pack_names_and_links(self):
+        self.assertEqual(self.se_pack.name, "mechanics.stackexchange.kbpack")
+        self.assertEqual(self.wk_pack.name, "enwikipedia-zim.kbpack")
+        hits = retrieve.search(self.packs, "hydraulic pump whine cold")
+        self.assertTrue(hits)
+        sources = {h.source for h in hits}
+        self.assertIn("https://mechanics.stackexchange.com/questions/1/why-does-my-hydraulic-pump-whine", sources)
+        self.assertIn("https://en.wikipedia.org/wiki/Hydraulic_pump", sources)
+
+    def test_only_question_pages_kept(self):
+        se = next(p for p in self.packs if p.name == "mechanics.stackexchange")
+        self.assertEqual(se.meta["doc_count"], "1")  # tag page, user page and redirect skipped
+        self.assertEqual(se.meta["version"], "2026-11-01")
+        body = " ".join(r[0] for r in se.conn.execute("SELECT body FROM chunks"))
+        self.assertNotIn("TAGLISTNOISE", body)
+        self.assertNotIn("USERNOISE", body)
+
+    def test_answer_sections_searchable(self):
+        hits = retrieve.search(self.packs, "cavitation suction strainer viscosity", k=3)
+        self.assertEqual(hits[0].section, "Answer (score 40, accepted)")
+
+
+if __name__ == "__main__":
+    unittest.main()

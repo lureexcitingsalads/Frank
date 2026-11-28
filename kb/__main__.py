@@ -1,6 +1,7 @@
 """Command line:  python -m kb <command> ...
 
   ingest-wiki DUMP        build a pack from a Wikipedia/Wikibooks XML dump
+  ingest-zim  FILE.zim    build a pack from a Kiwix ZIM (Stack Exchange, iFixit, ...)
   build-pack  SRC_DIR     build a pack from a folder of .md/.txt/.html/.pdf
   list                    show installed packs
   search      "query"     retrieval only, no model needed
@@ -50,6 +51,17 @@ def cmd_ingest_wiki(args):
     path = mediawiki.ingest(
         args.dump, str(out), manifest, site_url=args.site, limit=args.limit,
         workers=args.workers, overwrite=args.overwrite,
+    )
+    print(f"done: {path} ({path.stat().st_size / 1e9:.2f} GB)")
+
+
+def cmd_ingest_zim(args):
+    from . import zim
+
+    path = zim.ingest(
+        args.zim, out=args.out, packs_dir=_packs_dir(args), name=args.name, title=args.title,
+        weight=args.weight, include=args.include, exclude=args.exclude, min_words=args.min_words,
+        limit=args.limit, workers=args.workers, overwrite=args.overwrite,
     )
     print(f"done: {path} ({path.stat().st_size / 1e9:.2f} GB)")
 
@@ -157,6 +169,21 @@ def main(argv=None):
     p.add_argument("--workers", type=int, help="parser processes (default: CPUs - 1)")
     p.add_argument("--overwrite", action="store_true")
     p.set_defaults(func=cmd_ingest_wiki)
+
+    p = sub.add_parser("ingest-zim", help="build a pack from a Kiwix .zim file")
+    p.add_argument("zim", help="e.g. mechanics.stackexchange.com_en_all_2025-11.zim")
+    p.add_argument("--out")
+    p.add_argument("--name", help="pack name (default: from the ZIM, e.g. mechanics.stackexchange)")
+    p.add_argument("--title")
+    p.add_argument("--weight", type=float, default=1.0)
+    p.add_argument("--include", help="regex: only keep pages whose path matches "
+                   "(Stack Exchange default: question pages only; '' keeps everything)")
+    p.add_argument("--exclude", help="regex: skip pages whose path matches")
+    p.add_argument("--min-words", type=int, default=40, help="skip pages shorter than this")
+    p.add_argument("--limit", type=int, help="stop after N pages (for a quick test)")
+    p.add_argument("--workers", type=int, help="parser processes (default: CPUs - 1)")
+    p.add_argument("--overwrite", action="store_true")
+    p.set_defaults(func=cmd_ingest_zim)
 
     p = sub.add_parser("build-pack", help="build a pack from a folder of documents")
     p.add_argument("src")

@@ -42,7 +42,7 @@ def chunk_text(text: str, target: int = TARGET_WORDS, max_words: int = MAX_WORDS
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     pieces: list[str] = []
     for p in paragraphs:
-        p = re.sub(r"[ \t]*\n[ \t]*", " ", p)
+        p = re.sub(r"[ \t]+\n", "\n", p)  # keep line breaks: lists and code stay readable
         if len(p.split()) > max_words:
             pieces.extend(_split_long(p, max_words))
         else:

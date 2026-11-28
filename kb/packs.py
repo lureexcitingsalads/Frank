@@ -18,14 +18,29 @@ from __future__ import annotations
 import json
 import re
 import sys
-from html.parser import HTMLParser
 from pathlib import Path
 
+from . import htmltext
 from .chunking import chunk_sections
 from .store import PackWriter
 
 TEXT_EXT = {".md", ".markdown", ".txt", ".rst", ".html", ".htm", ".pdf"}
 _MD_HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$", re.M)
+_FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.S)
+
+
+def _front_matter(text: str) -> tuple[dict, str]:
+    """Split a leading YAML-style '---' block (used by MDN, Jekyll, Hugo...) off the text.
+    Only simple 'key: value' lines are read; no YAML library needed."""
+    m = _FRONT_MATTER.match(text)
+    if not m:
+        return {}, text
+    meta = {}
+    for line in m.group(1).splitlines():
+        if ":" in line and not line.startswith((" ", "\t", "-")):
+            k, v = line.split(":", 1)
+            meta[k.strip().lower()] = v.strip().strip("'\"")
+    return meta, text[m.end():]
 
 
 def _md_sections(text: str) -> tuple[str | None, list[tuple[str, str]]]:
@@ -53,38 +68,6 @@ def _md_sections(text: str) -> tuple[str | None, list[tuple[str, str]]]:
     return title, out
 
 
-class _TextExtractor(HTMLParser):
-    SKIP = {"script", "style", "nav", "header", "footer", "noscript"}
-    BLOCK = {"p", "div", "li", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "pre", "section"}
-
-    def __init__(self):
-        super().__init__()
-        self.parts: list[str] = []
-        self.skip = 0
-        self.title = None
-        self._in_title = False
-
-    def handle_starttag(self, tag, attrs):
-        if tag in self.SKIP:
-            self.skip += 1
-        if tag == "title":
-            self._in_title = True
-        if tag in self.BLOCK:
-            self.parts.append("\n\n")
-
-    def handle_endtag(self, tag):
-        if tag in self.SKIP and self.skip:
-            self.skip -= 1
-        if tag == "title":
-            self._in_title = False
-
-    def handle_data(self, data):
-        if self._in_title:
-            self.title = (self.title or "") + data.strip()
-        elif not self.skip:
-            self.parts.append(data)
-
-
 def _read_pdf(path: Path) -> str:
     try:
         from pypdf import PdfReader  # optional dependency
@@ -99,13 +82,15 @@ def load_document(path: Path) -> tuple[str, list[tuple[str, str]]]:
     """Return (title, [(section, text)]) for one source file."""
     ext = path.suffix.lower()
     fallback = path.stem.replace("-", " ").replace("_", " ").strip().title()
+    if path.stem.lower() in {"index", "readme"}:
+        fallback = path.parent.name.replace("-", " ").replace("_", " ").strip().title() or fallback
     if ext in {".md", ".markdown"}:
-        h1, secs = _md_sections(path.read_text(encoding="utf-8", errors="replace"))
-        return h1 or fallback, secs
+        meta, text = _front_matter(path.read_text(encoding="utf-8", errors="replace"))
+        h1, secs = _md_sections(text)
+        return meta.get("title") or h1 or fallback, secs
     if ext in {".html", ".htm"}:
-        p = _TextExtractor()
-        p.feed(path.read_text(encoding="utf-8", errors="replace"))
-        return p.title or fallback, [("", "".join(p.parts))]
+        title, secs = htmltext.extract(path.read_text(encoding="utf-8", errors="replace"))
+        return title or fallback, secs
     if ext == ".pdf":
         return fallback, [("", _read_pdf(path))]
     return fallback, [("", path.read_text(encoding="utf-8", errors="replace"))]
