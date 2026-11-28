@@ -180,6 +180,23 @@ class ZimIngestTests(unittest.TestCase):
         finally:
             del os.environ["KB_DOWNLOADS"]
 
+    def test_home_page_and_redirects_go_to_real_path(self):
+        """Pages must be shown at their own path or relative picture links break (iFixit home page)."""
+        import os
+        from kb.zimserve import ZimShelf
+        os.environ["KB_DOWNLOADS"] = self.tmp.name
+        try:
+            shelf = ZimShelf(self.packs_dir)
+            se = next(p for p in self.packs if p.name == "mechanics.stackexchange")
+            zim_file = se.meta["source"]
+            self.assertEqual(shelf.target(zim_file, ""), "questions/1/why-does-my-hydraulic-pump-whine")  # main page
+            self.assertEqual(shelf.target(zim_file, "questions/1"), "questions/1/why-does-my-hydraulic-pump-whine")  # redirect
+            self.assertEqual(shelf.target(zim_file, "questions/1/why-does-my-hydraulic-pump-whine"),
+                             "questions/1/why-does-my-hydraulic-pump-whine")
+            self.assertIsNone(shelf.target(zim_file, "nope"))
+        finally:
+            del os.environ["KB_DOWNLOADS"]
+
     def test_answer_sections_searchable(self):
         hits = retrieve.search(self.packs, "cavitation suction strainer viscosity", k=3)
         self.assertEqual(hits[0].section, "Answer (score 40, accepted)")

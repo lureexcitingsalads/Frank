@@ -81,30 +81,47 @@ class ZimShelf:
         return f"/zim/{quote(pack_name)}/{quote(path)}"
 
     # -- serving -----------------------------------------------------------
-    def get(self, zim_file: str, path: str, query: str = "") -> tuple[bytes, str] | None:
-        opened = self._archive(zim_file)
-        if not opened:
-            return None
-        zim, lock = opened
-        # Variations seen in real ZIMs: the query string is part of the stored path,
-        # or the path is stored percent-encoded.
+    def _resolve(self, zim, path: str, query: str = ""):
+        """The entry a request means: main page for '', redirects followed. (entry, its real path) or None."""
         candidates = [path]
         if query:
             candidates.insert(0, f"{path}?{query}")
         if "%" not in path:
             candidates.append(quote(path))
+        for p in candidates:
+            try:
+                entry = zim.main_entry if p in ("", "/") else zim.get_entry_by_path(p)
+                for _ in range(10):  # follow redirects
+                    if not entry.is_redirect:
+                        break
+                    entry = entry.get_redirect_entry()
+                return entry, entry.path
+            except (KeyError, RuntimeError):
+                continue
+        return None
+
+    def target(self, zim_file: str, path: str, query: str = "") -> str | None:
+        """Where a request really lives. A page must be shown at its own path, or its relative
+        links (pictures, styles, next page) point to the wrong place. This is what broke
+        iFixit: its home page lives a folder deeper than the address it was shown at."""
+        opened = self._archive(zim_file)
+        if not opened:
+            return None
+        zim, lock = opened
         with lock:
-            for p in candidates:
-                try:
-                    entry = zim.main_entry if p in ("", "/") else zim.get_entry_by_path(p)
-                    for _ in range(10):  # follow redirects
-                        if not entry.is_redirect:
-                            break
-                        entry = entry.get_redirect_entry()
-                    item = entry.get_item()
-                    self.hits[zim_file] += 1
-                    return bytes(item.content), item.mimetype
-                except (KeyError, RuntimeError):
-                    continue
+            found = self._resolve(zim, path, query)
+        return found[1] if found else None
+
+    def get(self, zim_file: str, path: str, query: str = "") -> tuple[bytes, str] | None:
+        opened = self._archive(zim_file)
+        if not opened:
+            return None
+        zim, lock = opened
+        with lock:
+            found = self._resolve(zim, path, query)
+            if found:
+                item = found[0].get_item()
+                self.hits[zim_file] += 1
+                return bytes(item.content), item.mimetype
         self.misses.append((zim_file, path + (f"?{query}" if query else "")))
         return None

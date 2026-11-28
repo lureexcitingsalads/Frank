@@ -652,6 +652,15 @@ def make_handler(app: App, password: str | None = None):
             pack_name, _, path = rest.partition("/")
             pack = app.pack(pack_name)
             zim_file = pack and app.zims.zim_of(pack.meta)
+            final = app.zims.target(zim_file, path, query) if zim_file else None
+            if final is not None and final != path and final != f"{path}?{query}":
+                # Home page or redirect: send the browser to the real path, so the
+                # page's relative links (pictures, styles) resolve from there.
+                self.send_response(302)
+                self.send_header("Location", f"/zim/{quote(pack_name)}/{quote(final)}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             got = app.zims.get(zim_file, path, query) if zim_file else None
             if got is None:
                 msg = (f"<p style='font:16px system-ui;margin:2em'>This page isn't available. "
