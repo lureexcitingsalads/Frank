@@ -51,6 +51,17 @@ class WikitextTests(unittest.TestCase):
         self.assertEqual([h for h, _ in secs], ["", "History", "Later"])
 
 
+class AuthTests(unittest.TestCase):
+    def test_basic_auth(self):
+        import base64
+        from kb.server import _authorized
+        tok = lambda u, p: "Basic " + base64.b64encode(f"{u}:{p}".encode()).decode()
+        self.assertTrue(_authorized(tok("anyone", "pa:ss word"), "pa:ss word"))
+        self.assertFalse(_authorized(tok("anyone", "wrong"), "pa:ss word"))
+        self.assertFalse(_authorized(None, "x"))
+        self.assertFalse(_authorized("Basic !!!notbase64", "x"))
+
+
 class ChunkTests(unittest.TestCase):
     def test_long_text_is_split(self):
         text = "\n\n".join(" ".join(["word"] * 120) + "." for _ in range(10))

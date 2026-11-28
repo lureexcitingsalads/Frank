@@ -64,6 +64,26 @@ server works, e.g. `llama-server -m model.gguf --port 8080` with
 `--url http://localhost:8080/v1`. You can also set `KB_MODEL`, `KB_LLM_URL` and
 `KB_PACKS` as environment variables.
 
+## Use it from your phone or tablet
+
+Your PC does all the work. The phone just opens the page in its browser.
+
+1. **Set a password once** (PowerShell), then close and reopen PowerShell:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("KB_PASSWORD", "pick-a-password", "User")
+   ```
+2. Double-click **`OffLM-Phone.bat`**. It prints addresses like `http://192.168.1.50:8765/`.
+   Windows will ask to allow Python through the firewall. Tick **Private networks** and allow.
+3. On the phone, open that address in Chrome. Enter the password (any username works).
+   Tip: in Chrome's menu, choose **Add to Home screen** for an app-like icon.
+
+**Away from home:** install **Tailscale** (free) on the PC and the phone, signed in to the
+same account. It creates a private, encrypted link between your own devices, and
+`OffLM-Phone.bat` then also prints a `100.x.x.x` address that works from anywhere.
+**Don't** forward the port on your router to the internet.
+
+OffLM refuses to open to the network without a password.
+
 ## Smart ranking (recommended)
 
 Keyword search alone can be fooled: "how to start a fire" matches the song
@@ -90,9 +110,6 @@ to stop. On Mac/Linux, run `python3 -m kb serve`.
 - Tick or untick packs and pick any installed Ollama model from the sidebar.
 - Built a new pack while it's open? Refresh the page and it appears. (On Windows,
   close OffLM before *rebuilding* an existing pack with `--overwrite`, since open files are locked.)
-- To use it from a phone or tablet on the same Wi-Fi, run `py -m kb serve --host 0.0.0.0`
-  and open `http://<this-PC's-IP>:8765` there. Windows may ask to allow it through the firewall.
-  Only do this on a network you trust: anyone on it can use the page.
 
 ## Building packs without typing commands
 

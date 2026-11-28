@@ -11,7 +11,11 @@ Standard library only. Serves one page plus a JSON/streaming API:
 
 from __future__ import annotations
 
+import base64
+import hmac
 import json
+import os
+import socket
 import sys
 import threading
 import urllib.request
@@ -76,8 +80,46 @@ class App:
             return []
 
 
-def make_handler(app: App):
+def _authorized(header: str | None, password: str) -> bool:
+    """HTTP Basic auth: any username, the password must match."""
+    if not header or not header.startswith("Basic "):
+        return False
+    try:
+        _, _, given = base64.b64decode(header[6:]).decode("utf-8", "replace").partition(":")
+    except ValueError:
+        return False
+    return hmac.compare_digest(given.encode(), password.encode())
+
+
+def lan_addresses() -> list[str]:
+    """This PC's addresses that other devices can reach (Wi-Fi/Ethernet, Tailscale)."""
+    found = []
+    try:  # the address used for the default route (no packet is actually sent)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            found.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        found += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    return [a for a in dict.fromkeys(found) if not a.startswith(("127.", "169.254."))]
+
+
+def make_handler(app: App, password: str | None = None):
     class Handler(BaseHTTPRequestHandler):
+        def _check_auth(self) -> bool:
+            if not password or _authorized(self.headers.get("Authorization"), password):
+                return True
+            body = b"Password required"
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="OffLM", charset="UTF-8"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return False
+
         def log_message(self, fmt, *args):  # keep the console quiet
             pass
 
@@ -90,6 +132,8 @@ def make_handler(app: App):
             self.wfile.write(data)
 
         def do_GET(self):
+            if not self._check_auth():
+                return
             u = urlparse(self.path)
             qs = parse_qs(u.query)
             if u.path == "/":
@@ -119,6 +163,8 @@ def make_handler(app: App):
                 self._json({"error": "not found"}, 404)
 
         def do_POST(self):
+            if not self._check_auth():
+                return
             if urlparse(self.path).path != "/api/ask":
                 return self._json({"error": "not found"}, 404)
             try:
@@ -156,17 +202,28 @@ def make_handler(app: App):
     return Handler
 
 
-def serve(packs_dir: Path, host: str = "127.0.0.1", port: int = 8765,
+def serve(packs_dir: Path, host: str = "127.0.0.1", port: int = 8765, password: str | None = None,
           model: str = llm.DEFAULT_MODEL, url: str = llm.DEFAULT_URL, open_browser: bool = True):
     app = App(packs_dir, model, url)
     if not app.packs:
         print(f"warning: no packs in {packs_dir} yet — build one first (see README)", file=sys.stderr)
-    httpd = ThreadingHTTPServer((host, port), make_handler(app))
+    password = password or os.environ.get("KB_PASSWORD") or None
+    if host not in ("127.0.0.1", "localhost") and not password:
+        raise SystemExit(
+            "Refusing to open OffLM to the network without a password.\n"
+            "Set one (once) in PowerShell, then start again:\n"
+            '    [Environment]::SetEnvironmentVariable("KB_PASSWORD", "pick-a-password", "User")\n'
+            "  (close and reopen the window afterwards), or pass --password.")
+    httpd = ThreadingHTTPServer((host, port), make_handler(app, password))
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
     link = f"http://{shown}:{port}/"
     print(f"OffLM is running at {link}  ({len(app.packs)} packs) — close this window to stop.")
     if host == "0.0.0.0":
-        print("  Other devices on your network can connect using this PC's IP address.")
+        print("\n  On your phone or tablet, open one of these (same Wi-Fi, or Tailscale):")
+        for a in lan_addresses():
+            tag = "  (Tailscale)" if a.startswith("100.") else ""
+            print(f"      http://{a}:{port}/{tag}")
+        print("  It will ask for the password (any username works).\n")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(link)).start()
     try:

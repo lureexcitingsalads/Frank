@@ -158,7 +158,7 @@ def cmd_chat(args):
 def cmd_serve(args):
     from . import server
 
-    server.serve(_packs_dir(args), host=args.host, port=args.port, model=args.model,
+    server.serve(_packs_dir(args), host=args.host, port=args.port, password=args.password, model=args.model,
                  url=args.url, open_browser=not args.no_browser)
 
 
@@ -226,6 +226,8 @@ def main(argv=None):
     p.add_argument("--model", default=llm.DEFAULT_MODEL)
     p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    p.add_argument("--password", help="require this password (default: $KB_PASSWORD); "
+                   "required when --host opens it to the network")
     p.set_defaults(func=cmd_serve)
 
     args = ap.parse_args(argv)
