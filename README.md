@@ -64,6 +64,21 @@ server works, e.g. `llama-server -m model.gguf --port 8080` with
 `--url http://localhost:8080/v1`. You can also set `KB_MODEL`, `KB_LLM_URL` and
 `KB_PACKS` as environment variables.
 
+## Smart ranking (recommended)
+
+Keyword search alone can be fooled: "how to start a fire" matches the song
+*We Didn't Start the Fire*, because the title has both words. Smart ranking
+fixes that by re-ordering the keyword results by *meaning*, using a small
+embedding model in Ollama:
+
+```bash
+ollama pull nomic-embed-text      # ~300 MB, one time
+```
+
+That's all; OffLM uses it automatically when it's there. The UI sidebar shows
+"Smart ranking on". Without it, everything still works with keyword ranking.
+Add `--no-smart` to `search`/`ask` to compare.
+
 ## Browser UI (no terminal needed)
 
 On Windows, **double-click `OffLM.bat`**. A page opens in your browser at
@@ -239,7 +254,7 @@ Tests: `python3 -m unittest discover -s tests`
 
 ## Roadmap
 
-1. **Semantic search**: add local embeddings alongside keyword search, so "engine won't turn over" also finds "cranking" articles.
+1. **Full semantic search**: a stored vector index, so passages can be found by meaning even when they share no keywords with the question ("engine won't turn over" → "cranking"). Smart ranking already re-orders keyword results by meaning.
 2. **Pack groups** in the UI ("Programming", "Money", "Shop") to switch sets of packs in one click.
 3. **Infobox facts**: keep key/value data (engine specs, populations, dates) that the cleaner currently drops.
 4. **Pack registry**: version numbers and a `kb install` command for sharing packs.

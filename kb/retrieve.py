@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from .store import Hit, Pack
+from .wikitext import SKIP_SECTIONS
 
 STOPWORDS = set("""
 a about above after again against all am an and any are as at be because been before
@@ -57,17 +58,30 @@ def keywords(question: str) -> list[str]:
     return terms
 
 
-def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 20) -> list[Hit]:
+last_ranking = "keyword"  # "smart" when the last search used meaning-based re-ranking
+
+
+def _junk_section(section: str) -> bool:
+    return any(seg.strip().lower() in SKIP_SECTIONS for seg in (section or "").split(" > "))
+
+
+def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
+           embedder=None, rerank_pool: int = 40) -> list[Hit]:
     """Search every pack, then rank all candidates on one common scale.
 
-    Raw BM25 scores from different packs aren't comparable (6 million
-    Wikipedia chunks vs. a 40-file shop-manual pack), and merging by rank lets
-    a tiny pack's weakest match beat Wikipedia's best. So each pack supplies
-    its own top candidates, and every candidate is then scored by how much of
-    the question it covers, with each keyword weighted by how rare it is
-    across *all* installed packs. Rare words like "diesel" count far more than
-    common ones like "work". A pack's ``weight`` is a modest multiplier on top.
+    1. Keyword stage: each pack returns its best BM25 candidates. Raw BM25
+       isn't comparable across packs (6 million Wikipedia chunks vs. a 40-file
+       manual), so every candidate is scored by how much of the question it
+       covers, each keyword weighted by its rarity across *all* packs
+       ("diesel" counts far more than "work").
+    2. Smart stage (if an ``embedder`` is given and Ollama has the embedding
+       model): the top candidates are re-ranked by meaning, so "how to start
+       a fire" prefers fire-lighting over the song "We Didn't Start the Fire".
+
+    A pack's ``weight`` gives it a modest edge in both stages.
     """
+    global last_ranking
+    last_ranking = "keyword"
     terms = keywords(question)
     if not terms:
         return []
@@ -80,9 +94,9 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 20) -> 
         idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5))
     idf_sum = sum(idf.values()) or 1.0
 
-    scored: list[tuple[float, Hit]] = []
+    scored: list[tuple[float, Hit, Pack]] = []
     for pack in packs:
-        hits = pack.search(q, per_pack)
+        hits = [h for h in pack.search(q, per_pack) if not _junk_section(h.section)]
         ids = [h.rowid for h in hits]
         in_text = {t: pack.rows_matching(t, ids, "section body") for t in terms}
         in_title = {t: pack.rows_matching(t, ids, "title") for t in terms}
@@ -90,12 +104,27 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 20) -> 
             text_cov = sum(idf[t] for t in terms if h.rowid in in_text[t]) / idf_sum
             title_cov = sum(idf[t] for t in terms if h.rowid in in_title[t]) / idf_sum
             score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * pack.weight
-            scored.append((score, h))
+            scored.append((score, h, pack))
     scored.sort(key=lambda x: -x[0])
+
+    if embedder is not None and scored:
+        pool = scored[:rerank_pool]
+        sims = embedder.similarities(
+            question,
+            [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}" for _, h, _ in pool],
+            keys=[(p.path.name, h.rowid) for _, h, p in pool],
+        )
+        if sims is not None:
+            last_ranking = "smart"
+            # Meaning decides; keyword coverage and pack weight break near-ties.
+            pool = [(sim + 0.08 * kw / max(p.weight, 1e-9) + 0.1 * (p.weight - 1), h, p)
+                    for sim, (kw, h, p) in zip(sims, pool)]
+            pool.sort(key=lambda x: -x[0])
+            scored = pool
 
     out: list[Hit] = []
     per_doc: dict[tuple[str, str], int] = {}
-    for _, hit in scored:
+    for _, hit, _ in scored:
         key = (hit.pack, hit.title)
         if per_doc.get(key, 0) >= 2:  # keep results diverse
             continue

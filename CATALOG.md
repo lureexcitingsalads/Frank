@@ -103,6 +103,7 @@ This is reference only. It's no substitute for medical advice, and in an emergen
 
 | Pack | Source | Command |
 |---|---|---|
+| The Great Outdoors SE (camping, fire lighting, navigation, survival) | `outdoors.stackexchange.com_en_all_….zim` | `ingest-zim …` |
 | Seasoned Advice (cooking) SE | `cooking.stackexchange.com_en_all_….zim` | `ingest-zim …` |
 | Wikivoyage | see General knowledge | — |
 

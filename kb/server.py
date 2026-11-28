@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import ask as ask_mod
-from . import llm, retrieve
+from . import embed, llm, retrieve
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -36,6 +36,7 @@ class App:
         self.packs_dir = packs_dir
         self.model = model
         self.url = url
+        self.embedder = embed.Embedder(base_url=url)
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
         self._seen: dict = {}
@@ -60,7 +61,7 @@ class App:
 
     def search(self, question: str, names: list[str] | None, k: int = 6) -> list[Hit]:
         with self.lock:
-            return retrieve.search(self.select(names), question, k=k)
+            return retrieve.search(self.select(names), question, k=k, embedder=self.embedder)
 
     def models(self) -> list[str]:
         """Ask Ollama which models are installed (native API, next to the /v1 one)."""
@@ -106,7 +107,10 @@ def make_handler(app: App):
                     for p in app.packs
                 ])
             elif u.path == "/api/models":
-                self._json({"default": app.model, "models": app.models()})
+                app.embedder._down_until = 0  # re-check on page load
+                smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
+                self._json({"default": app.model, "models": app.models(),
+                            "smart": smart, "embed_model": app.embedder.model})
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]

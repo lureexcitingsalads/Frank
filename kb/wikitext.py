@@ -15,6 +15,8 @@ SKIP_SECTIONS = {
     "references", "external links", "see also", "further reading", "notes",
     "bibliography", "sources", "citations", "footnotes", "notes and references",
     "works cited", "general references", "explanatory notes",
+    # Simple English Wikipedia's names for the same things
+    "other websites", "related pages", "other pages", "more reading",
 }
 
 _COMMENT = re.compile(r"<!--.*?-->", re.S)

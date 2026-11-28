@@ -91,8 +91,17 @@ def cmd_list(args):
         )
 
 
+def _embedder(args):
+    if getattr(args, "no_smart", False):
+        return None
+    from . import embed
+
+    return embed.default()
+
+
 def cmd_search(args):
-    hits = retrieve.search(_selected(args), args.query, k=args.k)
+    hits = retrieve.search(_selected(args), args.query, k=args.k, embedder=_embedder(args))
+    print(f"(ranking: {retrieve.last_ranking})\n", file=sys.stderr)
     if not hits:
         print("no results")
     for i, h in enumerate(hits, 1):
@@ -104,7 +113,7 @@ def cmd_search(args):
 
 
 def _answer(question, packs, args, history=None):
-    hits = retrieve.search(packs, question, k=args.k)
+    hits = retrieve.search(packs, question, k=args.k, embedder=_embedder(args))
     messages = ask_mod.build_messages(question, hits, history)
     out = []
     try:
@@ -204,6 +213,7 @@ def main(argv=None):
             p.add_argument(arg)
         p.add_argument("--packs", help="comma-separated pack names (default: all)")
         p.add_argument("-k", type=int, default=6, help="number of source chunks")
+        p.add_argument("--no-smart", action="store_true", help="keyword ranking only (skip the embedding model)")
         if name != "search":
             p.add_argument("--model", default=llm.DEFAULT_MODEL)
             p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")

@@ -28,7 +28,7 @@ CREATE VIRTUAL TABLE chunks USING fts5(
 """
 
 # Column weights for bm25(): a match in the title counts far more than in the body.
-_BM25 = "bm25(chunks, 6.0, 2.0, 1.0)"
+_BM25 = "bm25(chunks, 3.0, 1.5, 1.0)"
 
 
 def _quote(term: str) -> str:
