@@ -79,6 +79,17 @@ to stop. On Mac/Linux, run `python3 -m kb serve`.
   and open `http://<this-PC's-IP>:8765` there. Windows may ask to allow it through the firewall.
   Only do this on a network you trust: anyone on it can use the page.
 
+## Building packs without typing commands
+
+Put downloads here, then double-click **`Build-Packs.bat`**:
+
+- `S:\OLLM\zims\` for Kiwix `.zim` files
+- `S:\OLLM\dumps\` for Wikipedia/Wikibooks `*-pages-articles.xml.bz2` dumps
+
+It builds a pack from each one, skips packs that already exist, and shows the
+list at the end. Refresh the OffLM page to see the new packs. Big files take a
+while (full Wikipedia: an hour or more). Leave the window open until it says Finished.
+
 ## Run it from a portable drive
 
 Everything can live in one folder that you copy to a USB SSD and run on any
