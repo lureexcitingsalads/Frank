@@ -48,6 +48,12 @@ class PackWriter:
         if self.tmp.exists():
             self.tmp.unlink()
         self.manifest = dict(manifest)
+        # Keep SQLite's scratch files next to the pack instead of the system
+        # temp folder (usually C:), which can fill up on a big Wikipedia build.
+        scratch = self.out.parent / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        for var in ("SQLITE_TMPDIR", "TMP", "TEMP", "TMPDIR"):
+            os.environ[var] = str(scratch)
         self.conn = sqlite3.connect(self.tmp)
         self.conn.executescript(
             "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-200000;"
