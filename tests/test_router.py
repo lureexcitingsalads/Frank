@@ -86,6 +86,7 @@ class RouterTests(unittest.TestCase):
             hits, info = app.routed_search("diesel compression ignition", None, "m", auto=True)
             self.assertEqual(info["packs"], ["programming-starter"])
             self.assertIn("Diesel engine", [h.title for h in hits])
+            self.assertNotIn("offlm-help", [h.pack for h in hits])  # the manual stays out of normal answers
             # Questions about OffLM itself go to its manual, without asking the model.
             FakeRouterLLM.seen.clear()
             hits, info = app.routed_search("What can't you do?", None, "m", auto=True)

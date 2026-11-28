@@ -572,7 +572,9 @@ class App:
             if chosen:
                 info["packs"] = [p.name for p in chosen]
                 boost = {p.name: self.PICK_BOOST for p in chosen}
-        hits = self.search(question, None, k=k, packs=enabled, boost=boost)
+        # OffLM's own manual only answers questions about OffLM (or when the model picks it).
+        searched = [p for p in enabled if p.name != "offlm-help" or p.name in boost]
+        hits = self.search(question, None, k=k, packs=searched or enabled, boost=boost)
         info["used"] = list(dict.fromkeys(h.pack for h in hits))
         return hits, info
 
