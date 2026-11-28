@@ -97,7 +97,13 @@ class App:
         self.update_info: dict = {}
         self._ensure_help_pack()
         if evaluate.AFTER_UPDATE_MARKER.exists():
-            threading.Timer(30, self._eval_after_update).start()  # give Ollama time to start
+            if settings.load().get("auto_test_after_update"):
+                threading.Timer(30, self._eval_after_update).start()  # give Ollama time to start
+            else:
+                try:
+                    evaluate.AFTER_UPDATE_MARKER.unlink()
+                except OSError:
+                    pass
 
     # -- built-in help pack: OffLM's own manual, so the model can answer "how do I..." --
     HELP_FILES = ("README.md", "CATALOG.md")
@@ -252,6 +258,7 @@ class App:
         st = self.builder.status()
         cur = st["current"] if st["current"] and st["current"]["id"] == "eval:run" else None
         return {"latest": r, "history": hist, "tests": len(evaluate.load_tests()),
+                "auto_after_update": bool(settings.load().get("auto_test_after_update")),
                 "running": cur, "queued": any(j["id"] == "eval:run" for j in st["queue"]),
                 "markdown": evaluate.to_markdown(r) if r else ""}
 
@@ -883,6 +890,11 @@ def make_handler(app: App, password: str | None = None):
                     return self._json(evaluate.add_test(q, expect))
                 if act == "remove":
                     return self._json({"ok": evaluate.remove_test(str(req.get("id", "")))})
+                if act == "auto_after_update":
+                    data = settings.load()
+                    data["auto_test_after_update"] = bool(req.get("on"))
+                    settings.save(data)
+                    return self._json({"ok": True})
                 return self._json({"error": "unknown action"}, 400)
             if path == "/api/health":
                 if req.get("action") == "explain":

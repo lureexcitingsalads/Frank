@@ -593,7 +593,8 @@ function qualityHtml(lib) {
         <button class="btn" data-act="copyreport">Copy report</button></div></div>`
       : `OffLM asks itself ${e.tests} real-life questions, grades the answers, and shows what's missing from your library.`;
     h += `<div class="field"><button class="btn primary" data-act="fix" data-fix='{"action":"run_eval"}'>${r ? "Run again" : "Run tests"}</button>
-      <span class="hint">About half a minute per question. You can keep using OffLM.</span></div>`;
+      <span class="hint">About half a minute per question. You can keep using OffLM.</span></div>
+      <label class="hint autopick"><input type="checkbox" id="autotest" ${e.auto_after_update ? "checked" : ""}> Also run them by themselves after each update</label>`;
     if (r && r.suggestions && r.suggestions.length)
       h += `<div class="hint" style="margin-top:8px">Missing knowledge: adding <b>${esc(r.suggestions[0].name)}</b> would help ${r.suggestions[0].questions.length} question(s). See the report.</div>`;
   }
@@ -890,6 +891,11 @@ async function renderTitles(more = false) {
   $("#tmore").innerHTML = d.more ? `<button class="btn" data-act="more">Show more</button>` : "";
 }
 libview.addEventListener("change", e => {
+  if (e.target.id === "autotest") {
+    fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "auto_after_update", on: e.target.checked }) });
+    return toast(e.target.checked ? "Tests will run after each update" : "Tests won't run by themselves");
+  }
   const box = e.target.closest("input[data-pack]"); if (!box) return;
   setPackOn(box.dataset.pack, box.checked);
   box.closest(".row").classList.toggle("off", !box.checked);

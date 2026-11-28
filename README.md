@@ -132,8 +132,8 @@ Each answer is checked for key facts and citations, then graded by your local mo
 and why, and turns missing knowledge into **suggested sources to add** (with links).
 
 - Mark any answer **👎** and that question joins your own tests; add more in the report.
-- After every update the tests run again by themselves; if answers got clearly worse,
-  the health check offers **Undo update**.
+- Optional: tick "Also run them by themselves after each update". If answers then got
+  clearly worse, the health check offers **Undo update**. (Off by default.)
 - **Copy report** / **Copy details** (health check) give a text summary to paste when asking for help.
 
 ### Phone and tablet
