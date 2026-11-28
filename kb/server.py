@@ -7,6 +7,8 @@ Standard library only. Serves one page plus a JSON/streaming API:
   GET  /api/models       models available in Ollama (best effort)
   GET  /api/search?q=..  retrieval only
   POST /api/ask          {"question", "packs", "model", "history"} -> SSE stream
+  GET  /api/setup        models, phone access status
+  POST /api/setup        {"action": set_password|disable_phone|pull_model|delete_model, ...}
   GET  /api/library      downloads, packs, build progress
   POST /api/library      {"action": build|rebuild|build_all|cancel|delete_pack|
                                     delete_download|install_libzim, "id"/"name"}
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import re
 import json
 import os
 import socket
@@ -28,7 +31,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import ask as ask_mod
-from . import embed, library, llm, retrieve
+from . import embed, library, llm, ollama_api, retrieve, settings
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -39,8 +42,9 @@ def _hit_json(h: Hit) -> dict:
 
 
 class App:
-    def __init__(self, packs_dir: Path, model: str, url: str):
+    def __init__(self, packs_dir: Path, model: str, url: str, host: str = "127.0.0.1", port: int = 8765):
         self.packs_dir = packs_dir
+        self.host, self.port = host, port
         self.model = model
         self.url = url
         self.embedder = embed.Embedder(base_url=url)
@@ -82,6 +86,58 @@ class App:
                         "docs": int(m.get("doc_count") or 0), "size": library._human(p.path.stat().st_size),
                         "built_at": m.get("built_at", ""), "source_file": src})
         return out
+
+    def setup_state(self, local: bool) -> dict:
+        installed = ollama_api.models(self.url)
+        names = {m["name"] for m in installed or []}
+        rec = [{**r, "installed": r["name"] in names or f"{r['name']}:latest" in names}
+               for r in ollama_api.RECOMMENDED]
+        busy = {j["id"] for j in self.builder.status()["queue"]}
+        cur = self.builder.status()["current"]
+        if cur:
+            busy.add(cur["id"])
+        return {"local": local, "phone": settings.phone_enabled(), "port": self.port,
+                "addresses": [f"http://{a}:{self.port}/" for a in lan_addresses()] if self.host != "127.0.0.1" else [],
+                "local_only": self.host == "127.0.0.1",
+                "ollama": installed is not None, "models": installed or [], "recommended": rec,
+                "downloading": sorted(b[5:] for b in busy if b.startswith("pull:")),
+                "data_root": str(settings.DATA_ROOT),
+                "windows": os.name == "nt",
+                "portable": (settings.DATA_ROOT / "runtime" / "python" / "python.exe").exists()
+                            and (settings.DATA_ROOT / "runtime" / "ollama" / "ollama.exe").exists(),
+                "preparing": "portable:setup" in busy}
+
+    def setup_action(self, req: dict, local: bool) -> tuple[dict, int]:
+        action = req.get("action")
+        if action in ("set_password", "disable_phone"):
+            if not local:
+                return {"error": "Phone access can only be changed on the PC running OffLM."}, 403
+            if action == "disable_phone":
+                settings.set_password(None)
+                return {"ok": True}, 200
+            pw = str(req.get("password", ""))
+            if len(pw) < 6:
+                return {"error": "Use at least 6 characters."}, 400
+            settings.set_password(pw)
+            return {"ok": True}, 200
+        if action == "prepare_portable":
+            if not local:
+                return {"error": "Run this on the PC itself."}, 403
+            if os.name != "nt":
+                return {"error": "The portable setup is for Windows."}, 400
+            return {"queued": self.builder.enqueue_portable()}, 200
+        if action == "pull_model":
+            name = str(req.get("model", "")).strip()
+            if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
+                return {"error": "That doesn't look like a model name."}, 400
+            return {"queued": self.builder.enqueue_pull(name, self.url)}, 200
+        if action == "delete_model":
+            try:
+                ollama_api.delete(str(req.get("model", "")), self.url)
+            except RuntimeError as e:
+                return {"error": str(e)}, 500
+            return {"ok": True}, 200
+        return {"error": "unknown action"}, 400
 
     def library_state(self) -> dict:
         self.refresh()
@@ -194,10 +250,35 @@ def lan_addresses() -> list[str]:
     return [a for a in dict.fromkeys(found) if not a.startswith(("127.", "169.254."))]
 
 
+PHONE_OFF_PAGE = """<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+<title>OffLM</title><body style="font:16px system-ui;max-width:420px;margin:15vh auto;padding:0 16px">
+<h2>Phone access is off</h2><p>On the PC running OffLM, open <b>⚙ Setup</b> and turn on
+<b>Phone access</b> by choosing a password. Then reload this page.</p></body>""".encode()
+
+
+def _is_local(addr: str) -> bool:
+    return addr in ("::1", "localhost") or addr.startswith(("127.", "::ffff:127."))
+
+
 def make_handler(app: App, password: str | None = None):
     class Handler(BaseHTTPRequestHandler):
+        def _local(self) -> bool:
+            return _is_local(self.client_address[0])
+
         def _check_auth(self) -> bool:
-            if not password or _authorized(self.headers.get("Authorization"), password):
+            """The PC itself never needs a password. Other devices need phone access
+            turned on (a password set in Setup) and must give that password."""
+            if self._local():
+                return True
+            if not (password or settings.phone_enabled()):
+                self.send_response(403)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(PHONE_OFF_PAGE)))
+                self.end_headers()
+                self.wfile.write(PHONE_OFF_PAGE)
+                return False
+            header = self.headers.get("Authorization")
+            if (password and _authorized(header, password)) or settings.check_header(header):
                 return True
             body = b"Password required"
             self.send_response(401)
@@ -244,6 +325,8 @@ def make_handler(app: App, password: str | None = None):
                             "smart": smart, "embed_model": app.embedder.model})
             elif u.path == "/api/library":
                 self._json(app.library_state())
+            elif u.path == "/api/setup":
+                self._json(app.setup_state(local=self._local()))
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]
@@ -255,7 +338,7 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
-            if path not in ("/api/ask", "/api/library"):
+            if path not in ("/api/ask", "/api/library", "/api/setup"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -263,6 +346,9 @@ def make_handler(app: App, password: str | None = None):
                 return self._json({"error": "bad request"}, 400)
             if path == "/api/library":
                 body, status = app.library_action(req)
+                return self._json(body, status)
+            if path == "/api/setup":
+                body, status = app.setup_action(req, local=self._local())
                 return self._json(body, status)
             question = str(req.get("question", "")).strip()
             if not question:
@@ -295,28 +381,27 @@ def make_handler(app: App, password: str | None = None):
     return Handler
 
 
-def serve(packs_dir: Path, host: str = "127.0.0.1", port: int = 8765, password: str | None = None,
+def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: str | None = None,
           model: str = llm.DEFAULT_MODEL, url: str = llm.DEFAULT_URL, open_browser: bool = True):
-    app = App(packs_dir, model, url)
-    if not app.packs:
-        print(f"warning: no packs in {packs_dir} yet — build one first (see README)", file=sys.stderr)
-    password = password or os.environ.get("KB_PASSWORD") or None
-    if host not in ("127.0.0.1", "localhost") and not password:
-        raise SystemExit(
-            "Refusing to open OffLM to the network without a password.\n"
-            "Set one (once) in PowerShell, then start again:\n"
-            '    [Environment]::SetEnvironmentVariable("KB_PASSWORD", "pick-a-password", "User")\n'
-            "  (close and reopen the window afterwards), or pass --password.")
-    httpd = ThreadingHTTPServer((host, port), make_handler(app, password))
-    shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
-    link = f"http://{shown}:{port}/"
-    print(f"OffLM is running at {link}  ({len(app.packs)} packs) — close this window to stop.")
-    if host == "0.0.0.0":
-        print("\n  On your phone or tablet, open one of these (same Wi-Fi, or Tailscale):")
-        for a in lan_addresses():
-            tag = "  (Tailscale)" if a.startswith("100.") else ""
-            print(f"      http://{a}:{port}/{tag}")
-        print("  It will ask for the password (any username works).\n")
+    # Listen on the network by default; other devices are still refused until
+    # phone access is turned on (a password set in Setup). The PC never needs it.
+    host = host or "0.0.0.0"
+    app = App(packs_dir, model, url, host=host, port=port)
+    try:
+        httpd = ThreadingHTTPServer((host, port), make_handler(app, password))
+    except OSError:
+        raise SystemExit(f"Port {port} is busy. Is OffLM already running? Close the other OffLM window, "
+                         f"or open http://localhost:{port}/ in your browser.")
+    link = f"http://localhost:{port}/"
+    print(f"OffLM is running at {link}  ({len(app.packs)} packs)")
+    print("  Keep this window open while you use OffLM (and while packs build). Close it to stop.")
+    if host != "127.0.0.1":
+        if password or settings.phone_enabled():
+            print("  Phone access is ON. On your phone open one of:")
+            for a in lan_addresses():
+                print(f"      http://{a}:{port}/" + ("   (Tailscale)" if a.startswith("100.") else ""))
+        else:
+            print("  Phone access is off. Turn it on in the app under Setup.")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(link)).start()
     try:

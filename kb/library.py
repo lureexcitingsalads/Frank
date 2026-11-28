@@ -20,6 +20,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import ollama_api, settings
 from . import zim as zim_mod
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -31,7 +32,7 @@ def library_roots(packs_dir: Path) -> list[Path]:
     env = os.environ.get("KB_DOWNLOADS")
     if env:
         return [Path(p) for p in env.split(os.pathsep) if p]
-    root = APP_DIR.parent
+    root = settings.DATA_ROOT
     return [root, root / "zims", root / "dumps"]
 
 
@@ -117,6 +118,14 @@ class Builder:
         return self.enqueue({"id": "pip:libzim", "kind": "pip", "label": "Install ZIM reader (libzim)",
                              "pack": None, "path": ""})
 
+    def enqueue_portable(self) -> bool:
+        return self.enqueue({"id": "portable:setup", "kind": "portable", "pack": None, "path": "",
+                             "label": "Prepare this folder for a USB drive (downloads Python + Ollama)"})
+
+    def enqueue_pull(self, model: str, url: str | None = None) -> bool:
+        return self.enqueue({"id": f"pull:{model}", "kind": "pull", "label": f"Download model {model}",
+                             "pack": None, "path": "", "model": model, "url": url})
+
     def cancel(self, job_id: str | None = None) -> None:
         with self._lock:
             if job_id and self.current and self.current["id"] != job_id:
@@ -149,6 +158,9 @@ class Builder:
         py = [sys.executable, "-m"]
         if job["kind"] == "pip":
             return py + ["pip", "install", "--disable-pip-version-check", "libzim"]
+        if job["kind"] == "portable":
+            return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                    "-File", str(APP_DIR / "Make-Portable.ps1")]
         base = py + ["kb", "--packs-dir", str(self.packs_dir)]
         cmd = {"zim": ["ingest-zim"], "wiki": ["ingest-wiki"], "folder": ["build-pack"]}[job["kind"]]
         args = base + cmd + [job["path"]]
@@ -169,7 +181,27 @@ class Builder:
                 self._cancelled = False
             self._run(job)
 
+    def _run_pull(self, job: dict):
+        ok, message = False, ""
+        try:
+            for line in ollama_api.pull(job["model"], job.get("url"), should_stop=lambda: self._cancelled):
+                with self._lock:
+                    job["progress"] = line
+                    if not job["log"] or job["log"][-1].split(":")[0] != line.split(":")[0]:
+                        job["log"].append(line)
+            ok = not self._cancelled
+            message = "Cancelled" if self._cancelled else f"{job['model']} is ready"
+        except RuntimeError as e:
+            message = str(e)
+        with self._lock:
+            self.current = None
+            self.recent.appendleft({"id": job["id"], "label": job["label"], "ok": ok,
+                                    "message": message, "seconds": int(time.time() - job["started"])})
+        self.on_done(None)
+
     def _run(self, job: dict):
+        if job["kind"] == "pull":
+            return self._run_pull(job)
         if job.get("pack"):
             self.on_before(job["pack"])
         env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")

@@ -1,4 +1,4 @@
-# OffLM — offline LLM: base + knowledge packs
+# OffLM: offline LLM with Wikipedia and knowledge packs
 
 A fully offline question-answering assistant: a free open-weight model runs on
 your own machine and answers from a local library of **knowledge packs**,
@@ -35,137 +35,97 @@ This approach (retrieval-augmented generation) also means:
 A fine-tuned model can come later, to teach a house style or shop terminology,
 on top of the same packs.
 
-## Quick start
+## Quick start (any Windows PC, nothing to install)
 
-Needs Python 3.10+ and nothing else for the core.
+1. **Put OffLM in its own folder** inside a "library" folder, for example
+   `S:\OLLM\OffLM` or `E:\OLLM\OffLM` on a USB drive. Download it from GitHub
+   (**Code → Download ZIP**) or `git clone` it there. The outer folder (`S:\OLLM`)
+   is where models, downloads, packs and settings live.
+2. **Double-click `OffLM.bat`.** The first time, it offers a one-time setup.
+   Press **Y** and it downloads Python and Ollama (about 2 GB) onto the drive.
+   It also creates **`Start OffLM.bat`** in the outer folder; use that from then on.
+   OffLM opens in your browser.
+3. **⚙ Setup**: click **Download** on `qwen3:8b` (the answer model) and
+   `nomic-embed-text` (smart ranking).
+4. **📚 Library**: put Kiwix `.zim` files or Wikipedia `.xml.bz2` dumps in
+   `S:\OLLM\zims` / `S:\OLLM\dumps` (or just `S:\OLLM`), then click **Build all new**.
+5. **Optional, phone access**: ⚙ Setup → **Phone & tablet access** → choose a password.
+
+Keep the black OffLM window open while you use it; closing it stops OffLM.
+
+### Folder layout
+
+```
+S:\OLLM\                     <- copy this whole folder to move everything
+   Start OffLM.bat            <- double-click this
+   OffLM\                     code, packs\, packs-src\
+   models\                    answer models (downloaded in Setup)
+   zims\   dumps\             downloads to build packs from
+   runtime\python, ollama     no-install Python and Ollama (from the setup)
+   offlm-settings.json        phone-access password (hashed) and settings
+```
+
+### Moving to a USB drive or another PC
+
+Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
+`Start OffLM.bat` on any Windows 10/11 PC. Nothing is installed on that PC.
+
+- **Format the drive as exFAT or NTFS.** FAT32 can't hold files over 4 GB.
+- **Use a USB SSD**, not a thumb drive. Models load very slowly from slow sticks.
+- **Graphics card:** with an NVIDIA card (and its normal drivers) answers are fast;
+  without one OffLM runs on the CPU, which works but is slower. Pick `qwen3:4b` in Setup there.
+- The drive's Ollama runs on its own port (11435), so it never clashes with an
+  Ollama already installed on that PC.
+- The first time on a new PC, Windows may ask about the firewall (allow it if you
+  want phone access there) and SmartScreen may warn about Ollama from a USB drive
+  (choose **More info → Run anyway**).
+
+## Using it
+
+- **Ask** mode: the model answers from the ticked packs and cites them. Click a
+  `[1]` to open that source. **Search only**: matching passages, instantly, no model needed.
+- **📚 Library**: lists every download it finds and your `packs-src` folders.
+  **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
+  downloads. Builds run in the background one at a time with a live progress
+  bar; new packs appear in the sidebar when done. Big builds (full Wikipedia,
+  Stack Overflow) take hours, so keep the OffLM window open and the PC awake.
+- **⚙ Setup**: download or delete models (any name from ollama.com/library works),
+  and turn phone access on or off.
+
+### Phone and tablet
+
+In ⚙ Setup, turn on **Phone & tablet access** by choosing a password. Setup then
+shows the address to open on your phone (same Wi-Fi), e.g. `http://192.168.1.50:8765/`.
+The phone asks for the password (any username works); the PC itself never needs it.
+In Chrome's menu, **Add to Home screen** gives it an app icon.
+
+**Away from home:** install **Tailscale** (free) on the PC and the phone, signed in
+to the same account. Setup then also shows a `100.x.x.x` address that works from
+anywhere, on Wi-Fi or mobile data. Don't forward a port on your router instead.
+
+### Smart ranking
+
+Keyword search alone can be fooled: "how to start a fire" matches the song *We
+Didn't Start the Fire*. With `nomic-embed-text` downloaded (⚙ Setup), OffLM
+re-orders results by meaning. The sidebar shows "Smart ranking on".
+
+## Command line (optional)
+
+Everything above can also be done from a terminal in the `OffLM` folder
+(`py` on Windows, `python3` elsewhere):
 
 ```bash
-git clone https://github.com/lureexcitingsalads/OffLM.git
-cd OffLM
-
-# 1. Build the sample packs
-python3 -m kb build-pack packs-src/mechanical-starter
-python3 -m kb build-pack packs-src/programming-starter
-python3 -m kb list
-
-# 2. Search works immediately, no model needed
-python3 -m kb search "pump whining and foamy oil"
-
-# 3. Install a local model (one-time, needs internet), then go offline
-#    https://ollama.com  ->  install, then:
-ollama pull qwen3:8b            # ~5 GB; or qwen3:4b / llama3.1:8b / gemma3:4b
-python3 -m kb ask "why is my diesel blowing black smoke?"
-python3 -m kb chat               # interactive
+py -m kb list                                     # installed packs
+py -m kb search "pump whining and foamy oil"      # retrieval only
+py -m kb ask "why is my diesel blowing black smoke?"
+py -m kb chat                                     # interactive
+py -m kb serve                                    # the browser UI (what OffLM.bat runs)
+py -m kb serve --local-only                       # never accept other devices
 ```
 
-Use `--packs mechanical-starter,enwiki` to limit a question to certain packs,
-and `--model` / `--url` to pick another model or server. Any OpenAI-compatible
-server works, e.g. `llama-server -m model.gguf --port 8080` with
-`--url http://localhost:8080/v1`. You can also set `KB_MODEL`, `KB_LLM_URL` and
-`KB_PACKS` as environment variables.
-
-## Use it from your phone or tablet
-
-Your PC does all the work. The phone just opens the page in its browser.
-
-1. **Set a password once** (PowerShell), then close and reopen PowerShell:
-   ```powershell
-   [Environment]::SetEnvironmentVariable("KB_PASSWORD", "pick-a-password", "User")
-   ```
-2. Double-click **`OffLM-Phone.bat`**. It prints addresses like `http://192.168.1.50:8765/`.
-   Windows will ask to allow Python through the firewall. Tick **Private networks** and allow.
-3. On the phone, open that address in Chrome. Enter the password (any username works).
-   Tip: in Chrome's menu, choose **Add to Home screen** for an app-like icon.
-
-**Away from home:** install **Tailscale** (free) on the PC and the phone, signed in to the
-same account. It creates a private, encrypted link between your own devices, and
-`OffLM-Phone.bat` then also prints a `100.x.x.x` address that works from anywhere.
-**Don't** forward the port on your router to the internet.
-
-OffLM refuses to open to the network without a password.
-
-## Smart ranking (recommended)
-
-Keyword search alone can be fooled: "how to start a fire" matches the song
-*We Didn't Start the Fire*, because the title has both words. Smart ranking
-fixes that by re-ordering the keyword results by *meaning*, using a small
-embedding model in Ollama:
-
-```bash
-ollama pull nomic-embed-text      # ~300 MB, one time
-```
-
-That's all; OffLM uses it automatically when it's there. The UI sidebar shows
-"Smart ranking on". Without it, everything still works with keyword ranking.
-Add `--no-smart` to `search`/`ask` to compare.
-
-## Browser UI (no terminal needed)
-
-On Windows, **double-click `OffLM.bat`**. A page opens in your browser at
-<http://localhost:8765>. Keep the black window open while you use it; close it
-to stop. On Mac/Linux, run `python3 -m kb serve`.
-
-- **Ask** mode: the model answers from your ticked packs. Click a `[1]` citation to open that source.
-- **Search only** mode: shows matching passages instantly, with no model needed.
-- Tick or untick packs and pick any installed Ollama model from the sidebar.
-- Built a new pack while it's open? Refresh the page and it appears. (On Windows,
-  close OffLM before *rebuilding* an existing pack with `--overwrite`, since open files are locked.)
-
-## Building packs from the UI
-
-Click **📚 Library** in the sidebar. It lists every download it finds in
-`S:\OLLM`, `S:\OLLM\zims` and `S:\OLLM\dumps` (the folder that holds OffLM,
-plus those two), and your `packs-src` folders. From there:
-
-- **Build** one, or **Build all new**. Builds run in the background with a live
-  progress bar, one at a time; the rest wait in a queue. Keep chatting meanwhile.
-- **Cancel** a build. The old pack, if any, is untouched.
-- **Rebuild** after updating your notes or downloading a newer snapshot.
-- **Delete** a pack, or delete a download you no longer need (the pack stays).
-- **Install ZIM reader** in one click if it's missing.
-
-New packs appear in the sidebar automatically when a build finishes. The
-build runs inside the OffLM window, so keep that window open until it's done.
-
-### Or without the UI
-
-Put downloads in the folders above, then double-click **`Build-Packs.bat`**:
-
-- `S:\OLLM\zims\` for Kiwix `.zim` files
-- `S:\OLLM\dumps\` for Wikipedia/Wikibooks `*-pages-articles.xml.bz2` dumps
-
-It builds a pack from each one, skips packs that already exist, and shows the
-list at the end. Refresh the OffLM page to see the new packs. Big files take a
-while (full Wikipedia: an hour or more). Leave the window open until it says Finished.
-
-## Run it from a portable drive
-
-Everything can live in one folder that you copy to a USB SSD and run on any
-Windows PC, with nothing to install:
-
-```
-S:\OLLM\                  <- copy this whole folder
-   OffLM\                 code, packs, OffLM-Portable.bat
-   models\                Ollama models
-   runtime\python\        portable Python (no install)
-   runtime\ollama\        portable Ollama, incl. NVIDIA GPU support
-```
-
-1. **Once, on a PC with internet:** right-click `Make-Portable.ps1` and choose
-   **Run with PowerShell**. If Windows blocks it, run
-   `powershell -ExecutionPolicy Bypass -File .\Make-Portable.ps1` instead.
-   It downloads the no-install Python (~10 MB) and Ollama (~1-2 GB) into `runtime\`.
-2. Make sure your models are in `models\`. If you set `OLLAMA_MODELS` to that folder, they already are.
-3. **On any PC:** double-click `OffLM\OffLM-Portable.bat`. It starts Ollama and the
-   UI from the drive and uses the drive's models and packs.
-
-Things to know:
-- **Drive format must be exFAT or NTFS.** FAT32 can't hold files over 4 GB, and models and packs are bigger than that.
-- **Use a USB SSD**, not a thumb drive. A 5 GB model loads from a slow stick very slowly.
-- **GPU:** fast on PCs with an NVIDIA card and drivers. Otherwise it runs on the CPU, which works but is slower.
-- **Building packs:** the portable Python handles everything except ZIM and PDF imports
-  (those need `libzim`/`pypdf`). Build those on your main PC and copy the `.kbpack` across.
-- Windows may show a SmartScreen warning the first time Ollama starts from a USB drive. Choose "More info, then Run anyway".
+`Build-Packs.bat` builds every download in one go without the UI. Any
+OpenAI-compatible model server works with `--url`, e.g. llama.cpp's
+`llama-server` at `http://localhost:8080/v1`.
 
 ## Adding Wikipedia (the base pack)
 
@@ -281,7 +241,8 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/chunking.py`** — split text into ~200–350-word passages that never cross a section boundary.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
-- **`kb/library.py`** — finds downloads and runs background builds for the Library screen.
+- **`kb/library.py`** — finds downloads and runs background builds and model downloads.
+- **`kb/settings.py`, `kb/ollama_api.py`** — settings stored on the drive (hashed phone password); Ollama model management.
 - **`kb/llm.py`, `kb/ask.py`** — call the local model over the OpenAI-compatible API with a "cite your sources" prompt. The hidden reasoning that thinking models emit is stripped.
 
 Tests: `python3 -m unittest discover -s tests`

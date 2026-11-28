@@ -158,7 +158,8 @@ def cmd_chat(args):
 def cmd_serve(args):
     from . import server
 
-    server.serve(_packs_dir(args), host=args.host, port=args.port, password=args.password, model=args.model,
+    host = "127.0.0.1" if args.local_only else args.host
+    server.serve(_packs_dir(args), host=host, port=args.port, password=args.password, model=args.model,
                  url=args.url, open_browser=not args.no_browser)
 
 
@@ -221,13 +222,13 @@ def main(argv=None):
 
     p = sub.add_parser("serve", help="open the browser UI")
     p.add_argument("--port", type=int, default=8765)
-    p.add_argument("--host", default="127.0.0.1",
-                   help="use 0.0.0.0 to allow phones/tablets on your network to connect")
+    p.add_argument("--host", default=None,
+                   help="default 0.0.0.0: other devices can connect once phone access is turned on in Setup")
+    p.add_argument("--local-only", action="store_true", help="only this PC, even if a password is set")
     p.add_argument("--model", default=llm.DEFAULT_MODEL)
     p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
-    p.add_argument("--password", help="require this password (default: $KB_PASSWORD); "
-                   "required when --host opens it to the network")
+    p.add_argument("--password", help="phone-access password (normally set in the app under Setup)")
     p.set_defaults(func=cmd_serve)
 
     args = ap.parse_args(argv)

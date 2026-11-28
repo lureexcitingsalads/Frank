@@ -1,11 +1,11 @@
 <#
-  Make OffLM fully portable: downloads a no-install Python and a no-install
-  Ollama into ..\runtime, next to this OffLM folder. Run once, on a PC with
-  internet. After that, the whole parent folder (e.g. S:\OLLM) can be copied
-  to any drive and started on any Windows PC with OffLM-Portable.bat.
+  One-time setup that makes OffLM fully portable. OffLM.bat runs this for you
+  when something is missing, so you normally never start it yourself.
 
-  Run it:  right-click > "Run with PowerShell"
-     or:   powershell -ExecutionPolicy Bypass -File .\Make-Portable.ps1
+  Downloads a no-install Python (plus the ZIM and PDF readers) and a
+  no-install Ollama into ..\runtime, next to this OffLM folder, and creates
+  "Start OffLM.bat" in the top folder. After that, the whole top folder
+  (e.g. S:\OLLM) can be copied to a USB drive and run on any Windows PC.
 
   Layout it creates:
      <root>\OffLM\            this folder (code, packs)
@@ -43,10 +43,20 @@ if (-not $SkipPython) {
     $py = Join-Path $runtime "python"
     if (Test-Path $py) { Remove-Item -Recurse -Force $py }
     Expand-Archive $zip -DestinationPath $py
-    # The embeddable Python only searches folders listed in its ._pth file,
-    # so add the OffLM folder (relative, so it still works on another drive letter).
+    # The embeddable Python only searches folders listed in its ._pth file:
+    # add the OffLM folder (relative, so any drive letter works) and turn on
+    # site-packages so pip can install the ZIM/PDF readers onto the drive.
     $pth = Get-ChildItem $py -Filter "python*._pth" | Select-Object -First 1
-    Add-Content -Path $pth.FullName -Value "..\..\$appName"
+    $lines = (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site'
+    $lines += "..\..\$appName"
+    Set-Content -Path $pth.FullName -Value $lines
+    $pyexe = Join-Path $py "python.exe"
+    Write-Host "  installing pip, the ZIM reader (libzim) and the PDF reader (pypdf)..."
+    $getpip = Join-Path $dl "get-pip.py"
+    Get-File "https://bootstrap.pypa.io/get-pip.py" $getpip
+    & $pyexe $getpip --no-warn-script-location --disable-pip-version-check | Out-Null
+    & $pyexe -m pip install --no-warn-script-location --disable-pip-version-check libzim pypdf | Out-Null
+    & $pyexe -c "import libzim, pypdf, sqlite3; print('  readers OK')"
     Write-Host "  OK: $py"
 }
 
@@ -60,13 +70,16 @@ if (-not $SkipOllama) {
     Write-Host "  OK: $ol"
 }
 
+# A launcher in the top folder, so on a USB drive there's one obvious thing to click.
+$top = Join-Path $root "Start OffLM.bat"
+Set-Content -Path $top -Encoding ASCII -Value "@echo off`r`ncall `"%~dp0$appName\OffLM.bat`" %*"
+
 $models = Join-Path $root "models"
 $hasModels = Test-Path (Join-Path $models "manifests")
 Write-Host "`nDone."
 Write-Host "  Models folder: $models  $(if ($hasModels) {'(has models)'} else {'(EMPTY - see below)'})"
 if (-not $hasModels) {
-    Write-Host "  To add a model to the portable drive, start OffLM-Portable.bat, then in another window run:"
-    Write-Host "    `"$runtime\ollama\ollama.exe`" pull qwen3:8b"
+    Write-Host "  No models yet: once OffLM opens, go to Setup and click Download on qwen3:8b."
 }
 Write-Host "  The downloads in $dl can be deleted to save space."
-Write-Host "  Start OffLM with: $here\OffLM-Portable.bat"
+Write-Host "  From now on, start OffLM with: $top"
