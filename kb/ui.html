@@ -22,9 +22,6 @@ h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: -.01em; }
 h1 span { color: var(--accent); }
 .tag { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
 h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
-label.pack { display: flex; gap: 8px; align-items: flex-start; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
-label.pack:hover { background: var(--bg); }
-label.pack small { display: block; color: var(--muted); font-size: 12px; }
 select, textarea, button { font: inherit; color: inherit; }
 select { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -77,6 +74,17 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 #libbtn, .sidebtn { width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--bg); cursor: pointer; text-align: left; display: flex; justify-content: space-between; align-items: center; }
 #libbtn:hover, .sidebtn:hover { border-color: var(--accent); }
+.autopick { display: flex; gap: 6px; align-items: center; cursor: pointer; margin-top: 8px; }
+.routed { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.routed b { color: var(--text); font-weight: 600; }
+.switch { position: relative; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.switch input { appearance: none; width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; transition: background .2s; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .2s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 17px; }
+.row.off .name { color: var(--muted); }
+.titles .row a { color: var(--text); text-decoration: none; }
+.titles .row a:hover { color: var(--accent); }
 .field { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .field input { flex: 1; min-width: 180px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .addr { font: 14px ui-monospace, Consolas, monospace; background: var(--code); padding: 6px 10px; border-radius: 6px; display: inline-block; margin: 4px 6px 0 0; user-select: all; }
@@ -97,6 +105,8 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 .row .meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .btn { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; white-space: nowrap; }
 .btn:hover { border-color: var(--accent); }
+a.btn { text-decoration: none; color: var(--text); display: inline-block; }
+a.btn.primary { color: #fff; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .btn.danger:hover { border-color: var(--danger); color: var(--danger); }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -120,7 +130,7 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
   #topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
   #topbar span { color: var(--accent); }
   #topbar .tb { display: flex; gap: 8px; }
-  #menu, #libbtn2, #setupbtn2 { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  #menu, #libbtn2, #setupbtn2, #browsebtn2 { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
   aside { top: 53px; }
 }
 </style>
@@ -129,8 +139,9 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 <aside id="side">
   <h1>Off<span>LM</span></h1>
   <div class="tag">Offline answers from your own library</div>
-  <button type="button" id="libbtn"><span>📚 Library: add &amp; build packs</span><span class="badge" id="libbadge" hidden>building</span></button>
-  <button type="button" id="setupbtn" class="sidebtn"><span>⚙ Setup: models &amp; phone</span><span class="badge" id="setupbadge" hidden>!</span></button>
+  <button type="button" id="browsebtn" class="sidebtn"><span>📖 Browse</span><span class="meta" id="packsummary"></span></button>
+  <button type="button" id="libbtn"><span>📚 Library</span><span class="badge" id="libbadge" hidden>building</span></button>
+  <button type="button" id="setupbtn" class="sidebtn"><span>⚙ Setup</span><span class="badge" id="setupbadge" hidden>!</span></button>
 
   <h2>Mode</h2>
   <div class="seg" id="mode">
@@ -138,10 +149,8 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
     <button type="button" data-m="search">Search only</button>
   </div>
   <div class="hint" id="modehint">The model answers using your packs and cites them.</div>
+  <label class="hint autopick"><input type="checkbox" id="autopick" checked> Let the model pick which packs to search</label>
   <div class="hint" id="smarthint"></div>
-
-  <h2>Knowledge packs</h2>
-  <div id="packs"><div class="hint">Loading…</div></div>
 
   <h2>Model</h2>
   <select id="model"></select>
@@ -151,7 +160,7 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 </aside>
 
 <main>
-  <div id="topbar"><div class="tb"><button id="menu" type="button">☰ Packs</button><button id="libbtn2" type="button">📚 Library</button><button id="setupbtn2" type="button">⚙</button></div><b>Off<span>LM</span></b></div>
+  <div id="topbar"><div class="tb"><button id="menu" type="button">☰</button><button id="browsebtn2" type="button">📖 Browse</button><button id="libbtn2" type="button">📚</button><button id="setupbtn2" type="button">⚙</button></div><b>Off<span>LM</span></b></div>
   <div id="log">
     <div class="empty" id="empty">
       <h3>What do you want to know?</h3>
@@ -253,23 +262,21 @@ function addMsg(role, html) {
   return m;
 }
 
-function selectedPacks() { return [...document.querySelectorAll("#packs input:checked")].map(i => i.value); }
-
+let allPacks = [];
+const packsOff = () => new Set(store.get("packsOff", []));
+function selectedPacks() { const off = packsOff(); return allPacks.filter(p => !off.has(p.name)).map(p => p.name); }
+function setPackOn(name, on) {
+  const off = packsOff(); on ? off.delete(name) : off.add(name);
+  store.set("packsOff", [...off]); updatePackSummary();
+}
+function updatePackSummary() {
+  const n = selectedPacks().length;
+  $("#packsummary").textContent = allPacks.length ? (n === allPacks.length ? `${n} packs` : `${n} of ${allPacks.length} on`) : "no packs yet";
+}
 async function loadPacks() {
-  const packs = await (await fetch("/api/packs")).json();
-  const off = new Set(store.get("packsOff", []));
-  const box = $("#packs");
-  if (!packs.length) { box.innerHTML = '<div class="hint">No packs installed yet. Build one first (see the README).</div>'; return; }
-  box.innerHTML = "";
-  packs.forEach(p => {
-    const l = document.createElement("label");
-    l.className = "pack";
-    l.innerHTML = `<input type="checkbox" value="${esc(p.name)}" ${off.has(p.name) ? "" : "checked"}>
-      <span>${esc(p.title)}<small>${p.docs.toLocaleString()} documents</small></span>`;
-    l.querySelector("input").addEventListener("change", () =>
-      store.set("packsOff", packs.map(x => x.name).filter(n => !selectedPacks().includes(n))));
-    box.appendChild(l);
-  });
+  allPacks = await (await fetch("/api/packs")).json();
+  updatePackSummary();
+  if (view === "browse" && !browsePack) renderBrowse();
 }
 
 async function loadModels() {
@@ -298,10 +305,10 @@ async function doAsk(question) {
   const id = ++msgCount;
   const m = addMsg("bot", '<span class="thinking">Looking through your packs…</span>');
   const bubble = m.querySelector(".bubble");
-  let text = "", hits = [], failed = false;
+  let text = "", hits = [], failed = false, routed = null;
   const res = await fetch("/api/ask", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history }),
+    body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history, auto: $("#autopick").checked }),
   });
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "";
@@ -314,10 +321,18 @@ async function doAsk(question) {
       const raw = buf.slice(0, i); buf = buf.slice(i + 2);
       const ev = (raw.match(/^event: (.*)$/m) || [])[1];
       const data = JSON.parse((raw.match(/^data: (.*)$/m) || [, "null"])[1]);
-      if (ev === "sources") { hits = data; bubble.innerHTML = '<span class="thinking">Thinking…</span>'; }
+      if (ev === "routed") { routed = data; }
+      else if (ev === "sources") { hits = data; bubble.innerHTML = '<span class="thinking">Thinking…</span>'; }
       else if (ev === "token") { text += data; bubble.innerHTML = md(text, id); log.scrollTop = log.scrollHeight; }
       else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">The model isn't reachable.\n\n${esc(data)}</div>`; }
     }
+  }
+  if (routed && routed.auto) {
+    const r = document.createElement("div"); r.className = "routed";
+    r.innerHTML = routed.fallback
+      ? `🔎 The picked packs had nothing, so all ${routed.packs.length} were searched`
+      : `🔎 Looked in: <b>${routed.titles.map(esc).join("</b>, <b>")}</b>`;
+    m.appendChild(r);
   }
   if (hits.length) m.appendChild(sourceCards(hits, id));
   if (!failed && text) history.push({ role: "user", content: question }, { role: "assistant", content: text });
@@ -328,6 +343,7 @@ $("#f").addEventListener("submit", async e => {
   e.preventDefault();
   const question = q.value.trim();
   if (!question || busy) return;
+  if (allPacks.length && !selectedPacks().length) { toast("All packs are switched off. Turn some on in 📖 Browse."); return; }
   busy = true; send.disabled = true;
   addMsg("user", esc(question));
   q.value = ""; q.style.height = "";
@@ -453,7 +469,8 @@ function showView(name) {
   view = name; libOpen = name === "library";
   libview.hidden = !name; log.hidden = !!name; $("#f").hidden = !!name;
   $("#side").classList.remove("open");
-  if (name) { libview.innerHTML = '<div class="lib hint">Loading…</div>'; pollLibrary(); }
+  if (name === "browse") { browsePack = null; browseQ = ""; renderBrowse(); loadPacks(); }
+  else if (name) { libview.innerHTML = '<div class="lib hint">Loading…</div>'; pollLibrary(); }
   else { loadModels(); }
 }
 const showLibrary = open => showView(open ? "library" : null);
@@ -564,6 +581,9 @@ libview.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const act = b.dataset.act;
   if (act === "close") return showView(null);
+  if (act === "titles") { browsePack = b.dataset.name; browseQ = ""; return renderTitles(); }
+  if (act === "packs") { browsePack = null; return renderBrowse(); }
+  if (act === "more") { b.disabled = true; return renderTitles(true); }
   if (act === "set_password") return setupAction({ action: act, password: $("#pw").value });
   if (act === "disable_phone") return confirm("Turn off phone access?") && setupAction({ action: act });
   if (act === "pull_model") { b.disabled = true; return setupAction({ action: act, model: b.dataset.model }); }
@@ -581,6 +601,60 @@ $("#libbtn").onclick = () => showView("library");
 $("#libbtn2").onclick = () => showView("library");
 $("#setupbtn").onclick = () => showView("setup");
 $("#setupbtn2").onclick = () => showView("setup");
+
+
+// ---------------- Browse ----------------
+let browsePack = null, browseQ = "", browseTimer = null;
+function renderBrowse() {
+  const off = packsOff();
+  let h = `<div class="lib"><div class="libhead"><h2>Browse</h2><button class="btn" data-act="close">← Back to chat</button></div>
+    <div class="hint">Open a pack's own pages (with pictures, for Kiwix packs) or list its titles.
+    The switch decides whether a pack is used for answers. With "Let the model pick" on, the model chooses among the packs that are switched on.</div>
+    <div class="list" style="margin-top:14px">`;
+  if (!allPacks.length) h += `<div class="empty-note">No packs yet. Build some in <a href="#" data-open="library">📚 Library</a>.</div>`;
+  for (const p of allPacks) {
+    const on = !off.has(p.name);
+    h += `<div class="row ${on ? "" : "off"}"><div class="grow"><div class="name">${esc(p.title)}</div>
+      <div class="meta">${p.docs.toLocaleString()} ${p.docs === 1 ? "page" : "pages"} · ${esc(p.size)}${p.home ? " · with pictures" : ""}${p.sample ? " · sample" : ""}</div></div>
+      ${p.home ? `<a class="btn primary" href="${esc(p.home)}" target="_blank" rel="noopener">🖼 Open</a>` : ""}
+      <button class="btn" data-act="titles" data-name="${esc(p.name)}">Titles</button>
+      <label class="switch" title="Use in answers"><input type="checkbox" data-pack="${esc(p.name)}" ${on ? "checked" : ""}></label></div>`;
+  }
+  libview.innerHTML = h + `</div></div>`;
+}
+async function renderTitles(more = false) {
+  const p = allPacks.find(x => x.name === browsePack);
+  if (!p) { browsePack = null; return renderBrowse(); }
+  if (!more) {
+    libview.innerHTML = `<div class="lib"><div class="libhead"><h2>${esc(p.title)}</h2><button class="btn" data-act="packs">← All packs</button></div>
+      <div class="field"><input id="titleq" placeholder="Find a title…" value="${esc(browseQ)}" autocomplete="off">
+      ${p.home ? `<a class="btn" href="${esc(p.home)}" target="_blank" rel="noopener">🖼 Home page</a>` : ""}</div>
+      <div class="list titles" id="tlist" style="margin-top:12px"><div class="empty-note">Loading…</div></div>
+      <div id="tmore" style="margin-top:10px"></div></div>`;
+    const inp = $("#titleq");
+    inp.addEventListener("input", () => { clearTimeout(browseTimer); browseTimer = setTimeout(() => { browseQ = inp.value; renderTitles(); }, 250); });
+    if (browseQ) { inp.focus(); inp.setSelectionRange(browseQ.length, browseQ.length); }
+  }
+  const list = $("#tlist"), offset = more ? list.querySelectorAll(".row").length : 0;
+  const d = await (await fetch(`/api/titles?pack=${encodeURIComponent(p.name)}&q=${encodeURIComponent(browseQ)}&offset=${offset}`)).json();
+  if (browsePack !== p.name) return;
+  if (!more) list.innerHTML = "";
+  if (d.needs_query) list.innerHTML = `<div class="empty-note">${d.total.toLocaleString()} pages. Type above to find one.</div>`;
+  else if (!d.titles.length && !more) list.innerHTML = `<div class="empty-note">Nothing matches.</div>`;
+  list.insertAdjacentHTML("beforeend", (d.titles || []).map(t => `<div class="row"><div class="grow">
+      <a href="${esc(t.view || t.read)}" target="_blank" rel="noopener">${esc(t.title)}</a></div>
+      ${t.view ? `<a class="btn" href="${esc(t.read)}" target="_blank" rel="noopener" title="Plain text">📄</a>` : ""}</div>`).join(""));
+  $("#tmore").innerHTML = d.more ? `<button class="btn" data-act="more">Show more</button>` : "";
+}
+libview.addEventListener("change", e => {
+  const box = e.target.closest("input[data-pack]"); if (!box) return;
+  setPackOn(box.dataset.pack, box.checked);
+  box.closest(".row").classList.toggle("off", !box.checked);
+});
+$("#browsebtn").onclick = () => showView("browse");
+$("#browsebtn2").onclick = () => showView("browse");
+$("#autopick").checked = store.get("autopick", true);
+$("#autopick").onchange = e => store.set("autopick", e.target.checked);
 
 loadPacks(); loadModels(); pollLibrary(); q.focus();
 </script>

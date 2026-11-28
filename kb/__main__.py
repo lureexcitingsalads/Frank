@@ -113,7 +113,19 @@ def cmd_search(args):
 
 
 def _answer(question, packs, args, history=None):
+    if not getattr(args, "packs", None) and not getattr(args, "no_auto", False):
+        from . import router
+        chosen = router.choose(question, packs, args.model, args.url, history)
+        if chosen:
+            print(f"(looking in: {', '.join(p.name for p in chosen)})", file=sys.stderr)
+            hits = retrieve.search(chosen, question, k=args.k, embedder=_embedder(args))
+            if hits:
+                return _respond(question, hits, args, history)
     hits = retrieve.search(packs, question, k=args.k, embedder=_embedder(args))
+    return _respond(question, hits, args, history)
+
+
+def _respond(question, hits, args, history=None):
     messages = ask_mod.build_messages(question, hits, history)
     out = []
     try:
@@ -216,6 +228,7 @@ def main(argv=None):
         p.add_argument("-k", type=int, default=6, help="number of source chunks")
         p.add_argument("--no-smart", action="store_true", help="keyword ranking only (skip the embedding model)")
         if name != "search":
+            p.add_argument("--no-auto", action="store_true", help="search every pack instead of letting the model choose")
             p.add_argument("--model", default=llm.DEFAULT_MODEL)
             p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
         p.set_defaults(func=fn)

@@ -1,0 +1,102 @@
+"""Let the model choose which knowledge packs to search for a question.
+
+With a dozen packs, searching all of them lets off-topic packs crowd the
+answer slots (a car question pulling in cooking or finance passages). Before
+answering, the model gets a one-line description of each pack and picks the
+few that fit. One short, non-thinking request; if it fails or picks nothing
+usable, every enabled pack is searched as before.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.request
+
+from . import llm, ollama_api
+
+ROUTER_PROMPT = """You choose which knowledge sources to search to answer a question.
+Pick the 1 to 4 most relevant sources from the list, best first.
+Include the general encyclopedia when the question is general knowledge, about a
+definition, history, science or a famous thing, or when you are unsure.
+Reply with JSON only, like {"packs": ["name1", "name2"]}."""
+
+# Descriptions for packs whose manifest has none (packs built before this existed).
+_KNOWN = [
+    (r"(^|[^a-z])(en|simple)wiki(pedia)?($|-)", "General encyclopedia (Wikipedia): every topic, facts, history, science, people, places"),
+    (r"wikibooks", "Free textbooks and how-to books (Wikibooks): programming, science, cooking, repair, languages"),
+    (r"wiktionary", "Dictionary: word meanings, spelling, translations"),
+    (r"wikivoyage", "Travel guides: places, transport, things to see"),
+    (r"wikiversity", "Course material and lessons"),
+    (r"ifixit", "Repair guides with steps for phones, computers, appliances, vehicles, tools"),
+    (r"^mechanics\.", "Q&A: car and truck maintenance and repair (Motor Vehicle Maintenance Stack Exchange)"),
+    (r"^money\.", "Q&A: personal finance, investing, taxes, budgeting (Personal Finance Stack Exchange)"),
+    (r"^outdoors\.", "Q&A: camping, hiking, fire making, survival, navigation (The Great Outdoors Stack Exchange)"),
+    (r"^electronics\.", "Q&A: electronics and electrical engineering"),
+    (r"^diy\.", "Q&A: home improvement, plumbing, wiring, carpentry"),
+    (r"^cooking\.", "Q&A: cooking, food, recipes, kitchen technique"),
+    (r"^stackoverflow", "Q&A: programming in every language, code errors, libraries"),
+    (r"^superuser", "Q&A: computers, Windows, software, hardware troubleshooting"),
+    (r"^(askubuntu|unix\.)", "Q&A: Linux, Ubuntu, command line, shell"),
+    (r"(mdwiki|medicine|wikimed)", "Medical and health encyclopedia, first aid"),
+    (r"gutenberg", "Classic books and literature (Project Gutenberg)"),
+]
+
+
+def describe(pack) -> str:
+    m = pack.meta
+    desc = (m.get("description") or "").strip()
+    if not desc or desc.lower() in ("test zim", "d"):
+        for pat, text in _KNOWN:
+            if re.search(pat, pack.name.lower()):
+                desc = text
+                break
+    return desc or m.get("title") or pack.name
+
+
+def _chat_json(messages: list[dict], model: str, url: str) -> str:
+    """One short non-streaming request. Ollama's native API lets us switch
+    'thinking' off (fast) and ask for JSON; fall back to the OpenAI-style API."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    native = {"model": model, "messages": messages, "stream": False, "format": "json",
+              "think": False, "options": {"temperature": 0, "num_predict": 80}}
+    for body, path in ((native, "/api/chat"), ({**native, "think": None}, "/api/chat")):
+        body = {k: v for k, v in body.items() if v is not None}
+        try:
+            req = urllib.request.Request(ollama_api.base_url(url) + path, data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with opener.open(req, timeout=60) as r:
+                return json.load(r)["message"]["content"]
+        except Exception:
+            continue
+    # Not Ollama (e.g. llama.cpp): the OpenAI-compatible endpoint
+    return "".join(llm.chat_stream(messages, model=model, base_url=url, temperature=0, timeout=60))
+
+
+def choose(question: str, packs: list, model: str, url: str, history: list[dict] | None = None,
+           max_packs: int = 4) -> list | None:
+    """Return the packs to search (a subset of ``packs``), or None to search them all."""
+    if len(packs) <= 2:
+        return None  # nothing worth choosing between
+    lines = "\n".join(f"- {p.name}: {describe(p)}" for p in packs)
+    earlier = [m["content"] for m in (history or []) if m.get("role") == "user"][-2:]
+    context = ("Earlier questions in this conversation: " + " | ".join(earlier) + "\n") if earlier else ""
+    messages = [{"role": "system", "content": ROUTER_PROMPT},
+                {"role": "user", "content": f"SOURCES:\n{lines}\n\n{context}QUESTION: {question}\n/no_think"}]
+    try:
+        raw = _chat_json(messages, model, url)
+    except Exception:
+        return None
+    raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.S)
+    match = re.search(r"\{.*\}", raw, re.S)
+    try:
+        names = json.loads(match.group(0))["packs"] if match else []
+    except (ValueError, KeyError, TypeError):
+        names = []
+    by_name = {p.name.lower(): p for p in packs}
+    chosen = []
+    for n in names if isinstance(names, list) else []:
+        p = by_name.get(str(n).strip().lower())
+        if p is not None and p not in chosen:
+            chosen.append(p)
+    return chosen[:max_packs] or None

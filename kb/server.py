@@ -32,7 +32,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import embed, library, llm, ollama_api, retrieve, settings
+from . import embed, library, llm, ollama_api, retrieve, router, settings
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -81,6 +81,40 @@ class App:
 
     def pack(self, name: str):
         return next((p for p in self.packs if p.name == name), None)
+
+    BROWSE_ALL_MAX = 50_000  # bigger packs: type to find titles (sorting millions is slow)
+
+    def titles(self, pack_name: str, q: str, offset: int = 0, page: int = 100) -> dict:
+        """A-Z titles of a pack, or titles matching what was typed (fast on any size)."""
+        with self.lock:
+            pack = self.pack(pack_name)
+            if pack is None:
+                return {"error": "unknown pack"}
+            total = int(pack.meta.get("doc_count") or 0)
+            words = retrieve._WORD.findall(q.lower())
+            if words:
+                fts = "title : " + " ".join('"' + w.replace('"', "") + '"*' for w in words)
+                ids: dict[int, str] = {}
+                for t, did in pack.conn.execute(
+                        "SELECT title, doc_id FROM chunks WHERE chunks MATCH ? LIMIT 3000", (fts,)):
+                    ids.setdefault(did, t)
+                ql = q.lower().strip()
+                ranked = sorted(ids.items(), key=lambda kv: (not kv[1].lower().startswith(ql), len(kv[1]), kv[1]))
+                rows = []
+                for did, t in ranked[offset:offset + page]:
+                    src = pack.conn.execute("SELECT source FROM docs WHERE id = ?", (did,)).fetchone()
+                    rows.append((t, src[0] if src else None))
+                more = len(ranked) > offset + page
+            elif total <= self.BROWSE_ALL_MAX:
+                rows = pack.conn.execute("SELECT title, source FROM docs ORDER BY title COLLATE NOCASE "
+                                         "LIMIT ? OFFSET ?", (page + 1, offset)).fetchall()
+                more = len(rows) > page
+                rows = rows[:page]
+            else:
+                return {"titles": [], "total": total, "needs_query": True}
+            return {"total": total, "needs_query": False, "more": more, "titles": [
+                {"title": t, "read": f"/read?pack={quote(pack_name)}&title={quote(t)}",
+                 "view": self.zims.view_url(pack_name, pack.meta, src)} for t, src in rows]}
 
     def document(self, pack_name: str, title: str) -> dict | None:
         """Rebuild a whole document's text from its chunks (fast: via the title index)."""
@@ -267,9 +301,26 @@ class App:
         wanted = set(names)
         return [p for p in self.packs if p.name in wanted]
 
-    def search(self, question: str, names: list[str] | None, k: int = 6) -> list[Hit]:
+    def search(self, question: str, names: list[str] | None, k: int = 6, packs=None) -> list[Hit]:
         with self.lock:
-            return retrieve.search(self.select(names), question, k=k, embedder=self.embedder)
+            chosen = packs if packs is not None else self.select(names)
+            return retrieve.search(chosen, question, k=k, embedder=self.embedder)
+
+    def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
+                      history: list[dict] | None = None, k: int = 6) -> tuple[list[Hit], dict]:
+        """Let the model pick packs (auto), search them, and fall back to all enabled packs."""
+        enabled = self.select(names)
+        info = {"auto": auto, "packs": [p.name for p in enabled], "fallback": False}
+        if auto and enabled:
+            chosen = router.choose(question, enabled, model, self.url, history)
+            if chosen:
+                info["packs"] = [p.name for p in chosen]
+                hits = self.search(question, None, k=k, packs=chosen)
+                if hits:
+                    return hits, info
+                info["fallback"] = True
+                info["packs"] = [p.name for p in enabled]
+        return self.search(question, None, k=k, packs=enabled), info
 
     def models(self) -> list[str]:
         """Ask Ollama which models are installed (native API, next to the /v1 one)."""
@@ -427,11 +478,19 @@ def make_handler(app: App, password: str | None = None):
                 self.wfile.write(data)
             elif u.path == "/api/packs":
                 app.refresh()
-                self._json([
-                    {"name": p.name, "title": p.meta.get("title", p.name),
-                     "docs": int(p.meta.get("doc_count") or 0), "weight": p.weight}
-                    for p in app.packs
-                ])
+                out = []
+                for p in app.packs:
+                    zim_file = app.zims.zim_of(p.meta)
+                    has_zim = bool(zim_file and app.zims.find_file(zim_file))
+                    out.append({"name": p.name, "title": p.meta.get("title", p.name),
+                                "docs": int(p.meta.get("doc_count") or 0), "weight": p.weight,
+                                "size": library._human(p.path.stat().st_size),
+                                "home": f"/zim/{quote(p.name)}/" if has_zim else None,
+                                "sample": p.name.endswith("-starter")})
+                self._json(out)
+            elif u.path == "/api/titles":
+                self._json(app.titles((qs.get("pack") or [""])[0], (qs.get("q") or [""])[0],
+                                      int((qs.get("offset") or ["0"])[0] or 0)))
             elif u.path == "/api/models":
                 app.embedder._down_until = 0  # re-check on page load
                 smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
@@ -484,10 +543,15 @@ def make_handler(app: App, password: str | None = None):
                 self.wfile.flush()
 
             try:
-                hits = app.search(question, req.get("packs") or None)
+                model = req.get("model") or app.model
+                hits, info = app.routed_search(question, req.get("packs") or None, model,
+                                               auto=req.get("auto", True) is not False, history=history)
+                titles = {p.name: p.meta.get("title", p.name) for p in app.packs}
+                info["titles"] = [titles.get(n, n) for n in info["packs"]]
+                send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
                 messages = ask_mod.build_messages(question, hits, history)
-                stream = llm.chat_stream(messages, model=req.get("model") or app.model, base_url=app.url)
+                stream = llm.chat_stream(messages, model=model, base_url=app.url)
                 for piece in ask_mod.strip_thinking(stream):
                     send("token", piece)
                 send("done", {})

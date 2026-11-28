@@ -82,7 +82,10 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
 
 ## Using it
 
-- **Ask** mode: the model answers from the ticked packs and cites them. Click a
+- **Ask** mode: the model first **picks which packs fit your question** (shown as
+  "🔎 Looked in: …" under the answer), searches them, then answers and cites them.
+  If the picked packs find nothing it searches all of them. Untick "Let the model
+  pick" in the sidebar to always search every pack. Click a
   `[1]` to open that source. **Search only**: matching passages, instantly, no model needed.
 - Every source has **📄 Full text** (the whole article or chapter, with links to the
   other chapters of a book) and, for packs built from Kiwix ZIMs, **🖼 Open page**:
@@ -94,6 +97,9 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   downloads. Builds run in the background one at a time with a live progress
   bar; new packs appear in the sidebar when done. Big builds (full Wikipedia,
   Stack Overflow) take hours, so keep the OffLM window open and the PC awake.
+- **📖 Browse**: every pack, with **🖼 Open** (a Kiwix pack's own home page, with
+  pictures), **Titles** (A–Z list with a find box; on huge packs like Wikipedia, type
+  to find), and a switch for whether the pack is used for answers at all.
 - **⚙ Setup**: download or delete models (any name from ollama.com/library works),
   and turn phone access on or off.
 
@@ -247,6 +253,7 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
 - **`kb/library.py`** — finds downloads and runs background builds and model downloads.
+- **`kb/router.py`** — the model picks which packs to search for each question.
 - **`kb/zimserve.py`** — serves original ZIM pages with pictures for "Open page".
 - **`kb/parallel.py`** — keeps big imports from running out of memory.
 - **`kb/settings.py`, `kb/ollama_api.py`** — settings stored on the drive (hashed phone password); Ollama model management.
