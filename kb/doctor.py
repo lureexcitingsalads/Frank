@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import platform
 import shutil
 import sqlite3
@@ -139,6 +140,18 @@ def run(app) -> list[dict]:
                              "(search still does): " + ", ".join(missing)
                              + ". Put the .zim back in the library folder to restore them."))
 
+    by_zim: dict[str, list[str]] = {}
+    for zim_file, path in list(app.zims.misses):
+        by_zim.setdefault(zim_file, []).append(path)
+    for zim_file, paths in by_zim.items():
+        images = [p for p in paths if re.search(r"\.(png|jpe?g|gif|webp|svg)|images?/|/I/", p, re.I)]
+        if len(paths) >= 3:
+            checks.append(_check(
+                f"zim-missing:{zim_file}", f"Missing files when showing pages from {zim_file}", "warn",
+                f"{len(paths)} requests for files that aren't in the ZIM ({len(images)} look like pictures), "
+                f"while {app.zims.hits[zim_file]} were found. If pictures don't show, copy these details and report "
+                "them; the paths below show what the pages asked for.",
+                log="\n".join(dict.fromkeys(paths[-40:]))))
     # -- ZIM reader ---------------------------------------------------------------------
     state = app.library_state()
     if any(s["kind"] == "zim" for s in state["sources"]) and not state["libzim"]:
@@ -171,6 +184,30 @@ def run(app) -> list[dict]:
                                  if not r["id"].startswith(("pull:", "portable:", "pip:")) else None,
                                  log=tail or r["message"]))
             break  # the most recent failure is the useful one
+
+    # -- Quality tests -------------------------------------------------------------------
+    from . import evaluate
+    last = evaluate.latest()
+    if last is None:
+        checks.append(_check("quality", "Quality tests", "info",
+                             "Not run yet. They ask OffLM real questions and show what's missing from your library.",
+                             fix={"action": "run_eval", "label": "Run tests"}))
+    else:
+        s = last["summary"]
+        c = last.get("compare") or {}
+        if last.get("label") == "after update" and c.get("change", 0) <= -10:
+            checks.append(_check("quality", "Answers got worse after the last update", "warn",
+                                 f"{c['previous_pass_rate']}% → {s['pass_rate']}% of quality tests passed. "
+                                 "You can go back to the previous version.",
+                                 fix={"action": "undo_update", "label": "Undo update"},
+                                 log="\n".join(c.get("newly_failing", []))))
+        else:
+            checks.append(_check("quality", "Quality tests", "ok" if s["pass_rate"] >= 70 else "warn",
+                                 f"{s['passed']}/{s['tests']} passed on {last['time'][:10]}"
+                                 + (f" ({c['change']:+d} since the run before)" if c else "")
+                                 + (f". {len(last.get('suggestions', []))} source(s) suggested to fill gaps."
+                                    if last.get("suggestions") else "."),
+                                 fix={"action": "run_eval", "label": "Run again"}))
 
     # -- Phone access ---------------------------------------------------------------------
     checks.append(_check("phone", "Phone access", "info", "On." if settings.phone_enabled() else

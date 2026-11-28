@@ -11,6 +11,7 @@ OffLM falls back to the plain-text reader.
 
 from __future__ import annotations
 
+import collections
 import re
 import threading
 from pathlib import Path
@@ -26,6 +27,8 @@ class ZimShelf:
         self.packs_dir = Path(packs_dir)
         self._open: dict[str, tuple] = {}  # zim filename -> (Archive, Lock)
         self._lock = threading.Lock()
+        self.misses: collections.deque = collections.deque(maxlen=300)  # (zim, path) not found
+        self.hits = collections.Counter()  # zim -> files served
 
     def find_file(self, filename: str) -> Path | None:
         for root in library.library_roots(self.packs_dir):
@@ -78,19 +81,30 @@ class ZimShelf:
         return f"/zim/{quote(pack_name)}/{quote(path)}"
 
     # -- serving -----------------------------------------------------------
-    def get(self, zim_file: str, path: str) -> tuple[bytes, str] | None:
+    def get(self, zim_file: str, path: str, query: str = "") -> tuple[bytes, str] | None:
         opened = self._archive(zim_file)
         if not opened:
             return None
         zim, lock = opened
+        # Variations seen in real ZIMs: the query string is part of the stored path,
+        # or the path is stored percent-encoded.
+        candidates = [path]
+        if query:
+            candidates.insert(0, f"{path}?{query}")
+        if "%" not in path:
+            candidates.append(quote(path))
         with lock:
-            try:
-                entry = zim.main_entry if path in ("", "/") else zim.get_entry_by_path(path)
-                for _ in range(10):  # follow redirects
-                    if not entry.is_redirect:
-                        break
-                    entry = entry.get_redirect_entry()
-                item = entry.get_item()
-                return bytes(item.content), item.mimetype
-            except (KeyError, RuntimeError):
-                return None
+            for p in candidates:
+                try:
+                    entry = zim.main_entry if p in ("", "/") else zim.get_entry_by_path(p)
+                    for _ in range(10):  # follow redirects
+                        if not entry.is_redirect:
+                            break
+                        entry = entry.get_redirect_entry()
+                    item = entry.get_item()
+                    self.hits[zim_file] += 1
+                    return bytes(item.content), item.mimetype
+                except (KeyError, RuntimeError):
+                    continue
+        self.misses.append((zim_file, path + (f"?{query}" if query else "")))
+        return None

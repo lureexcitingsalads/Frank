@@ -50,7 +50,12 @@ def _md_sections(text: str) -> tuple[str | None, list[tuple[str, str]]]:
     stack: list[tuple[int, str]] = []
     pos = 0
     path = ""
+    # '#' lines inside ``` code blocks are comments, not headings
+    fences = [m.start() for m in re.finditer(r"^\s*(```|~~~)", text, re.M)]
+    in_code = lambda i: sum(1 for f in fences if f < i) % 2 == 1
     for m in _MD_HEADING.finditer(text):
+        if in_code(m.start()):
+            continue
         body = text[pos:m.start()].strip()
         if body:
             out.append((path, body))

@@ -1,0 +1,253 @@
+"""Quality tests: ask OffLM real questions, grade the answers, find knowledge gaps.
+
+For each test question the full pipeline runs (pack picking, search, answer).
+Then:
+  * plain checks  - does the answer mention the key facts? cite sources? use the
+                    expected pack (if the test says so)?
+  * model judge   - the local model grades: are the claims backed by the sources,
+                    does it actually answer, were the sources on topic, and what
+                    knowledge was missing?
+  * gaps          - questions whose sources were off-topic or missing facts are
+                    matched against kb/catalog.json to suggest packs worth adding.
+Results are saved in <library>/evals/ and compared with the previous run, so a
+worse result after an update can be spotted (and undone).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+from pathlib import Path
+
+from . import ask, llm, router, settings
+
+APP_DIR = Path(__file__).resolve().parent.parent
+BUILTIN = APP_DIR / "evals" / "questions.json"
+USER_TESTS = settings.DATA_ROOT / "offlm-tests.json"
+RESULTS = settings.DATA_ROOT / "evals"
+CATALOG = Path(__file__).with_name("catalog.json")
+FEEDBACK = settings.DATA_ROOT / "offlm-feedback.jsonl"
+AFTER_UPDATE_MARKER = settings.DATA_ROOT / "runtime" / "eval-after-update.json"
+
+JUDGE_PROMPT = """You grade answers from an offline assistant that must answer from the numbered SOURCES.
+Be strict and brief. Reply with JSON only:
+{"grounded": 1-5, "helpful": 1-5, "sources_relevant": 1-5, "verdict": "good" | "ok" | "bad",
+ "missing": "short phrase: knowledge that was needed but not in the sources, or empty"}
+grounded = the answer's claims are supported by the sources (5) or invented (1).
+helpful = it actually answers the question usefully and safely (5) or not (1).
+sources_relevant = the sources are about this question (5) or off-topic (1)."""
+
+_WORDS = re.compile(r"[a-z][a-z'\-]+")
+
+
+# -- tests ----------------------------------------------------------------------
+def load_tests() -> list[dict]:
+    tests = []
+    for path, origin in ((BUILTIN, "built-in"), (USER_TESTS, "yours")):
+        try:
+            for t in json.loads(path.read_text(encoding="utf-8")).get("questions", []):
+                tests.append({**t, "origin": origin})
+        except (OSError, ValueError):
+            pass
+    return tests
+
+
+def _user_tests() -> dict:
+    try:
+        return json.loads(USER_TESTS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"questions": []}
+
+
+def add_test(question: str, expect: list | None = None, topic: str = "yours") -> dict:
+    data = _user_tests()
+    tid = "user-" + hashlib.sha1(question.lower().encode()).hexdigest()[:8]
+    data["questions"] = [q for q in data["questions"] if q["id"] != tid]
+    data["questions"].append({"id": tid, "topic": topic, "q": question, "expect": expect or []})
+    USER_TESTS.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"id": tid}
+
+
+def remove_test(test_id: str) -> bool:
+    data = _user_tests()
+    before = len(data["questions"])
+    data["questions"] = [q for q in data["questions"] if q["id"] != test_id]
+    USER_TESTS.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    return len(data["questions"]) < before
+
+
+def record_feedback(question: str, answer: str, rating: str, packs: list[str], note: str = "") -> None:
+    with open(FEEDBACK, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "rating": rating, "question": question,
+                            "answer": answer[:4000], "packs": packs, "note": note}, ensure_ascii=False) + "\n")
+    if rating == "down":
+        add_test(question, topic="from 👎")
+
+
+# -- grading ----------------------------------------------------------------------
+def facts_ok(answer: str, expect: list) -> tuple[bool, list[str]]:
+    low = answer.lower()
+    missing = [" / ".join(group) for group in expect if not any(w.lower() in low for w in group)]
+    return not missing, missing
+
+
+def judge(question: str, hits, answer: str, model: str, url: str) -> dict | None:
+    msgs = [{"role": "system", "content": JUDGE_PROMPT},
+            {"role": "user", "content": f"QUESTION: {question}\n\nSOURCES:\n{ask.format_sources(hits, 120) or '(none)'}"
+                                        f"\n\nANSWER:\n{answer[:3000]}\n/no_think"}]
+    try:
+        raw = router._chat_json(msgs, model, url)
+        m = re.search(r"\{.*\}", re.sub(r"<think>.*?</think>", "", raw, flags=re.S), re.S)
+        g = json.loads(m.group(0)) if m else None
+    except Exception:
+        return None
+    if not isinstance(g, dict):
+        return None
+    out = {}
+    for k in ("grounded", "helpful", "sources_relevant"):
+        try:
+            out[k] = max(1, min(5, int(g.get(k))))
+        except (TypeError, ValueError):
+            pass
+    out["verdict"] = g.get("verdict") if g.get("verdict") in ("good", "ok", "bad") else None
+    out["missing"] = str(g.get("missing") or "")[:200]
+    return out
+
+
+def suggest_sources(gaps: list[dict], installed: list[str]) -> list[dict]:
+    """Match knowledge gaps to catalog sources that aren't installed yet."""
+    try:
+        catalog = json.loads(CATALOG.read_text(encoding="utf-8"))["sources"]
+    except (OSError, ValueError, KeyError):
+        return []
+    stem = lambda w: w[:5]
+    picks: dict[str, dict] = {}
+    for gap in gaps:
+        words = {stem(w) for w in _WORDS.findall((gap["q"] + " " + gap.get("missing", "")).lower()) if len(w) > 2}
+        best, score = None, 0
+        for src in catalog:
+            if any(re.search(src.get("installed", "^$"), name) for name in installed):
+                continue
+            topics = {stem(w) for w in src["topics"].split()}
+            s = len(words & topics)
+            if s > score:
+                best, score = src, s
+        if best and score >= 1:
+            entry = picks.setdefault(best["id"], {**{k: best.get(k) for k in ("id", "name", "kind", "kiwix", "get", "size")},
+                                                  "questions": []})
+            entry["questions"].append(gap["q"])
+    return sorted(picks.values(), key=lambda e: -len(e["questions"]))
+
+
+# -- running ------------------------------------------------------------------------
+def run(app, model: str, log=print, only: list[str] | None = None, label: str = "") -> dict:
+    tests = [t for t in load_tests() if not only or t["id"] in only]
+    from . import updater
+    report = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": model, "label": label,
+              "version": updater.current_version().get("sha", "?"), "packs": [p.name for p in app.packs],
+              "results": []}
+    for i, t in enumerate(tests, 1):
+        log(f"[{i}/{len(tests)}] {t['q']}")
+        start = time.time()
+        hits, info = app.routed_search(t["q"], None, model, auto=True)
+        t_search = time.time() - start
+        try:
+            answer = "".join(ask.strip_thinking(llm.chat_stream(ask.build_messages(t["q"], hits), model=model,
+                                                                base_url=app.url)))
+        except llm.LLMUnavailable as e:
+            raise RuntimeError(f"The answer model isn't reachable ({e}). Fix 'Model server' in the health check.")
+        t_answer = time.time() - start - t_search
+        ok_facts, missing_facts = facts_ok(answer, t.get("expect", []))
+        pack_ok = True
+        if t.get("expect_pack"):
+            pack_ok = any(re.search(t["expect_pack"], h.pack) for h in hits)
+        cited = bool(re.search(r"\[\d+\]", answer))
+        g = judge(t["q"], hits, answer, model, app.url)
+        passed = ok_facts and pack_ok and cited and (g is None or g.get("verdict") != "bad")
+        gap = (not hits) or (g and g.get("sources_relevant", 5) <= 2) or not ok_facts
+        report["results"].append({
+            "id": t["id"], "q": t["q"], "topic": t.get("topic", ""), "origin": t["origin"], "passed": passed,
+            "facts_ok": ok_facts, "missing_facts": missing_facts, "pack_ok": pack_ok, "cited": cited,
+            "judge": g, "gap": bool(gap), "looked_in": info["packs"], "fallback": info["fallback"],
+            "sources": [f"{h.pack}: {h.title}" + (f" > {h.section}" if h.section else "") for h in hits],
+            "answer": answer, "seconds": round(time.time() - start, 1), "search_seconds": round(t_search, 1),
+        })
+        log(f"    {'PASS' if passed else 'FAIL'} in {time.time() - start:.0f}s"
+            + (f" · missing: {', '.join(missing_facts)}" if missing_facts else "")
+            + (f" · judge: {g['verdict']}" if g and g.get("verdict") else ""))
+    res = report["results"]
+    n = len(res) or 1
+    judged = [r["judge"] for r in res if r["judge"]]
+    avg = lambda k: round(sum(j.get(k, 0) for j in judged) / len(judged), 2) if judged else None
+    report["summary"] = {
+        "tests": len(res), "passed": sum(r["passed"] for r in res), "pass_rate": round(100 * sum(r["passed"] for r in res) / n),
+        "grounded": avg("grounded"), "helpful": avg("helpful"), "sources_relevant": avg("sources_relevant"),
+        "avg_seconds": round(sum(r["seconds"] for r in res) / n, 1),
+    }
+    gaps = [{"q": r["q"], "missing": (r["judge"] or {}).get("missing", "")} for r in res if r["gap"]]
+    report["suggestions"] = suggest_sources(gaps, report["packs"])
+    prev = latest()
+    if prev:
+        before = {r["id"]: r["passed"] for r in prev["results"]}
+        report["compare"] = {
+            "previous_time": prev["time"], "previous_version": prev.get("version"),
+            "previous_pass_rate": prev["summary"]["pass_rate"],
+            "change": report["summary"]["pass_rate"] - prev["summary"]["pass_rate"],
+            "newly_failing": [r["q"] for r in res if before.get(r["id"]) is True and not r["passed"]],
+            "newly_passing": [r["q"] for r in res if before.get(r["id"]) is False and r["passed"]],
+        }
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False),
+                                                                     encoding="utf-8")
+    return report
+
+
+def history() -> list[Path]:
+    return sorted(RESULTS.glob("*.json"), reverse=True) if RESULTS.exists() else []
+
+
+def latest() -> dict | None:
+    for p in history():
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def to_markdown(r: dict) -> str:
+    """A compact report to paste into a chat or an issue."""
+    s = r["summary"]
+    lines = [f"# OffLM quality report {r['time']}",
+             f"Version {r['version']} · model {r['model']} · packs: {', '.join(r['packs'])}",
+             f"**{s['passed']}/{s['tests']} passed ({s['pass_rate']}%)** · judge: grounded {s['grounded']}, "
+             f"helpful {s['helpful']}, sources relevant {s['sources_relevant']} (of 5) · {s['avg_seconds']}s per answer"]
+    if r.get("compare"):
+        c = r["compare"]
+        lines.append(f"Change since {c['previous_time']} ({c['previous_version']}): {c['change']:+d} points")
+        lines += [f"- newly failing: {q}" for q in c["newly_failing"]]
+    lines.append("\n## Failures")
+    for x in r["results"]:
+        if x["passed"]:
+            continue
+        j = x["judge"] or {}
+        why = []
+        if not x["facts_ok"]:
+            why.append("missing " + "; ".join(x["missing_facts"]))
+        if not x["cited"]:
+            why.append("no citations")
+        if not x["pack_ok"]:
+            why.append("wrong pack")
+        if j.get("verdict") == "bad":
+            why.append("judge: bad")
+        lines.append(f"\n### {x['q']}\n- why: {', '.join(why) or '?'}"
+                     f"\n- looked in: {', '.join(x['looked_in'])}{' (fallback to all)' if x['fallback'] else ''}"
+                     f"\n- top sources: {'; '.join(x['sources'][:3]) or 'none'}"
+                     f"\n- judge: {json.dumps(j) if j else 'n/a'}"
+                     f"\n- answer: {x['answer'][:600].strip()}")
+    if r.get("suggestions"):
+        lines.append("\n## Suggested sources")
+        lines += [f"- {e['name']} ({len(e['questions'])} questions)" for e in r["suggestions"]]
+    return "\n".join(lines)

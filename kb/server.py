@@ -34,7 +34,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import doctor, embed, library, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import doctor, embed, evaluate, library, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -82,6 +82,8 @@ class App:
         self.zims = ZimShelf(packs_dir)
         self.update_info: dict = {}
         self._ensure_help_pack()
+        if evaluate.AFTER_UPDATE_MARKER.exists():
+            threading.Timer(30, self._eval_after_update).start()  # give Ollama time to start
 
     # -- built-in help pack: OffLM's own manual, so the model can answer "how do I..." --
     HELP_FILES = ("README.md", "CATALOG.md")
@@ -125,6 +127,50 @@ class App:
                               "detail": f"{n} improvement{'s' if n != 1 else ''} ready to install.",
                               "fix": {"action": "update", "label": "Update now"}, "log": ""})
         return checks
+
+    # -- quality tests -----------------------------------------------------------------
+    def start_eval(self, model: str | None = None, label: str = "", only: list[str] | None = None) -> bool:
+        model = model or self.model
+        def job(log):
+            r = evaluate.run(self, model, log, only=only, label=label)
+            s = r["summary"]
+            msg = f"{s['passed']}/{s['tests']} passed ({s['pass_rate']}%)"
+            if r.get("compare"):
+                msg += f", {r['compare']['change']:+d} points since last run"
+            return True, msg
+        return self.builder.enqueue_task("eval:run", "Quality tests", job)
+
+    def _eval_after_update(self) -> None:
+        try:
+            evaluate.AFTER_UPDATE_MARKER.unlink()
+        except OSError:
+            pass
+        installed = ollama_api.models(self.url) or []
+        if any("embed" not in m["name"] for m in installed) and evaluate.latest():
+            self.start_eval(label="after update")
+
+    def _mark_eval_after_update(self) -> None:
+        try:
+            evaluate.AFTER_UPDATE_MARKER.parent.mkdir(parents=True, exist_ok=True)
+            evaluate.AFTER_UPDATE_MARKER.write_text("{}")
+        except OSError:
+            pass
+
+    def eval_state(self) -> dict:
+        r = evaluate.latest()
+        hist = []
+        for p in evaluate.history()[:12]:
+            try:
+                h = json.loads(p.read_text(encoding="utf-8"))
+                hist.append({"time": h["time"], "version": h.get("version"), "label": h.get("label", ""),
+                             **h["summary"]})
+            except (OSError, ValueError, KeyError):
+                pass
+        st = self.builder.status()
+        cur = st["current"] if st["current"] and st["current"]["id"] == "eval:run" else None
+        return {"latest": r, "history": hist, "tests": len(evaluate.load_tests()),
+                "running": cur, "queued": any(j["id"] == "eval:run" for j in st["queue"]),
+                "markdown": evaluate.to_markdown(r) if r else ""}
 
     def _builds_running(self) -> bool:
         st = self.builder.status()
@@ -173,8 +219,12 @@ class App:
                 return {"error": "Wait for the current build to finish, then update."}, 409
             fn = updater.apply if action == "update" else updater.undo
             label = "Update OffLM" if action == "update" else "Undo the last update"
-            return {"queued": self.builder.enqueue_task(f"task:{action}", label, fn,
-                                                        on_success=self.request_restart)}, 200
+            def after():
+                self._mark_eval_after_update()  # test the new version once it has restarted
+                self.request_restart()
+            return {"queued": self.builder.enqueue_task(f"task:{action}", label, fn, on_success=after)}, 200
+        if action == "run_eval":
+            return {"queued": self.start_eval(), "message": "Quality tests started (about 30 s per question)."}, 200
         if action == "check_updates":
             self.update_info = updater.check()
             return {"ok": True, **self.update_info, "version": updater.current_version()}, 200
@@ -530,11 +580,11 @@ def make_handler(app: App, password: str | None = None):
             self.end_headers()
             self.wfile.write(data)
 
-        def _zim(self, rest: str):
+        def _zim(self, rest: str, query: str = ""):
             pack_name, _, path = rest.partition("/")
             pack = app.pack(pack_name)
             zim_file = pack and app.zims.zim_of(pack.meta)
-            got = app.zims.get(zim_file, path) if zim_file else None
+            got = app.zims.get(zim_file, path, query) if zim_file else None
             if got is None:
                 msg = (f"<p style='font:16px system-ui;margin:2em'>This page isn't available. "
                        f"{'The ZIM file ' + htmllib.escape(zim_file) + ' is no longer in the library folders, so pictures and full pages can not be shown.' if zim_file and not app.zims.find_file(zim_file) else 'It may not exist in this ZIM.'}</p>")
@@ -618,13 +668,15 @@ def make_handler(app: App, password: str | None = None):
                 self._json({"default": app.model, "models": app.models(),
                             "smart": smart, "embed_model": app.embedder.model})
             elif u.path.startswith("/zim/"):
-                self._zim(unquote(u.path[5:]))
+                self._zim(unquote(u.path[5:]), u.query)
             elif u.path == "/read":
                 self._read((qs.get("pack") or [""])[0], (qs.get("title") or [""])[0])
             elif u.path == "/api/health":
                 self._json({"checks": app.health(), "version": updater.current_version(),
                             "backups": len(updater.backups()), "update": app.update_info,
                             "local": self._local()})
+            elif u.path == "/api/eval":
+                self._json(app.eval_state())
             elif u.path == "/api/library":
                 self._json(app.library_state())
             elif u.path == "/api/setup":
@@ -640,7 +692,7 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
-            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health"):
+            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -652,6 +704,25 @@ def make_handler(app: App, password: str | None = None):
             if path == "/api/setup":
                 body, status = app.setup_action(req, local=self._local())
                 return self._json(body, status)
+            if path == "/api/feedback":
+                evaluate.record_feedback(str(req.get("question", ""))[:1000], str(req.get("answer", "")),
+                                         "down" if req.get("rating") == "down" else "up",
+                                         [str(x) for x in req.get("packs", [])][:20], str(req.get("note", ""))[:500])
+                return self._json({"ok": True})
+            if path == "/api/eval":
+                act = req.get("action")
+                if act == "run":
+                    return self._json({"queued": app.start_eval(req.get("model"))})
+                if act == "add":
+                    q = str(req.get("q", "")).strip()
+                    if len(q) < 5:
+                        return self._json({"error": "Type a question."}, 400)
+                    expect = [[w.strip() for w in g.split("/") if w.strip()]
+                              for g in str(req.get("expect", "")).split(",") if g.strip()]
+                    return self._json(evaluate.add_test(q, expect))
+                if act == "remove":
+                    return self._json({"ok": evaluate.remove_test(str(req.get("id", "")))})
+                return self._json({"error": "unknown action"}, 400)
             if path == "/api/health":
                 if req.get("action") == "explain":
                     check = next((c for c in app.health() if c["id"] == req.get("id")), None)

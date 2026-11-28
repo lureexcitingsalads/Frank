@@ -1,0 +1,229 @@
+{
+ "_about": "Known free sources OffLM can suggest when tests show missing knowledge. 'installed' is a regex matched against installed pack names; 'kiwix' is a search term for library.kiwix.org; 'get' says where to download other sources. Keep in sync with CATALOG.md.",
+ "sources": [
+  {
+   "id": "enwiki",
+   "name": "English Wikipedia",
+   "kind": "wikimedia",
+   "installed": "^(en)?wiki|enwikipedia|wikipedia_en",
+   "get": "https://dumps.wikimedia.org/enwiki/latest/ (enwiki-latest-pages-articles-multistream.xml.bz2), or Kiwix wikipedia_en_all for pictures",
+   "size": "24 GB",
+   "topics": "general history science geography people places definitions facts biology physics chemistry medicine technology engine machine country city war famous invention"
+  },
+  {
+   "id": "wikibooks",
+   "name": "Wikibooks (free textbooks)",
+   "kind": "kiwix",
+   "kiwix": "wikibooks",
+   "installed": "wikibooks",
+   "size": "~5 GB with pictures",
+   "topics": "textbook how to learn programming python cooking chemistry physics electronics automotive repair accounting language course chapter"
+  },
+  {
+   "id": "mechanics",
+   "name": "Motor Vehicle Maintenance & Repair Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "mechanics.stackexchange",
+   "installed": "^mechanics",
+   "size": "~0.3 GB",
+   "topics": "car truck vehicle engine brake brakes transmission oil coolant battery starter alternator diesel fuel injector noise shake smoke check engine light tire suspension"
+  },
+  {
+   "id": "outdoors",
+   "name": "The Great Outdoors Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "outdoors.stackexchange",
+   "installed": "^outdoors",
+   "size": "~0.2 GB",
+   "topics": "camping hiking fire start fire tent survival navigation compass map wilderness backpacking water purify filter knots weather bear rain shelter hypothermia"
+  },
+  {
+   "id": "money",
+   "name": "Personal Finance & Money Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "money.stackexchange",
+   "installed": "^money",
+   "size": "~0.2 GB",
+   "topics": "money invest investing tax taxes budget mortgage loan debt credit stock etf index fund retirement savings interest bank pension insurance"
+  },
+  {
+   "id": "electronics",
+   "name": "Electrical Engineering Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "electronics.stackexchange",
+   "installed": "^electronics",
+   "size": "~2 GB",
+   "topics": "circuit voltage current resistor capacitor transistor wiring electrical multimeter relay fuse motor arduino power supply battery charging"
+  },
+  {
+   "id": "diy",
+   "name": "Home Improvement (DIY) Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "diy.stackexchange",
+   "installed": "^diy",
+   "size": "~1 GB",
+   "topics": "home house plumbing drywall wiring outlet switch furnace roof deck concrete paint leak faucet toilet insulation"
+  },
+  {
+   "id": "engineering",
+   "name": "Engineering Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "engineering.stackexchange",
+   "installed": "^engineering",
+   "size": "~0.1 GB",
+   "topics": "engineering hydraulic hydraulics pressure stress load beam bearing gear torque fluid pump design mechanical"
+  },
+  {
+   "id": "ifixit",
+   "name": "iFixit repair guides",
+   "kind": "kiwix",
+   "kiwix": "ifixit",
+   "installed": "ifixit",
+   "size": "~3 GB",
+   "topics": "repair fix replace screen battery phone laptop appliance teardown guide disassemble tool"
+  },
+  {
+   "id": "superuser",
+   "name": "Super User (computers)",
+   "kind": "kiwix",
+   "kiwix": "superuser",
+   "installed": "^superuser",
+   "size": "~4 GB",
+   "topics": "windows computer pc laptop software install driver usb drive network wifi slow error excel keyboard"
+  },
+  {
+   "id": "unix",
+   "name": "Unix & Linux / Ask Ubuntu",
+   "kind": "kiwix",
+   "kiwix": "unix.stackexchange",
+   "installed": "^(unix|askubuntu)",
+   "size": "~1-3 GB",
+   "topics": "linux ubuntu bash shell terminal command grep ssh permissions sudo apt script"
+  },
+  {
+   "id": "stackoverflow",
+   "name": "Stack Overflow",
+   "kind": "kiwix",
+   "kiwix": "stackoverflow",
+   "installed": "^stackoverflow",
+   "size": "tens of GB",
+   "topics": "programming code error exception python javascript java c# sql git django api function library debug compile"
+  },
+  {
+   "id": "python-docs",
+   "name": "Python documentation",
+   "kind": "docs",
+   "installed": "python",
+   "size": "~50 MB",
+   "get": "https://docs.python.org/3/download.html (HTML zip into packs-src)",
+   "topics": "python module function standard library syntax class list dict string import"
+  },
+  {
+   "id": "wikimed",
+   "name": "WikiMed (medical encyclopedia)",
+   "kind": "kiwix",
+   "kiwix": "medicine",
+   "installed": "(mdwiki|medicine|wikimed)",
+   "size": "~1-10 GB",
+   "topics": "medical health symptom symptoms disease injury first aid burn bleeding fracture medication dose fever infection cpr heart attack stroke hypothermia poisoning allergy"
+  },
+  {
+   "id": "cooking",
+   "name": "Seasoned Advice (cooking) Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "cooking.stackexchange",
+   "installed": "^cooking",
+   "size": "~0.3 GB",
+   "topics": "cooking recipe bake bread meat temperature oven knife food storage spice"
+  },
+  {
+   "id": "wiktionary",
+   "name": "Wiktionary (dictionary)",
+   "kind": "wikimedia",
+   "installed": "wiktionary",
+   "size": "~1-2 GB",
+   "get": "https://dumps.wikimedia.org/enwiktionary/latest/",
+   "topics": "word meaning define definition synonym spelling pronunciation etymology translate"
+  },
+  {
+   "id": "hesperian",
+   "name": "Hesperian health guides (Where There Is No Doctor, ...)",
+   "kind": "docs",
+   "installed": "hesperian|no-doctor",
+   "get": "https://hesperian.org (free PDF downloads) → save into a packs-src folder",
+   "size": "~100 MB",
+   "topics": "medical first aid doctor illness injury child birth fever wound infection medicine dose dehydration diarrhea remote no doctor"
+  },
+  {
+   "id": "preparedness",
+   "name": "Your government's emergency preparedness guides",
+   "kind": "docs",
+   "installed": "prepar|emergency|ready",
+   "get": "e.g. ready.gov (US), getprepared.gc.ca (Canada), gov.uk/guidance (UK 'Prepare'), redcross.org.au/prepare (Australia) → save pages/PDFs into a packs-src folder",
+   "size": "small",
+   "topics": "emergency kit power outage blackout flood storm earthquake wildfire evacuation water storage food storage generator carbon monoxide heat cold shelter in place plan"
+  },
+  {
+   "id": "canning",
+   "name": "USDA Complete Guide to Home Canning (public domain)",
+   "kind": "docs",
+   "installed": "canning|preserv",
+   "get": "https://nchfp.uga.edu (National Center for Home Food Preservation) → PDFs into a packs-src folder",
+   "size": "~20 MB",
+   "topics": "food preserve preservation canning can jar pickle dry drying freeze salt cure storage spoil botulism fridge"
+  },
+  {
+   "id": "survival-manual",
+   "name": "US Army Survival Manual (public domain, FM 21-76 / ATP 3-50.21)",
+   "kind": "docs",
+   "installed": "survival",
+   "get": "Free PDF from many archives (public domain) → packs-src folder",
+   "size": "~10 MB",
+   "topics": "survival shelter fire water food foraging navigation signal rescue knots trap wilderness cold heat"
+  },
+  {
+   "id": "ham",
+   "name": "Amateur Radio Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "ham.stackexchange",
+   "installed": "^ham",
+   "size": "small",
+   "topics": "radio ham amateur antenna frequency license emergency communication walkie talkie cb shortwave repeater no cell signal"
+  },
+  {
+   "id": "gardening",
+   "name": "Gardening & Landscaping Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "gardening.stackexchange",
+   "installed": "^gardening",
+   "size": "small",
+   "topics": "garden grow vegetables seeds soil compost plant tree pests watering harvest"
+  },
+  {
+   "id": "wikivoyage",
+   "name": "Wikivoyage (travel guides)",
+   "kind": "wikimedia",
+   "installed": "wikivoyage",
+   "get": "https://dumps.wikimedia.org/enwikivoyage/latest/",
+   "size": "small",
+   "topics": "travel city country visit transport airport train border phrase local"
+  },
+  {
+   "id": "gutenberg",
+   "name": "Project Gutenberg (classic books)",
+   "kind": "kiwix",
+   "kiwix": "gutenberg",
+   "installed": "gutenberg",
+   "size": "large",
+   "topics": "book novel literature poem story classic author read"
+  },
+  {
+   "id": "own-docs",
+   "name": "Your own documents",
+   "kind": "docs",
+   "installed": "^(my|own|home|household)",
+   "get": "Make a packs-src folder with your appliance and vehicle manuals, insurance policies, medical notes, contacts and how-tos for your home",
+   "topics": "my manual appliance warranty insurance policy furnace water heater model owner's manual contact phone number account"
+  }
+ ]
+}

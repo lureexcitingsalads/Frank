@@ -122,6 +122,20 @@ goes back a version. Packs, models, downloads and settings are never touched.
 Updates use Git when it's installed; otherwise OffLM downloads the new version from
 GitHub directly (this needs the repository to be public).
 
+### Quality tests: does it actually know what you'll need?
+
+**⚙ Setup → Quality tests → Run tests** asks OffLM about 27 everyday questions you'd
+need answered with the internet down (safe water, food in a power outage, first aid,
+heat without power, burst pipes, car trouble, radio, phones, money, general facts).
+Each answer is checked for key facts and citations, then graded by your local model
+(backed by the sources? helpful? sources on topic?). The **report** lists what failed
+and why, and turns missing knowledge into **suggested sources to add** (with links).
+
+- Mark any answer **👎** and that question joins your own tests; add more in the report.
+- After every update the tests run again by themselves; if answers got clearly worse,
+  the health check offers **Undo update**.
+- **Copy report** / **Copy details** (health check) give a text summary to paste when asking for help.
+
 ### Phone and tablet
 
 In ⚙ Setup, turn on **Phone & tablet access** by choosing a password. Setup then
@@ -272,6 +286,7 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
 - **`kb/library.py`** — finds downloads and runs background builds and model downloads.
+- **`kb/evaluate.py`, `evals/questions.json`, `kb/catalog.json`** — quality tests, model-as-judge grading, and source suggestions for knowledge gaps.
 - **`kb/doctor.py`, `kb/updater.py`** — health check with fixes; safe self-update with self-test, rollback and undo.
 - **`kb/router.py`** — the model picks which packs to search for each question.
 - **`kb/zimserve.py`** — serves original ZIM pages with pictures for "Open page".

@@ -78,6 +78,8 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
   font-size: 12px; font-weight: 700; flex: none; margin-top: 2px; background: var(--user); color: var(--muted); }
 .hstat.ok { background: #2e7d4f; color: #fff; } .hstat.warn { background: #d08a12; color: #fff; }
 .hstat.fail { background: var(--danger); color: #fff; }
+.feedback { display: flex; gap: 6px; margin-top: 8px; }
+.feedback .btn { padding: 3px 9px; }
 .autopick { display: flex; gap: 6px; align-items: center; cursor: pointer; margin-top: 8px; }
 .routed { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 .routed b { color: var(--text); font-weight: 600; }
@@ -339,6 +341,18 @@ async function doAsk(question) {
     m.appendChild(r);
   }
   if (hits.length) m.appendChild(sourceCards(hits, id));
+  if (!failed && text) {
+    const fb = document.createElement("div"); fb.className = "feedback";
+    fb.innerHTML = `<button class="btn" title="Good answer">👍</button><button class="btn" title="Bad answer: becomes one of your quality tests">👎</button>`;
+    const send = async rating => {
+      const note = rating === "down" ? (prompt("What was wrong or missing? (optional)") || "") : "";
+      await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, answer: text, rating, note, packs: routed ? routed.packs : [] }) });
+      fb.innerHTML = `<span class="hint">${rating === "down" ? "Thanks. Added to your quality tests." : "Thanks!"}</span>`;
+    };
+    fb.children[0].onclick = () => send("up"); fb.children[1].onclick = () => send("down");
+    m.appendChild(fb);
+  }
   if (!failed && text) history.push({ role: "user", content: question }, { role: "assistant", content: text });
   history = history.slice(-8);
 }
@@ -457,7 +471,7 @@ async function pollLibrary() {
   try { d = await (await fetch("/api/library")).json(); } catch { return; }
   libState = d;
   const jobs = [d.jobs.current, ...d.jobs.queue].filter(Boolean);
-  const building = jobs.some(j => !/^(pull|portable|task):/.test(j.id));
+  const building = jobs.some(j => !/^(pull|portable|task|eval):/.test(j.id));
   const pulling = jobs.some(j => j.id.startsWith("pull:"));
   $("#libbadge").hidden = !building;
   if (wasBuilding && !building) { loadPacks(); toast("Build finished. New packs are in the sidebar."); }
@@ -465,6 +479,7 @@ async function pollLibrary() {
   wasBuilding = building; wasPulling = pulling;
   if (view === "library") renderLibrary(d);
   if (view === "setup") await pollSetup(d);
+  if (view === "quality" && !libview.contains(document.activeElement)) { await loadEval(); renderQuality(); }
   clearTimeout(libTimer);
   libTimer = setTimeout(pollLibrary, view ? 1500 : building ? 4000 : 15000);
 }
@@ -474,6 +489,7 @@ function showView(name) {
   libview.hidden = !name; log.hidden = !!name; $("#f").hidden = !!name;
   $("#side").classList.remove("open");
   if (name === "browse") { browsePack = null; browseQ = ""; renderBrowse(); loadPacks(); }
+  else if (name === "quality") { loadEval().then(renderQuality); pollLibrary(); }
   else if (name) { libview.innerHTML = '<div class="lib hint">Loading…</div>'; pollLibrary(); }
   else { loadModels(); }
 }
@@ -491,6 +507,7 @@ async function pollSetup(lib) {
   let d;
   try { d = await (await fetch("/api/setup")).json(); } catch { return; }
   await loadHealth();
+  await loadEval();
   renderSetup(d, lib);
 }
 const ICON = { ok: "✓", warn: "!", fail: "✗", info: "i" };
@@ -498,7 +515,9 @@ function healthHtml(lib) {
   if (!health) return "";
   const problems = health.checks.filter(c => c.status === "fail" || c.status === "warn");
   const task = lib.jobs.current && lib.jobs.current.id.startsWith("task:") ? lib.jobs.current : null;
-  let h = `<div class="libhead"><h3>Health check</h3><button class="btn" data-act="recheck">Check again</button></div>`;
+  let h = `<div class="libhead"><h3>Health check</h3><div style="display:flex;gap:8px">
+    <button class="btn" data-act="copydetails" title="Copy everything below, to paste into a message when asking for help">Copy details</button>
+    <button class="btn" data-act="recheck">Check again</button></div></div>`;
   h += problems.length ? "" : `<div class="card"><b>✓ Everything looks fine.</b></div>`;
   h += `<div class="list">` + health.checks.map(c => {
     const ex = explained[c.id];
@@ -527,10 +546,84 @@ function healthHtml(lib) {
         <span class="hint"> Your packs, models and settings stay. OffLM restarts by itself.</span></div>`;
     } else if (updateCheck) h += `<div class="hint" style="margin-top:8px">✓ You have the newest version.</div>`;
     if (health.backups) h += `<div style="margin-top:10px"><button class="btn" data-act="fix" data-fix='{"action":"undo_update"}'>Undo last update</button></div>`;
-    const lastTask = lib.jobs.recent.find(r => r.id.startsWith("task:"));
+    const lastTask = lib.jobs.recent.find(r => r.id.startsWith("task:") && r.id !== "eval:run");
     if (lastTask && !lastTask.ok) h += `<div class="card warn" style="margin-top:10px"><b>✗ ${esc(lastTask.label)}</b><div class="meta">${esc(lastTask.message)}</div></div>`;
   }
+  h += `</div>`;
+  return h + qualityHtml(lib);
+}
+let evalState = null;
+function qualityHtml(lib) {
+  const e = evalState;
+  if (!e) return "";
+  const run = lib.jobs.current && lib.jobs.current.id === "eval:run" ? lib.jobs.current : null;
+  let h = `<h3>Quality tests</h3><div class="card">`;
+  if (run) {
+    h += `<b>Testing… </b><span class="meta">${esc(run.progress || "")}</span><div class="bar busy"><i></i></div>`;
+  } else {
+    const r = e.latest;
+    h += r ? `<div class="libhead"><div><b>${r.summary.passed} of ${r.summary.tests} passed</b> (${r.summary.pass_rate}%)
+        <div class="meta">${esc(r.time)} · version ${esc(r.version)} · ${r.summary.avg_seconds}s per answer${r.compare ? ` · ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} since the run before` : ""}</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-open="quality">View report</button>
+        <button class="btn" data-act="copyreport">Copy report</button></div></div>`
+      : `OffLM asks itself ${e.tests} real-life questions, grades the answers, and shows what's missing from your library.`;
+    h += `<div class="field"><button class="btn primary" data-act="fix" data-fix='{"action":"run_eval"}'>${r ? "Run again" : "Run tests"}</button>
+      <span class="hint">About half a minute per question. You can keep using OffLM.</span></div>`;
+    if (r && r.suggestions && r.suggestions.length)
+      h += `<div class="hint" style="margin-top:8px">Missing knowledge: adding <b>${esc(r.suggestions[0].name)}</b> would help ${r.suggestions[0].questions.length} question(s). See the report.</div>`;
+  }
   return h + `</div>`;
+}
+function renderQuality() {
+  const e = evalState, r = e && e.latest;
+  let h = `<div class="lib"><div class="libhead"><h2>Quality report</h2><button class="btn" data-act="tosetup">← Setup</button></div>`;
+  if (!r) { libview.innerHTML = h + `<div class="card">No test run yet.</div></div>`; return; }
+  const s = r.summary;
+  h += `<div class="card"><b>${s.passed} of ${s.tests} passed (${s.pass_rate}%)</b>
+    <div class="meta">${esc(r.time)} · version ${esc(r.version)} · model ${esc(r.model)} · judge scores (of 5): backed by sources ${s.grounded ?? "–"}, helpful ${s.helpful ?? "–"}, sources on topic ${s.sources_relevant ?? "–"}</div>
+    ${r.compare ? `<div class="meta">Since ${esc(r.compare.previous_time)}: ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} points${r.compare.newly_failing.length ? ` · newly failing: ${r.compare.newly_failing.map(esc).join("; ")}` : ""}</div>` : ""}
+    <div class="field"><button class="btn" data-act="copyreport">Copy report</button></div></div>`;
+  if (r.suggestions && r.suggestions.length) {
+    h += `<h3>Sources that would fill the gaps</h3><div class="list">` + r.suggestions.map(x => {
+      const link = x.kiwix ? `https://library.kiwix.org/#lang=eng&q=${encodeURIComponent(x.kiwix)}` : "";
+      return `<div class="row"><div class="grow"><div class="name">${esc(x.name)} <span class="meta">· ${esc(x.size || "")}</span></div>
+        <div class="meta">Would help: ${x.questions.map(esc).join(" · ")}</div>
+        ${x.get ? `<div class="meta">Get it: ${esc(x.get)}</div>` : ""}</div>
+        ${link ? `<a class="btn" href="${link}" target="_blank" rel="noopener">Find on Kiwix ↗</a>` : ""}</div>`;
+    }).join("") + `</div><div class="hint">Downloads need internet. Put Kiwix files in the zims folder, then build them in 📚 Library.</div>`;
+  }
+  h += `<h3>Questions</h3><div class="list">` + r.results.map(x => {
+    const j = x.judge || {}, why = [];
+    if (!x.facts_ok) why.push("missing: " + x.missing_facts.join("; "));
+    if (!x.cited) why.push("no sources cited");
+    if (!x.pack_ok) why.push("wrong pack");
+    if (j.verdict === "bad") why.push("judge: bad");
+    return `<div class="row" style="align-items:flex-start"><span class="hstat ${x.passed ? "ok" : "fail"}">${x.passed ? "✓" : "✗"}</span>
+      <div class="grow"><div class="name">${esc(x.q)}</div>
+      <div class="meta">${esc(x.topic)}${x.origin === "yours" ? " · your test" : ""} · looked in ${x.looked_in.map(esc).join(", ")}${x.fallback ? " (fallback)" : ""} · ${x.seconds}s${why.length ? " · " + why.map(esc).join(" · ") : ""}</div>
+      <details><summary class="hint" style="cursor:pointer">Answer and sources</summary>
+        <div class="card" style="margin-top:6px">${md(x.answer || "", "q" + x.id)}</div>
+        <div class="meta">${x.sources.map(esc).join("<br>") || "no sources"}</div>
+        ${j.missing ? `<div class="meta">Judge says missing: ${esc(j.missing)}</div>` : ""}</details></div>
+      ${x.origin === "yours" ? `<button class="btn danger" data-act="rmtest" data-id="${esc(x.id)}">Remove</button>` : ""}</div>`;
+  }).join("") + `</div>`;
+  h += `<h3>Add your own test</h3><div class="card"><div class="field"><input id="newq" placeholder="A question OffLM should be able to answer">
+    <input id="newexp" placeholder="Words a good answer must contain, e.g. boil, minute (optional)">
+    <button class="btn primary" data-act="addtest">Add</button></div>
+    <div class="hint">Answers you mark 👎 are added here too.</div></div>`;
+  libview.innerHTML = h + `</div>`;
+}
+async function loadEval() { try { evalState = await (await fetch("/api/eval")).json(); } catch {} return evalState; }
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it into your message."));
+  const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+  try { document.execCommand("copy"); toast("Copied. Paste it into your message."); } catch { toast("Couldn't copy"); }
+  t.remove();
+}
+function healthText() {
+  const v = (health && health.version) || {};
+  return `OffLM health check · version ${v.sha} (${v.date})\n` + (health ? health.checks.map(c =>
+    `[${c.status.toUpperCase()}] ${c.title}: ${c.detail}` + (c.log ? `\n    ${c.log.split("\n").slice(-25).join("\n    ")}` : "")).join("\n") : "");
 }
 function renderSetup(d, lib) {
   if (libview.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return; // don't wipe typing
@@ -668,6 +761,17 @@ libview.addEventListener("click", e => {
   if (act === "titles") { browsePack = b.dataset.name; browseQ = ""; return renderTitles(); }
   if (act === "packs") { browsePack = null; return renderBrowse(); }
   if (act === "more") { b.disabled = true; return renderTitles(true); }
+  if (act === "copydetails") return copyText(healthText());
+  if (act === "copyreport") return loadEval().then(e => copyText(e && e.markdown ? e.markdown : "No report yet."));
+  if (act === "tosetup") return showView("setup");
+  if (act === "addtest") {
+    const q = $("#newq").value.trim(); if (!q) return toast("Type a question first");
+    return fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add", q, expect: $("#newexp").value }) }).then(r => r.json())
+      .then(d => { toast(d.error || "Added. It runs with the next tests."); $("#newq").value = ""; $("#newexp").value = ""; });
+  }
+  if (act === "rmtest") return fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "remove", id: b.dataset.id }) }).then(() => { toast("Removed from your tests"); b.closest(".row").remove(); });
   if (act === "recheck") { b.disabled = true; explained = {}; return loadHealth(true).then(() => pollLibrary()); }
   if (act === "fix") return doFix(JSON.parse(b.dataset.fix), b);
   if (act === "explain") { explained[b.dataset.id] = "…"; pollLibrary(); return explainCheck(b.dataset.id); }

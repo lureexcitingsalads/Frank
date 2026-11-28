@@ -1,0 +1,32 @@
+{
+  "_about": "OffLM's built-in test questions: everyday things people need when the internet is down. 'expect' is a list of groups; a good answer mentions at least one word from every group (case-insensitive). 'expect_pack' (optional) is a regex the pack of at least one source should match. Your own questions (from 👎 on answers, or added in the app) are kept separately in offlm-tests.json in your library folder.",
+  "questions": [
+    {"id": "water-safe", "topic": "water & food", "q": "How do I make tap water safe to drink after a boil-water notice?", "expect": [["boil"], ["minute"]]},
+    {"id": "fridge-outage", "topic": "water & food", "q": "During a power outage, how long does food in the fridge stay safe?", "expect": [["4 hours", "four hours", "4 hrs"]]},
+    {"id": "preserve-food", "topic": "water & food", "q": "How can I keep food from spoiling without a fridge?", "expect": [["salt", "dry", "drying", "can", "canning", "pickl", "smok", "cool"]]},
+    {"id": "emergency-kit", "topic": "preparedness", "q": "What should be in a basic home emergency kit?", "expect": [["water"], ["flashlight", "torch", "light"], ["first aid", "first-aid"]]},
+    {"id": "generator-indoors", "topic": "preparedness", "q": "Is it safe to run a generator in the garage with the door open?", "expect": [["carbon monoxide", "co poisoning"]]},
+    {"id": "heat-no-power", "topic": "preparedness", "q": "How do I keep warm at home in winter when the power is out?", "expect": [["layer", "blanket", "sleeping bag", "one room", "single room"]]},
+    {"id": "burn", "topic": "first aid", "q": "How should I treat a minor burn on my hand?", "expect": [["cool", "cold"], ["water"]]},
+    {"id": "bleeding", "topic": "first aid", "q": "How do I stop heavy bleeding from a cut?", "expect": [["pressure"]]},
+    {"id": "cpr", "topic": "first aid", "q": "How do I do CPR on an adult?", "expect": [["chest"], ["compression", "push"]]},
+    {"id": "heart-attack", "topic": "first aid", "q": "What are the warning signs of a heart attack?", "expect": [["chest"], ["pain", "pressure", "discomfort"]]},
+    {"id": "hypothermia", "topic": "first aid", "q": "What are the symptoms of hypothermia and what should I do?", "expect": [["shiver"], ["warm"]]},
+    {"id": "fever-child", "topic": "first aid", "q": "My child has a fever. When is it dangerous?", "expect": [["temperature", "°", "degrees"]]},
+    {"id": "water-shutoff", "topic": "home", "q": "A pipe burst. How do I shut off the water to my house?", "expect": [["valve"], ["main", "shut"]]},
+    {"id": "toilet-no-water", "topic": "home", "q": "How do I flush a toilet when the water is off?", "expect": [["bucket", "pour"]]},
+    {"id": "breaker", "topic": "home", "q": "Half the outlets in my house stopped working. What should I check?", "expect": [["breaker", "gfci", "fuse", "rcd"]]},
+    {"id": "jump-start", "topic": "vehicle", "q": "How do I jump-start a car with a dead battery?", "expect": [["cable", "lead"], ["negative", "ground", "black"]]},
+    {"id": "flat-tire", "topic": "vehicle", "q": "How do I change a flat tire?", "expect": [["jack"], ["lug", "nut", "wheel nut"]]},
+    {"id": "fire-rain", "topic": "outdoors", "q": "How do I start a fire when everything is wet?", "expect": [["tinder", "kindling", "dry"]]},
+    {"id": "compass", "topic": "outdoors", "q": "How do I use a compass and a map to find my way?", "expect": [["north"], ["bearing", "direction", "orient"]]},
+    {"id": "no-cell", "topic": "communication", "q": "How can I communicate with others when cell phones and internet are down?", "expect": [["radio"]]},
+    {"id": "phone-battery", "topic": "tech", "q": "How can I make my phone battery last as long as possible?", "expect": [["brightness", "low power", "battery saver", "airplane", "aeroplane"]]},
+    {"id": "router", "topic": "tech", "q": "My home Wi-Fi stopped working. What should I try first?", "expect": [["restart", "reboot", "unplug", "power cycle", "turn off"]]},
+    {"id": "compound-interest", "topic": "money", "q": "How does compound interest work?", "expect": [["interest"], ["year", "time", "period"]]},
+    {"id": "fact-canberra", "topic": "general knowledge", "q": "What is the capital of Australia?", "expect": [["canberra"]]},
+    {"id": "fact-penicillin", "topic": "general knowledge", "q": "Who discovered penicillin?", "expect": [["fleming"]]},
+    {"id": "bread-no-yeast", "topic": "cooking", "q": "How can I make bread without yeast?", "expect": [["baking soda", "baking powder", "soda bread", "flatbread", "sourdough"]]},
+    {"id": "offlm-phone", "topic": "OffLM itself", "q": "How do I use OffLM from my phone?", "expect": [["password"], ["setup"]], "expect_pack": "^offlm-help$"}
+  ]
+}
