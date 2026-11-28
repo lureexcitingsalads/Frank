@@ -31,6 +31,25 @@ CREATE VIRTUAL TABLE chunks USING fts5(
 _BM25 = "bm25(chunks, 3.0, 1.5, 1.0)"
 
 
+def check_free_space(folder, needed_bytes: float, what: str) -> None:
+    """Fail early with a clear message instead of hours later with a full disk."""
+    import shutil
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(folder).free
+    if free < needed_bytes:
+        raise SystemExit(
+            f"error: not enough free disk space for {what}: about {needed_bytes / 1e9:.0f} GB needed, "
+            f"{free / 1e9:.0f} GB free on the drive holding {folder}. Free up space (for example delete "
+            f"downloads whose packs are already built) and try again.")
+
+
+# Packs bigger than this skip the final full 'optimize' merge: on a ~40 GB
+# Wikipedia pack it would need about as much free space again and hours more,
+# for a small speed gain. FTS5's automatic merging keeps searches fast anyway.
+OPTIMIZE_MAX_CHUNKS = 3_000_000
+
+
 def _quote(term: str) -> str:
     return '"' + term.replace('"', "") + '"'
 
@@ -92,8 +111,9 @@ class PackWriter:
             [(k, v if isinstance(v, str) else json.dumps(v)) for k, v in meta.items()],
         )
         self.conn.commit()
-        self.conn.execute("INSERT INTO chunks(chunks) VALUES ('optimize')")
-        self.conn.commit()
+        if self.n_chunks <= OPTIMIZE_MAX_CHUNKS:
+            self.conn.execute("INSERT INTO chunks(chunks) VALUES ('optimize')")
+            self.conn.commit()
         self.conn.close()
         os.replace(self.tmp, self.out)
         return self.out

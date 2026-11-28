@@ -18,7 +18,8 @@ from urllib.parse import quote
 
 from . import wikitext
 from .chunking import chunk_sections
-from .store import PackWriter
+from .parallel import bounded_imap
+from .store import PackWriter, check_free_space
 
 
 _PROJECTS = ["wikibooks", "wikiversity", "wikivoyage", "wikisource", "wikinews", "wikiquote", "wiktionary", "wiki"]
@@ -95,6 +96,8 @@ def ingest(
 ) -> Path:
     workers = workers or max(1, (mp.cpu_count() or 2) - 1)
     site_url = site_url or guess_site(Path(dump).name)
+    if not limit:  # a full build: the pack ends up ~1.5-2x the compressed dump
+        check_free_space(Path(out).parent, Path(dump).stat().st_size * 2.2, "this Wikipedia dump")
     writer = PackWriter(out, manifest, overwrite=overwrite)
     start = time.time()
     seen = 0
@@ -113,7 +116,7 @@ def ingest(
             pool = None
         else:
             pool = mp.Pool(workers)
-            results = pool.imap(_process, pages(), chunksize=64)
+            results = bounded_imap(pool, _process, pages(), chunksize=64)
         done = 0
         for res in results:
             done += 1
@@ -131,7 +134,7 @@ def ingest(
             pool.close()
             pool.join()
         print(file=sys.stderr)
-        print("  optimizing index (can take a while on big packs)...", file=sys.stderr)
+        print("  finishing index (can take a while on big packs)...", file=sys.stderr)
         return writer.close()
     except BaseException:
         writer.abort()

@@ -84,6 +84,11 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
 
 - **Ask** mode: the model answers from the ticked packs and cites them. Click a
   `[1]` to open that source. **Search only**: matching passages, instantly, no model needed.
+- Every source has **📄 Full text** (the whole article or chapter, with links to the
+  other chapters of a book) and, for packs built from Kiwix ZIMs, **🖼 Open page**:
+  the original page with its **pictures**, layout and links, read straight from the
+  `.zim` (whole illustrated books from Wikibooks, iFixit photos, ...). Keep the `.zim`
+  file for this to work.
 - **📚 Library**: lists every download it finds and your `packs-src` folders.
   **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
   downloads. Builds run in the background one at a time with a live progress
@@ -242,6 +247,8 @@ Search itself is instant on any machine. The model's writing is the slow part.
 - **`kb/retrieve.py`** — turn the question into keywords, search every pack, and merge the results by rank, with pack weights.
 - **`kb/server.py`, `kb/ui.html`** — the browser UI: a stdlib web server and one self-contained page.
 - **`kb/library.py`** — finds downloads and runs background builds and model downloads.
+- **`kb/zimserve.py`** — serves original ZIM pages with pictures for "Open page".
+- **`kb/parallel.py`** — keeps big imports from running out of memory.
 - **`kb/settings.py`, `kb/ollama_api.py`** — settings stored on the drive (hashed phone password); Ollama model management.
 - **`kb/llm.py`, `kb/ask.py`** — call the local model over the OpenAI-compatible API with a "cite your sources" prompt. The hidden reasoning that thinking models emit is stripped.
 

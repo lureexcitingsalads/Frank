@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import htmltext
 from .chunking import chunk_sections
+from .parallel import bounded_imap
 from .store import PackWriter
 
 _SE_HOSTS = ("stackexchange.com", "stackoverflow.com", "superuser.com", "serverfault.com",
@@ -132,7 +133,7 @@ def ingest(
             results = map(_process, range(total))
         else:
             pool = mp.Pool(workers, initializer=_init, initargs=args)
-            results = pool.imap(_process, range(total), chunksize=256)
+            results = bounded_imap(pool, _process, range(total), chunksize=256)
         for done, res in enumerate(results, 1):
             if res:
                 page_title, page_path, chunks = res
@@ -149,7 +150,7 @@ def ingest(
         print(file=sys.stderr)
         if writer.n_docs == 0:
             print("  warning: no pages kept. Try --include '' to keep every HTML page.", file=sys.stderr)
-        print("  optimizing index...", file=sys.stderr)
+        print("  finishing index...", file=sys.stderr)
         return writer.close()
     except BaseException:
         if pool:

@@ -161,6 +161,25 @@ class ZimIngestTests(unittest.TestCase):
         self.assertNotIn("TAGLISTNOISE", body)
         self.assertNotIn("USERNOISE", body)
 
+    def test_open_page_with_pictures_from_zim(self):
+        import os
+        from kb.zimserve import ZimShelf
+        os.environ["KB_DOWNLOADS"] = self.tmp.name
+        try:
+            shelf = ZimShelf(self.packs_dir)
+            wk = next(p for p in self.packs if p.name == "enwikipedia-zim")
+            url = shelf.view_url(wk.name, wk.meta, "https://en.wikipedia.org/wiki/Hydraulic_pump")
+            self.assertEqual(url, "/zim/enwikipedia-zim/Hydraulic_pump")
+            data, mime = shelf.get(wk.meta["source"], "Hydraulic_pump")
+            self.assertTrue(mime.startswith("text/html"))
+            self.assertIn(b"INFOBOXNOISE", data)  # the original page, untouched
+            self.assertIsNotNone(shelf.get(wk.meta["source"], ""))  # main page
+            self.assertIsNone(shelf.get(wk.meta["source"], "No_such_page"))
+            se = next(p for p in self.packs if p.name == "mechanics.stackexchange")
+            self.assertEqual(shelf.page_path(se.meta, "https://mechanics.stackexchange.com/questions/1/x"), "questions/1/x")
+        finally:
+            del os.environ["KB_DOWNLOADS"]
+
     def test_answer_sections_searchable(self):
         hits = retrieve.search(self.packs, "cavitation suction strainer viscosity", k=3)
         self.assertEqual(hits[0].section, "Answer (score 40, accepted)")

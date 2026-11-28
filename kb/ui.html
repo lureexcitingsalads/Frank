@@ -60,7 +60,10 @@ a.cite { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; 
 .src .t { font-weight: 600; }
 .src .p { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
 .src .body { margin-top: 8px; color: var(--muted); font-size: 14px; white-space: pre-wrap; }
-.src a { color: var(--accent); font-size: 12px; word-break: break-all; }
+.srcacts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.srcacts .btn { text-decoration: none; color: var(--text); }
+.srcacts .btn.primary { color: #fff; }
+.weblink { color: var(--muted); font-size: 12px; }
 .thinking { color: var(--muted); font-style: italic; }
 form { border-top: 1px solid var(--line); padding: 14px clamp(16px, 5vw, 64px); background: var(--bg); }
 .box { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end;
@@ -218,9 +221,11 @@ function sourceCards(hits, id) {
     const d = document.createElement("details");
     d.className = "src"; d.id = `src-${id}-${i + 1}`;
     const where = h.section ? `${h.title} › ${h.section}` : h.title;
-    const link = h.source && /^https?:/.test(h.source)
-      ? `<div><a href="${esc(h.source)}" target="_blank" rel="noopener">${esc(h.source)}</a></div>`
-      : (h.source ? `<div class="hint">${esc(h.source)}</div>` : "");
+    const link = `<div class="srcacts">`
+      + (h.view ? `<a class="btn primary" href="${esc(h.view)}" target="_blank" rel="noopener">🖼 Open page</a>` : "")
+      + `<a class="btn" href="${esc(h.read)}" target="_blank" rel="noopener">📄 Full text</a>`
+      + (h.source && /^https?:/.test(h.source) ? `<a class="weblink" href="${esc(h.source)}" target="_blank" rel="noopener">online ↗</a>` : "")
+      + `</div>`;
     d.innerHTML = `<summary><span class="n">[${i + 1}]</span><span class="t">${esc(where)}</span><span class="p">${esc(h.pack)}</span></summary>
       <div class="body">${esc(h.body)}</div>${link}`;
     wrap.appendChild(d);
@@ -411,7 +416,7 @@ function renderLibrary(d) {
   if (done.length) {
     h += `<h3>Downloads already built</h3><div class="list">` + done.map(s => srcRow(s, isBusy(s) ? `<span class="tagpill">queued</span>` :
       `<button class="btn" data-act="rebuild" data-id="${esc(s.id)}">Rebuild</button>
-       <button class="btn danger" data-act="delete_download" data-id="${esc(s.id)}" data-label="${esc(s.label)}" title="Delete the download to free space. The pack stays.">Delete file</button>`)).join("") + `</div>`;
+       <button class="btn danger" data-act="delete_download" data-id="${esc(s.id)}" data-label="${esc(s.label)}" title="Delete the download to free space. The pack stays searchable, but for ZIMs the pictures and full pages need the file.">Delete file</button>`)).join("") + `</div>`;
   }
   h += `<h3>Installed packs (${d.packs.length})</h3><div class="list">` + (d.packs.length ? d.packs.map(p => `<div class="row"><div class="grow">
       <div class="name">${esc(p.title)}</div><div class="meta">${esc(p.name)} · ${p.docs.toLocaleString()} documents · ${esc(p.size)}${p.built_at ? ` · built ${esc(p.built_at.slice(0, 10))}` : ""}</div></div>
@@ -420,7 +425,7 @@ function renderLibrary(d) {
     : `<div class="empty-note">No packs yet.</div>`) + `</div>`;
   if (j.recent.length) {
     h += `<h3>Recent</h3><div class="list">` + j.recent.map(r => `<div class="row"><div class="grow"><div class="name">${r.ok ? "✓" : "✗"} ${esc(r.label)}</div>
-      <div class="meta">${esc(r.message)} · ${fmtTime(r.seconds)}</div></div></div>`).join("") + `</div>`;
+      <div class="meta">${esc(r.message)} · ${fmtTime(r.seconds)}</div>${!r.ok && r.log ? `<div class="meta">Full log: <code>${esc(r.log)}</code></div>` : ""}</div></div>`).join("") + `</div>`;
   }
   libview.innerHTML = h + `</div>`;
   $("#logd")?.addEventListener("toggle", e => logOpen = e.target.open);
@@ -567,7 +572,7 @@ libview.addEventListener("click", e => {
   if (act === "delete_model") return confirm(`Delete the model ${b.dataset.model}?`) && setupAction({ action: act, model: b.dataset.model });
   if (act === "cancel" && view === "setup") return libAction({ action: "cancel", id: b.dataset.id });
   if (act === "delete_pack" && !confirm(`Delete the pack "${b.dataset.name}"?\n\nIt can be rebuilt later if you still have its download or folder.`)) return;
-  if (act === "delete_download" && !confirm(`Delete the download "${b.dataset.label}" from disk?\n\nThe pack built from it stays. You'd need to download it again to rebuild.`)) return;
+  if (act === "delete_download" && !confirm(`Delete the download "${b.dataset.label}" from disk?\n\nThe pack built from it stays searchable.` + (b.dataset.label.endsWith(".zim") ? `\n\nBUT: "Open page" (full pages with pictures) needs this ZIM. Without it you only get plain text.` : "") + `\n\nYou'd need to download it again to rebuild.`)) return;
   if (act === "rebuild" && !confirm("Rebuild this pack? It will be unavailable for searching until the rebuild finishes.")) return;
   b.disabled = true;
   libAction({ action: act, id: b.dataset.id, name: b.dataset.name });

@@ -28,17 +28,34 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+import html as htmllib
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
 from . import embed, library, llm, ollama_api, retrieve, settings
+from .zimserve import ZimShelf
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
 
 
-def _hit_json(h: Hit) -> dict:
-    return {"pack": h.pack, "title": h.title, "section": h.section, "body": h.body, "source": h.source}
+def _hit_json(h: Hit, app=None) -> dict:
+    d = {"pack": h.pack, "title": h.title, "section": h.section, "body": h.body, "source": h.source,
+         "read": f"/read?pack={quote(h.pack)}&title={quote(h.title)}"}
+    if app is not None:
+        pack = app.pack(h.pack)
+        if pack is not None:
+            d["view"] = app.zims.view_url(h.pack, pack.meta, h.source)
+    if h.source and not h.source.startswith(("http://", "https://")):
+        d["source"] = None if d.get("view") else h.source  # local file names aren't links
+    return d
+
+
+READER_CSS = """body{font:17px/1.65 Georgia,serif;max-width:760px;margin:0 auto;padding:24px 18px 80px;background:#f6f5f2;color:#1d1d1b}
+@media(prefers-color-scheme:dark){body{background:#161615;color:#ecebe7}a{color:#e8813f}}
+h1{font:600 28px/1.2 system-ui,sans-serif}h2{font:600 19px system-ui,sans-serif;margin-top:32px}
+.meta{font:13px system-ui,sans-serif;color:#888}a{color:#c2571a}pre{white-space:pre-wrap;background:rgba(127,127,127,.12);padding:10px;border-radius:6px}
+ul.chapters{font:15px system-ui,sans-serif}"""
 
 
 class App:
@@ -53,8 +70,49 @@ class App:
         self._seen: dict = {}
         self.hold: set[str] = set()  # packs released while they're being rebuilt
         Path(packs_dir).mkdir(parents=True, exist_ok=True)
+        for folder in library.library_roots(packs_dir)[1:]:  # zims\ and dumps\ always exist
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                pass
         self.refresh()
         self.builder = library.Builder(packs_dir, on_before=self._release, on_done=self._built)
+        self.zims = ZimShelf(packs_dir)
+
+    def pack(self, name: str):
+        return next((p for p in self.packs if p.name == name), None)
+
+    def document(self, pack_name: str, title: str) -> dict | None:
+        """Rebuild a whole document's text from its chunks (fast: via the title index)."""
+        with self.lock:
+            pack = self.pack(pack_name)
+            if pack is None:
+                return None
+            row = pack.conn.execute("SELECT id, source FROM docs WHERE title = ? LIMIT 1", (title,)).fetchone() \
+                if pack.n_chunks < 200_000 else None
+            phrase = " ".join(retrieve._WORD.findall(title.lower()))
+            sections = []
+            doc_id = row[0] if row else None
+            source = row[1] if row else None
+            if phrase:
+                q = "title : " + " ".join('"' + w.replace('"', "") + '"' for w in phrase.split())
+                for sec, body, did, src in pack.conn.execute(
+                        "SELECT c.section, c.body, c.doc_id, d.source FROM chunks c JOIN docs d ON d.id = c.doc_id "
+                        "WHERE chunks MATCH ? AND c.title = ? ORDER BY c.rowid", (q, title)):
+                    if doc_id is None:
+                        doc_id, source = did, src
+                    if did == doc_id:
+                        sections.append((sec, body))
+            if not sections:
+                return None
+            siblings = []
+            if "/" in title and ("book" in pack.name or pack.n_chunks < 200_000):
+                book = title.split("/")[0]
+                siblings = [t for (t,) in pack.conn.execute(
+                    "SELECT title FROM docs WHERE title = ? OR title LIKE ? ORDER BY id LIMIT 300",
+                    (book, book.replace("%", "") + "/%"))]
+            return {"title": title, "sections": sections, "source": source, "siblings": siblings,
+                    "view": self.zims.view_url(pack_name, pack.meta, source)}
 
     def refresh(self, force: bool = False) -> None:
         """Pick up packs that were added, rebuilt or deleted since the last look."""
@@ -193,6 +251,9 @@ class App:
                 return {"error": "unknown download"}, 404
             if src["pack"] in self.builder.busy_packs():
                 return {"error": "That file is being built. Cancel the build first."}, 409
+            app_zims = getattr(self, "zims", None)
+            if app_zims:
+                app_zims.close_file(Path(src["path"]).name)
             try:
                 Path(src["path"]).unlink()
             except OSError as e:
@@ -288,6 +349,59 @@ def make_handler(app: App, password: str | None = None):
             self.wfile.write(body)
             return False
 
+        def _send(self, data: bytes, ctype: str, status: int = 200, cache: bool = False):
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            if cache:
+                self.send_header("Cache-Control", "private, max-age=86400")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _zim(self, rest: str):
+            pack_name, _, path = rest.partition("/")
+            pack = app.pack(pack_name)
+            zim_file = pack and app.zims.zim_of(pack.meta)
+            got = app.zims.get(zim_file, path) if zim_file else None
+            if got is None:
+                msg = (f"<p style='font:16px system-ui;margin:2em'>This page isn't available. "
+                       f"{'The ZIM file ' + htmllib.escape(zim_file) + ' is no longer in the library folders, so pictures and full pages can not be shown.' if zim_file and not app.zims.find_file(zim_file) else 'It may not exist in this ZIM.'}</p>")
+                return self._send(msg.encode(), "text/html; charset=utf-8", 404)
+            data, mime = got
+            self._send(data, mime or "application/octet-stream", cache=not mime.startswith("text/html"))
+
+        def _read(self, pack_name: str, title: str):
+            doc = app.document(pack_name, title)
+            if doc is None:
+                return self._send(b"<p style='font:16px system-ui;margin:2em'>Not found.</p>", "text/html; charset=utf-8", 404)
+            e = htmllib.escape
+            parts = [f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                     f"<title>{e(title)}</title><style>{READER_CSS}</style><h1>{e(title)}</h1>"
+                     f"<div class=meta>{e(pack_name)}"
+                     + (f" · <a href='{e(doc['view'])}'>Open with pictures</a>" if doc["view"] else "")
+                     + (f" · <a href='{e(doc['source'])}' target=_blank rel=noopener>Online</a>"
+                        if (doc["source"] or "").startswith("http") else "") + "</div>"]
+            last = None
+            for sec, body in doc["sections"]:
+                if sec and sec != last:
+                    parts.append(f"<h2>{e(sec)}</h2>")
+                    last = sec
+                for para in body.split("\n\n"):
+                    if para.startswith("```"):
+                        parts.append(f"<pre>{e(para.strip('`').strip())}</pre>")
+                    else:
+                        parts.append("<p>" + e(para).replace("\n", "<br>") + "</p>")
+            if len(doc["siblings"]) > 1:
+                items = []
+                for t in doc["siblings"]:
+                    if t == title:
+                        items.append("<li><b>" + e(t) + "</b></li>")
+                    else:
+                        href = "/read?pack=" + quote(pack_name) + "&title=" + quote(t)
+                        items.append("<li><a href='" + e(href) + "'>" + e(t) + "</a></li>")
+                parts.append("<h2>Other pages in this book</h2><ul class=chapters>" + "".join(items) + "</ul>")
+            self._send("".join(parts).encode(), "text/html; charset=utf-8")
+
         def log_message(self, fmt, *args):  # keep the console quiet
             pass
 
@@ -323,6 +437,10 @@ def make_handler(app: App, password: str | None = None):
                 smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
                 self._json({"default": app.model, "models": app.models(),
                             "smart": smart, "embed_model": app.embedder.model})
+            elif u.path.startswith("/zim/"):
+                self._zim(unquote(u.path[5:]))
+            elif u.path == "/read":
+                self._read((qs.get("pack") or [""])[0], (qs.get("title") or [""])[0])
             elif u.path == "/api/library":
                 self._json(app.library_state())
             elif u.path == "/api/setup":
@@ -330,7 +448,7 @@ def make_handler(app: App, password: str | None = None):
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]
-                self._json([_hit_json(h) for h in app.search(q, names, k=10)])
+                self._json([_hit_json(h, app) for h in app.search(q, names, k=10)])
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -367,7 +485,7 @@ def make_handler(app: App, password: str | None = None):
 
             try:
                 hits = app.search(question, req.get("packs") or None)
-                send("sources", [_hit_json(h) for h in hits])
+                send("sources", [_hit_json(h, app) for h in hits])
                 messages = ask_mod.build_messages(question, hits, history)
                 stream = llm.chat_stream(messages, model=req.get("model") or app.model, base_url=app.url)
                 for piece in ask_mod.strip_thinking(stream):

@@ -25,8 +25,11 @@ py -m pip install libzim
 **Where to find ZIMs:** browse <https://library.kiwix.org> (search by name, filter by language) or
 the raw folders at <https://download.kiwix.org/zim/>. Files are named like
 `mechanics.stackexchange.com_en_all_2026-10.zim`, ending in the date of the snapshot.
-Where there's a choice, take the **`nopic`** or **`all`** variant. Pictures aren't
-indexed, so the bigger `maxi` files only waste disk.
+**Pictures:** search uses the text, but **🖼 Open page** shows the original page from the
+ZIM, pictures included (repair photos, diagrams, whole illustrated books). So:
+- want pictures → take the **`maxi`** (or plain `all`) version, and **keep the .zim** after building;
+- want to save space → take **`nopic`** or `mini`; you can delete the .zim after building
+  (search and **📄 Full text** keep working, just without pictures).
 
 ```powershell
 py -m kb ingest-zim S:\OLLM\zims\mechanics.stackexchange.com_en_all_2026-10.zim
@@ -120,5 +123,9 @@ This is reference only. It's no substitute for medical advice, and in an emergen
 7. Your own packs
 
 Keep downloads in `S:\OLLM\zims\` and `S:\OLLM\dumps\`, packs in `S:\OLLM\OffLM\packs\`.
-Once a pack is built, you can delete its download to free space. Keep it only if you
-expect to rebuild with different settings.
+Once a pack is built you can delete a Wikipedia `.bz2` dump. **Keep `.zim` files** if you
+want **🖼 Open page** (full pages with pictures); delete them only to save space.
+
+**Wikipedia with pictures:** the `.bz2` dump is text only. For pictures, use the Kiwix
+`wikipedia_en_all_maxi_….zim` instead (much bigger, ~100+ GB) as your Wikipedia pack:
+one file gives you both search and illustrated pages.

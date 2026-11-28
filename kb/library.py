@@ -211,6 +211,12 @@ class Builder:
         else:
             kwargs["start_new_session"] = True
         ok, message = False, ""
+        logdir = self.packs_dir / ".logs"
+        logdir.mkdir(parents=True, exist_ok=True)
+        logpath = logdir / f"{job.get('pack') or job['kind']}.log"
+        job["logfile"] = str(logpath)
+        logf = open(logpath, "w", encoding="utf-8", errors="replace")
+        logf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {job['label']}\n")
         try:
             proc = subprocess.Popen(self._command(job), cwd=APP_DIR, env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kwargs)
@@ -227,6 +233,8 @@ class Builder:
                 for line in parts:
                     line = line.strip()
                     if line:
+                        logf.write(line + "\n")
+                        logf.flush()
                         with self._lock:
                             job["log"].append(line)
                             job["progress"] = line
@@ -244,6 +252,8 @@ class Builder:
         except Exception as e:  # e.g. python not found
             message = f"Could not start: {e}"
         finally:
+            logf.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  result: {'OK' if ok else 'FAILED'} - {message}\n")
+            logf.close()
             if self._cancelled and job.get("pack"):
                 partial = self.packs_dir / f"{job['pack']}.kbpack.partial"
                 for _ in range(10):
@@ -256,7 +266,8 @@ class Builder:
                 self._proc = None
                 self.current = None
                 self.recent.appendleft({"id": job["id"], "label": job["label"], "ok": ok,
-                                        "message": message, "seconds": int(time.time() - job["started"])})
+                                        "message": message, "seconds": int(time.time() - job["started"]),
+                                        "log": job.get("logfile")})
             self.on_done(job.get("pack"))
 
 
