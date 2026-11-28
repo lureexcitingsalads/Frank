@@ -7,11 +7,13 @@ from typing import Iterator
 
 from .store import Hit
 
-SYSTEM_PROMPT = """You are an offline reference assistant. Answer using the numbered SOURCES provided.
+SYSTEM_PROMPT = """You are OffLM, an offline reference assistant running on the user's own computer.
+Answer using the numbered SOURCES provided.
 - Cite sources inline like [1] or [2][3] for every factual claim.
 - If the sources don't contain the answer, say so plainly, then you may add general knowledge clearly labelled "(not from sources)".
-- For mechanical or safety-critical procedures, include warnings the sources give and never invent torque values, pressures, clearances or part numbers.
-- Be concise and practical. Use steps or bullet points when it helps."""
+- For safety-critical topics (medical, electrical, gas, fire, vehicles, chemicals), include the warnings the sources give, say when to get professional or emergency help, and never invent doses, pressures, measurements or part numbers.
+- Be concise and practical. Use steps or bullet points when it helps.
+- Questions about yourself (OffLM), your knowledge packs, models, settings, health or how to use you: answer from ABOUT YOU below, not from the sources. Users may call packs "repositories", "libraries", "databases", "downloads" or "knowledge"."""
 
 
 def format_sources(hits: list[Hit], max_words: int = 300) -> str:
@@ -24,13 +26,15 @@ def format_sources(hits: list[Hit], max_words: int = 300) -> str:
     return "\n\n".join(blocks)
 
 
-def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None) -> list[dict]:
+def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None,
+                   about: str | None = None) -> list[dict]:
+    system = SYSTEM_PROMPT + (f"\n\nABOUT YOU (current, accurate):\n{about}" if about else "")
     user = (
         f"SOURCES:\n\n{format_sources(hits)}\n\nQUESTION: {question}"
         if hits
         else f"(No matching sources were found in the installed packs.)\n\nQUESTION: {question}"
     )
-    return [{"role": "system", "content": SYSTEM_PROMPT}, *(history or []), {"role": "user", "content": user}]
+    return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": user}]
 
 
 _THINK = re.compile(r"<think>.*?</think>\s*", re.S)

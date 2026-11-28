@@ -25,6 +25,7 @@ import json
 import os
 import socket
 import sys
+import time
 import threading
 import urllib.request
 import webbrowser
@@ -117,6 +118,73 @@ class App:
         finally:
             self.hold.discard("offlm-help")
             self.refresh(force=True)
+
+    # -- self-knowledge: what OffLM tells the model about itself --------------------------
+    _about_cache: tuple = (0.0, None, "")
+
+    def self_description(self, enabled: list[str] | None = None, model: str | None = None) -> str:
+        key = (tuple(sorted(enabled or [])), model)
+        t, k, text = self._about_cache
+        if k == key and time.time() - t < 60:
+            return text
+        model = model or self.model
+        v = updater.current_version()
+        on = set(enabled) if enabled else {p.name for p in self.packs}
+        lines = [f"I am OffLM version {v.get('sha', '?')} ({v.get('date', '')}), running fully offline on this "
+                 f"computer. For each question I pick the relevant knowledge packs, search them and answer from what "
+                 f"I find, citing the sources. The model writing this answer is {model}."]
+        packs = sorted(self.packs, key=lambda p: -int(p.meta.get("doc_count") or 0))
+        lines.append(f"\nKnowledge packs installed: {len(packs)} ({len([p for p in packs if p.name in on])} switched on for answers):")
+        for p in packs[:40]:
+            docs = int(p.meta.get("doc_count") or 0)
+            pics = " Has pictures (Open page)." if self.zims.zim_of(p.meta) and self.zims.find_file(self.zims.zim_of(p.meta)) else ""
+            lines.append(f"- {router.friendly_title(p)} [{p.name}]: {docs:,} pages, {library._human(p.path.stat().st_size)}, "
+                         f"built {p.meta.get('built_at', '?')[:10]}." + (f" {router.describe(p)}." if len(packs) <= 15 else "") + pics
+                         + ("" if p.name in on else " (switched off in Browse)"))
+        if len(packs) > 40:
+            lines.append(f"- ...and {len(packs) - 40} more")
+        models = ollama_api.models(self.url)
+        if models is None:
+            lines.append("\nModel server (Ollama): not responding.")
+        else:
+            lines.append("\nModels installed: " + (", ".join(m["name"] for m in models) or "none"))
+        lines.append("Smart ranking (search by meaning): " + ("on" if any("embed" in m["name"] for m in models or []) else
+                                                              "off, download nomic-embed-text in Setup"))
+        try:
+            checks = doctor.run(self)
+            bad = [c for c in checks if c["status"] in ("fail", "warn")]
+            lines.append("\nHealth check: " + ("everything fine." if not bad else
+                         "; ".join(f"{c['status'].upper()} {c['title']}: {c['detail']}" for c in bad[:6])))
+        except Exception:
+            pass
+        st = self.builder.status()
+        if st["current"]:
+            lines.append(f"Working on right now: {st['current']['label']} ({st['current']['progress'][:120]}).")
+        if self.update_info:
+            lines.append("Updates: " + (f"{len(self.update_info['changes'])} available." if self.update_info.get("available")
+                                        else "up to date when last checked."))
+        last = evaluate.latest()
+        if last:
+            s = last["summary"]
+            lines.append(f"Last quality test ({last['time'][:10]}): {s['passed']}/{s['tests']} questions passed ({s['pass_rate']}%)."
+                         + (" Knowledge gaps found; sources that would help: "
+                            + ", ".join(f"{x['name']} ({len(x['questions'])} questions)" for x in last["suggestions"][:4])
+                            if last.get("suggestions") else ""))
+        else:
+            lines.append("Quality tests: never run (Setup → Quality tests).")
+        lines.append(f"Phone access: {'on' if settings.phone_enabled() else 'off'}. Library folder: {settings.DATA_ROOT}.")
+        lines.append(
+            "\nWhat I can't do: I have no internet, so no news, prices, weather or anything newer than my packs; I can't "
+            "see pictures (but 'Open page' shows original pages with pictures); I don't learn from conversations and "
+            "can't change my own program."
+            "\nHow I get better: add knowledge packs (📚 Library: put Kiwix .zim files or Wikipedia dumps in the zims or "
+            "dumps folder and click Build, or put your own documents in a packs-src folder); mark bad answers 👎 (they "
+            "become quality tests); run ⚙ Setup → Quality tests to find gaps; ⚙ Setup → Updates for new versions."
+            "\nWhere things are: 📖 Browse (packs, titles, open pages), 📚 Library (build, rebuild, delete packs), "
+            "⚙ Setup (health check, updates, quality tests, models, phone access, USB drive).")
+        text = "\n".join(lines)
+        self._about_cache = (time.time(), key, text)
+        return text
 
     # -- health check, fixes, updates --------------------------------------------------
     def health(self) -> list[dict]:
@@ -653,7 +721,7 @@ def make_handler(app: App, password: str | None = None):
                 for p in app.packs:
                     zim_file = app.zims.zim_of(p.meta)
                     has_zim = bool(zim_file and app.zims.find_file(zim_file))
-                    out.append({"name": p.name, "title": p.meta.get("title", p.name),
+                    out.append({"name": p.name, "title": router.friendly_title(p),
                                 "docs": int(p.meta.get("doc_count") or 0), "weight": p.weight,
                                 "size": library._human(p.path.stat().st_size),
                                 "home": f"/zim/{quote(p.name)}/" if has_zim else None,
@@ -752,11 +820,12 @@ def make_handler(app: App, password: str | None = None):
                 model = req.get("model") or app.model
                 hits, info = app.routed_search(question, req.get("packs") or None, model,
                                                auto=req.get("auto", True) is not False, history=history)
-                titles = {p.name: p.meta.get("title", p.name) for p in app.packs}
+                titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
-                messages = ask_mod.build_messages(question, hits, history)
+                messages = ask_mod.build_messages(question, hits, history,
+                                                  about=app.self_description(req.get("packs") or None, model))
                 stream = llm.chat_stream(messages, model=model, base_url=app.url)
                 for piece in ask_mod.strip_thinking(stream):
                     send("token", piece)

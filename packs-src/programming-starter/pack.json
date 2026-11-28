@@ -2,7 +2,7 @@
   "name": "programming-starter",
   "title": "Programming starter pack (sample)",
   "version": "0.1.0",
-  "description": "Small sample pack. Real programming packs can be built from offline docs (Python docs HTML download, DevDocs exports) or Wikibooks dumps.",
+  "description": "Small sample showing the pack format: a few notes on git and Python. Delete it, or use it as a model for your own packs",
   "license": "Your own content",
   "weight": "1.2"
 }

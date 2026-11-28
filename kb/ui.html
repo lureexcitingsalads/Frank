@@ -201,32 +201,44 @@ function esc(s) { return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 
 // Small, safe markdown: escape everything first, then add a few formats back.
 function md(text, id) {
-  const blocks = esc(text).split(/```/);
-  return blocks.map((b, i) => {
-    if (i % 2) return "<pre><code>" + b.replace(/^\w*\n/, "") + "</code></pre>";
-    return b.split(/\n{2,}/).map(par => {
-      const lines = par.split("\n");
-      const inline = s => s
-        .replace(/`([^`]+)`/g, "<code>$1</code>")
-        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-        .replace(/\[(\d{1,2})\]/g, `<a class="cite" data-msg="${id}" data-n="$1">$1</a>`);
-      // Group consecutive list lines into <ul>/<ol>; other lines become paragraphs.
-      const LI = /^\s*([-*•]|\d+[.)])\s+/;
-      let out = "", text = [], items = [], ordered = false;
-      const flushText = () => { if (text.length) out += "<p>" + text.map(inline).join("<br>") + "</p>"; text = []; };
-      const flushList = () => { if (items.length) out += (ordered ? "<ol>" : "<ul>") + items.join("") + (ordered ? "</ol>" : "</ul>"); items = []; };
-      for (const l of lines) {
-        if (!l.trim()) continue;
-        if (LI.test(l)) {
-          flushText();
-          if (!items.length) ordered = /^\s*\d/.test(l);
-          items.push("<li>" + inline(l.replace(LI, "")) + "</li>");
-        } else { flushList(); text.push(l); }
+  const inline = s => s
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[(\d{1,2})\]/g, `<a class="cite" data-msg="${id}" data-n="$1">$1</a>`);
+  const LI = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/;
+  const block = b => {
+    // Line by line: nested lists by indentation, numbering kept across blank lines.
+    let out = "", para = [], stack = [];
+    const flushPara = () => { if (para.length) out += "<p>" + para.map(inline).join("<br>") + "</p>"; para = []; };
+    const closeTop = () => { const t = stack.pop(); out += `</li></${t.type}>`; };
+    const closeAll = () => { while (stack.length) closeTop(); };
+    for (const line of b.split("\n")) {
+      if (!line.trim()) { flushPara(); continue; }
+      const m = LI.exec(line);
+      if (m) {
+        flushPara();
+        const indent = m[1].replace(/\t/g, "    ").length, type = /\d/.test(m[2]) ? "ol" : "ul";
+        while (stack.length && (indent < stack[stack.length - 1].indent ||
+               (indent === stack[stack.length - 1].indent && type !== stack[stack.length - 1].type))) closeTop();
+        const top = stack[stack.length - 1];
+        if (!top || indent > top.indent) {
+          out += type === "ol" ? `<ol start="${parseInt(m[2]) || 1}">` : "<ul>";
+          stack.push({ type, indent });
+          out += "<li>" + inline(m[3]);
+        } else {
+          out += "</li><li>" + inline(m[3]);
+        }
+      } else if (stack.length && /^\s+/.test(line)) {
+        out += "<br>" + inline(line.trim());  // continuation of a list item
+      } else {
+        closeAll(); para.push(line);
       }
-      flushText(); flushList();
-      return out;
-    }).join("");
-  }).join("");
+    }
+    flushPara(); closeAll();
+    return out;
+  };
+  return esc(text).split(/```/).map((b, i) =>
+    i % 2 ? "<pre><code>" + b.replace(/^\w*\n/, "") + "</code></pre>" : block(b)).join("");
 }
 
 function sourceCards(hits, id) {

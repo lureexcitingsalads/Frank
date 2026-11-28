@@ -2,7 +2,7 @@
   "name": "mechanical-starter",
   "title": "Mechanical starter pack (sample)",
   "version": "0.1.0",
-  "description": "Small hand-written sample showing the pack format. Replace or extend with your own shop notes, manuals and course material.",
+  "description": "Small sample showing the pack format: a few notes on hydraulics and diesel engines. Delete it, or use it as a model for your own packs",
   "license": "Your own content",
   "weight": "1.2"
 }

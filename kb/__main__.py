@@ -41,7 +41,9 @@ def cmd_ingest_wiki(args):
     out = Path(args.out) if args.out else _packs_dir(args) / f"{name}.kbpack"
     manifest = {
         "name": name,
-        "title": args.title or f"{name} (MediaWiki dump)",
+        "title": args.title or {"enwiki": "English Wikipedia", "simplewiki": "Simple English Wikipedia",
+                                "enwikibooks": "Wikibooks", "enwiktionary": "Wiktionary",
+                                "enwikivoyage": "Wikivoyage"}.get(name, f"{name} (MediaWiki dump)"),
         "version": Path(args.dump).name,
         "license": "CC BY-SA 4.0 — text from Wikimedia contributors",
         "source": args.site,

@@ -154,8 +154,9 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         hits, info = app.routed_search(t["q"], None, model, auto=True)
         t_search = time.time() - start
         try:
-            answer = "".join(ask.strip_thinking(llm.chat_stream(ask.build_messages(t["q"], hits), model=model,
-                                                                base_url=app.url)))
+            about = app.self_description(None, model) if hasattr(app, "self_description") else None
+            answer = "".join(ask.strip_thinking(llm.chat_stream(ask.build_messages(t["q"], hits, about=about),
+                                                                model=model, base_url=app.url)))
         except llm.LLMUnavailable as e:
             raise RuntimeError(f"The answer model isn't reachable ({e}). Fix 'Model server' in the health check.")
         t_answer = time.time() - start - t_search
@@ -163,7 +164,13 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         pack_ok = True
         if t.get("expect_pack"):
             pack_ok = any(re.search(t["expect_pack"], h.pack) for h in hits)
-        cited = bool(re.search(r"\[\d+\]", answer))
+        if t.get("expect_installed_packs"):  # must name packs that are really installed
+            titles = [p.meta.get("title", p.name) for p in app.packs if p.name != "offlm-help"]
+            words = {w for t_ in titles for w in re.findall(r"[A-Za-z][A-Za-z]{3,}", t_)} - {"pack", "dump", "sample", "MediaWiki", "Stack", "Exchange"}
+            ok_facts = ok_facts and any(w.lower() in answer.lower() for w in words)
+            if not ok_facts:
+                missing_facts.append("names of installed packs")
+        cited = bool(re.search(r"\[\d+\]", answer)) or t.get("self", False)
         g = judge(t["q"], hits, answer, model, app.url)
         passed = ok_facts and pack_ok and cited and (g is None or g.get("verdict") != "bad")
         gap = (not hits) or (g and g.get("sources_relevant", 5) <= 2) or not ok_facts

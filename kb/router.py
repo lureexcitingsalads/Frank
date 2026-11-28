@@ -19,6 +19,8 @@ ROUTER_PROMPT = """You choose which knowledge sources to search to answer a ques
 Pick the 1 to 4 most relevant sources from the list, best first.
 Include the general encyclopedia when the question is general knowledge, about a
 definition, history, science or a famous thing, or when you are unsure.
+If the question is about OffLM itself (this assistant: its packs/repositories/library,
+models, settings, health, updates or how to use it), pick offlm-help.
 Reply with JSON only, like {"packs": ["name1", "name2"]}."""
 
 # Descriptions for packs whose manifest has none (packs built before this existed).
@@ -43,6 +45,19 @@ _KNOWN = [
 ]
 
 
+_FRIENDLY = {"enwiki": "English Wikipedia", "simplewiki": "Simple English Wikipedia",
+             "enwikibooks": "Wikibooks", "enwiktionary": "Wiktionary", "enwikivoyage": "Wikivoyage",
+             "enwikiversity": "Wikiversity"}
+
+
+def friendly_title(pack) -> str:
+    """'enwiki (MediaWiki dump)' -> 'English Wikipedia'."""
+    title = pack.meta.get("title") or pack.name
+    if title.endswith("(MediaWiki dump)") or title == pack.name:
+        return _FRIENDLY.get(pack.name, title.replace(" (MediaWiki dump)", ""))
+    return title
+
+
 def describe(pack) -> str:
     m = pack.meta
     desc = (m.get("description") or "").strip()
@@ -51,7 +66,7 @@ def describe(pack) -> str:
             if re.search(pat, pack.name.lower()):
                 desc = text
                 break
-    return desc or m.get("title") or pack.name
+    return (desc or m.get("title") or pack.name).rstrip(". ")
 
 
 def _chat_json(messages: list[dict], model: str, url: str) -> str:
