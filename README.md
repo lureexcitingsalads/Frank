@@ -1,4 +1,4 @@
-# Offline LLM — base + knowledge packs
+# OffLM — offline LLM: base + knowledge packs
 
 A fully offline question-answering assistant: a free open-weight model runs on
 your own machine and answers from a local library of **knowledge packs**,
@@ -40,7 +40,8 @@ on top of the same packs.
 Needs Python 3.10+ and nothing else for the core.
 
 ```bash
-cd offline-llm
+git clone https://github.com/lureexcitingsalads/OffLM.git
+cd OffLM
 
 # 1. Build the sample packs
 python3 -m kb build-pack packs-src/mechanical-starter
