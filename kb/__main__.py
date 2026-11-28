@@ -174,7 +174,12 @@ def main(argv=None):
         p.set_defaults(func=fn)
 
     args = ap.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except FileExistsError as e:
+        raise SystemExit(f"error: {e}")
+    except KeyboardInterrupt:
+        raise SystemExit("\ninterrupted")
 
 
 if __name__ == "__main__":
