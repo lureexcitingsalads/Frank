@@ -73,6 +73,8 @@ to stop. On Mac/Linux, run `python3 -m kb serve`.
 - **Ask** mode: the model answers from your ticked packs. Click a `[1]` citation to open that source.
 - **Search only** mode: shows matching passages instantly, with no model needed.
 - Tick or untick packs and pick any installed Ollama model from the sidebar.
+- Built a new pack while it's open? Refresh the page and it appears. (On Windows,
+  close OffLM before *rebuilding* an existing pack with `--overwrite`, since open files are locked.)
 - To use it from a phone or tablet on the same Wi-Fi, run `py -m kb serve --host 0.0.0.0`
   and open `http://<this-PC's-IP>:8765` there. Windows may ask to allow it through the firewall.
   Only do this on a network you trust: anyone on it can use the page.

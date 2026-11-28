@@ -37,7 +37,20 @@ class App:
         self.model = model
         self.url = url
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
-        self.packs = retrieve.load_packs(packs_dir)
+        self.packs = []
+        self._seen: dict = {}
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Pick up packs that were added, rebuilt or deleted since the last look."""
+        current = {p: p.stat().st_mtime for p in sorted(Path(self.packs_dir).glob("*.kbpack"))}
+        if current == self._seen:
+            return
+        with self.lock:
+            for p in self.packs:
+                p.close()
+            self.packs = retrieve.load_packs(self.packs_dir) if current else []
+            self._seen = current
 
     def select(self, names: list[str] | None):
         if not names:
@@ -86,6 +99,7 @@ def make_handler(app: App):
                 self.end_headers()
                 self.wfile.write(data)
             elif u.path == "/api/packs":
+                app.refresh()
                 self._json([
                     {"name": p.name, "title": p.meta.get("title", p.name),
                      "docs": int(p.meta.get("doc_count") or 0), "weight": p.weight}
