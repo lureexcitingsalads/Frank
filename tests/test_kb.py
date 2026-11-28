@@ -59,6 +59,70 @@ class ChunkTests(unittest.TestCase):
         self.assertTrue(all(len(c.split()) <= 350 for c in chunks))
 
 
+class SiteGuess(unittest.TestCase):
+    def test_guess_site(self):
+        self.assertEqual(mediawiki.guess_site("simplewiki-latest-pages-articles.xml.bz2"), "https://simple.wikipedia.org/wiki/")
+        self.assertEqual(mediawiki.guess_site("enwiki-latest-pages-articles.xml.bz2"), "https://en.wikipedia.org/wiki/")
+        self.assertEqual(mediawiki.guess_site("enwikibooks-latest-pages-articles.xml.bz2"), "https://en.wikibooks.org/wiki/")
+
+
+def _filler_wiki(n=3000):
+    """A Wikipedia-like dump: many articles using everyday words ("work", "oil",
+    "engine" now and then) plus one real Diesel engine article."""
+    import random
+    random.seed(0)
+    common = "people work worked working city river music history oil water king war team country school".split()
+    pages = []
+    for i in range(n):
+        words = [random.choice(common) for _ in range(60)]
+        if i % 50 == 0:
+            words.append("engine")
+        pages.append((f"Topic {i}", " ".join(words) + "."))
+    pages.append(("Diesel engine",
+        "A diesel engine is an internal combustion engine. The diesel engine works by compressing air "
+        "until it is hot enough to ignite the diesel fuel injected into the cylinder. " * 3))
+    body = "".join(
+        f"<page><title>{t}</title><ns>0</ns><id>{i}</id><revision><text>{x}</text></revision></page>"
+        for i, (t, x) in enumerate(pages))
+    return f'<mediawiki xmlns="http://www.mediawiki.org/xml/export-0.11/">{body}</mediawiki>'
+
+
+class CrossPackRanking(unittest.TestCase):
+    """Regression: tiny packs used to flood the top results with weak matches
+    (git notes ranking above Wikipedia's Diesel engine article)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = Path(cls.tmp.name)
+        dump = d / "simplewiki-test-pages-articles.xml"
+        dump.write_text(_filler_wiki())
+        mediawiki.ingest(str(dump), str(d / "packs" / "simplewiki.kbpack"), {"name": "simplewiki"}, workers=1)
+        for name in ("mechanical-starter", "programming-starter"):
+            packs.build(str(ROOT / "packs-src" / name), str(d / "packs" / f"{name}.kbpack"))
+        cls.packs = retrieve.load_packs(d / "packs")
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.packs:
+            p.close()
+        cls.tmp.cleanup()
+
+    def test_wikipedia_article_beats_weak_small_pack_matches(self):
+        hits = retrieve.search(self.packs, "how does a diesel engine work")
+        self.assertEqual((hits[0].pack, hits[0].title), ("simplewiki", "Diesel engine"))
+        self.assertNotIn("programming-starter", [h.pack for h in hits[:3]])
+        self.assertTrue(hits[0].source.startswith("https://simple.wikipedia.org/wiki/"))
+
+    def test_specialist_pack_still_wins_its_topic(self):
+        hits = retrieve.search(self.packs, "pump whining and foamy oil")
+        self.assertEqual(hits[0].section, "Cavitation versus aeration")
+
+    def test_git_question_goes_to_git_notes(self):
+        hits = retrieve.search(self.packs, "how do I undo a pushed commit")
+        self.assertEqual(hits[0].section, "Undoing things")
+
+
 class EndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

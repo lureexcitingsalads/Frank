@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from pathlib import Path
@@ -29,11 +30,7 @@ def default_packs_dir() -> Path:
 def fts_query(question: str) -> str | None:
     """Plain-English question -> safe FTS5 query: OR of quoted keywords.
     BM25 then rewards chunks that contain more (and rarer) of the terms."""
-    terms = []
-    for w in _WORD.findall(question.lower()):
-        w = w.strip("'-")
-        if len(w) > 1 and w not in STOPWORDS and w not in terms:
-            terms.append(w)
+    terms = keywords(question)
     if not terms:
         return None
     return " OR ".join('"' + t.replace('"', "") + '"' for t in terms)
@@ -51,21 +48,49 @@ def load_packs(packs_dir: Path | None = None, names: list[str] | None = None) ->
     return packs
 
 
-def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 20) -> list[Hit]:
-    """Reciprocal-rank fusion across packs.
+def keywords(question: str) -> list[str]:
+    terms: list[str] = []
+    for w in _WORD.findall(question.lower()):
+        w = w.strip("'-")
+        if len(w) > 1 and w not in STOPWORDS and w not in terms:
+            terms.append(w)
+    return terms
 
-    BM25 scores from different packs aren't comparable (a 6-million-article
-    Wikipedia vs. a 40-file shop-manual pack), so we merge by *rank* instead,
-    scaled by each pack's ``weight`` from its manifest. A specialist pack with
-    weight 1.5 will out-rank Wikipedia on topics both cover.
+
+def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 20) -> list[Hit]:
+    """Search every pack, then rank all candidates on one common scale.
+
+    Raw BM25 scores from different packs aren't comparable (6 million
+    Wikipedia chunks vs. a 40-file shop-manual pack), and merging by rank lets
+    a tiny pack's weakest match beat Wikipedia's best. So each pack supplies
+    its own top candidates, and every candidate is then scored by how much of
+    the question it covers, with each keyword weighted by how rare it is
+    across *all* installed packs. Rare words like "diesel" count far more than
+    common ones like "work". A pack's ``weight`` is a modest multiplier on top.
     """
-    q = fts_query(question)
-    if not q:
+    terms = keywords(question)
+    if not terms:
         return []
+    q = " OR ".join('"' + t.replace('"', "") + '"' for t in terms)
+
+    total = sum(p.n_chunks for p in packs) or 1
+    idf = {}
+    for t in terms:
+        df = sum(p.doc_freq(t) for p in packs)
+        idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5))
+    idf_sum = sum(idf.values()) or 1.0
+
     scored: list[tuple[float, Hit]] = []
     for pack in packs:
-        for rank, hit in enumerate(pack.search(q, per_pack)):
-            scored.append((pack.weight / (60 + rank), hit))
+        hits = pack.search(q, per_pack)
+        ids = [h.rowid for h in hits]
+        in_text = {t: pack.rows_matching(t, ids, "section body") for t in terms}
+        in_title = {t: pack.rows_matching(t, ids, "title") for t in terms}
+        for rank, h in enumerate(hits):
+            text_cov = sum(idf[t] for t in terms if h.rowid in in_text[t]) / idf_sum
+            title_cov = sum(idf[t] for t in terms if h.rowid in in_title[t]) / idf_sum
+            score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * pack.weight
+            scored.append((score, h))
     scored.sort(key=lambda x: -x[0])
 
     out: list[Hit] = []

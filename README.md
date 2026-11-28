@@ -122,7 +122,7 @@ packs-src/hdm-hydraulics/
   "title": "HDM hydraulics notes",
   "version": "0.1.0",
   "license": "Own content",
-  "weight": "1.5"
+  "weight": "1.2"
 }
 ```
 
@@ -131,7 +131,7 @@ python3 -m kb build-pack packs-src/hdm-hydraulics
 ```
 
 - **Markdown is split on headings**, so search results read like `Hydraulics Basics > Cavitation versus aeration`. Well-structured notes give the best results.
-- **`weight`** sets how much a pack is trusted over others. When a specialist pack and Wikipedia both match, a weight of 1.5 wins. Wikipedia defaults to 1.0.
+- **`weight`** gives a pack a modest edge. Results are ranked by how well they match the question across all packs, and the weight multiplies that score. With 1.2, your pack wins when it matches about as well as Wikipedia, but a weak match in your pack won't bury a strong Wikipedia article. Wikipedia defaults to 1.0; keep weights between about 1.0 and 1.5.
 - The output `packs/<name>.kbpack` is one self-contained SQLite file. Copy it to a USB stick and share it, and it works on any other install.
 
 Good sources for packs: your own course notes, service manuals (PDF), the

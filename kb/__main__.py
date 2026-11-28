@@ -35,6 +35,7 @@ def cmd_ingest_wiki(args):
     from . import mediawiki
 
     name = args.name or Path(args.dump).name.split("-")[0]  # enwiki-latest-... -> enwiki
+    args.site = args.site or mediawiki.guess_site(Path(args.dump).name)
     out = Path(args.out) if args.out else _packs_dir(args) / f"{name}.kbpack"
     manifest = {
         "name": name,
@@ -142,7 +143,7 @@ def main(argv=None):
     p.add_argument("--out")
     p.add_argument("--name", help="pack name (default: from dump filename, e.g. enwiki)")
     p.add_argument("--title")
-    p.add_argument("--site", default="https://en.wikipedia.org/wiki/", help="base URL for source links")
+    p.add_argument("--site", help="base URL for source links (default: guessed from the dump name)")
     p.add_argument("--weight", type=float, default=1.0)
     p.add_argument("--limit", type=int, help="stop after N pages (for a quick test)")
     p.add_argument("--workers", type=int, help="parser processes (default: CPUs - 1)")

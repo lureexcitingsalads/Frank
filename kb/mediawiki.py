@@ -21,6 +21,21 @@ from .chunking import chunk_sections
 from .store import PackWriter
 
 
+_PROJECTS = ["wikibooks", "wikiversity", "wikivoyage", "wikisource", "wikinews", "wikiquote", "wiktionary", "wiki"]
+
+
+def guess_site(dump_name: str) -> str:
+    """'simplewiki-latest-...' -> https://simple.wikipedia.org/wiki/,
+    'enwikibooks-...' -> https://en.wikibooks.org/wiki/"""
+    db = dump_name.split("-")[0].lower()
+    for proj in _PROJECTS:
+        if db.endswith(proj) and len(db) > len(proj):
+            lang = db[: -len(proj)].replace("_", "-")
+            host = "wikipedia" if proj == "wiki" else proj
+            return f"https://{lang}.{host}.org/wiki/"
+    return "https://en.wikipedia.org/wiki/"
+
+
 def _open(path: str):
     if path.endswith(".bz2"):
         return bz2.open(path, "rb")
@@ -73,12 +88,13 @@ def ingest(
     dump: str,
     out: str,
     manifest: dict,
-    site_url: str = "https://en.wikipedia.org/wiki/",
+    site_url: str | None = None,
     limit: int | None = None,
     workers: int | None = None,
     overwrite: bool = False,
 ) -> Path:
     workers = workers or max(1, (mp.cpu_count() or 2) - 1)
+    site_url = site_url or guess_site(Path(dump).name)
     writer = PackWriter(out, manifest, overwrite=overwrite)
     start = time.time()
     seen = 0

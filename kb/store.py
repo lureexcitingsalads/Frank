@@ -31,6 +31,10 @@ CREATE VIRTUAL TABLE chunks USING fts5(
 _BM25 = "bm25(chunks, 6.0, 2.0, 1.0)"
 
 
+def _quote(term: str) -> str:
+    return '"' + term.replace('"', "") + '"'
+
+
 class PackWriter:
     """Builds a pack into ``<out>.partial`` and renames it into place on success,
     so an interrupted multi-hour Wikipedia build never leaves a broken pack."""
@@ -104,6 +108,7 @@ class Hit:
     body: str
     source: str | None
     score: float  # raw bm25 (lower = better) within its own pack
+    rowid: int = 0
 
 
 class Pack:
@@ -116,15 +121,35 @@ class Pack:
             self.weight = float(self.meta.get("weight", "1.0"))
         except ValueError:
             self.weight = 1.0
+        self.n_chunks = int(self.meta.get("chunk_count") or 0) or self.conn.execute(
+            "SELECT count(*) FROM chunks").fetchone()[0]
+        self._df: dict[str, int] = {}
+
+    def doc_freq(self, term: str) -> int:
+        """How many chunks contain ``term`` (cached)."""
+        if term not in self._df:
+            self._df[term] = self.conn.execute(
+                "SELECT count(*) FROM chunks WHERE chunks MATCH ?", (_quote(term),)
+            ).fetchone()[0]
+        return self._df[term]
+
+    def rows_matching(self, term: str, rowids: list[int], columns: str) -> set[int]:
+        """Which of ``rowids`` contain ``term`` in the given FTS columns."""
+        if not rowids:
+            return set()
+        marks = ",".join("?" * len(rowids))
+        q = f"{{{columns}}} : {_quote(term)}"
+        return {r for (r,) in self.conn.execute(
+            f"SELECT rowid FROM chunks WHERE chunks MATCH ? AND rowid IN ({marks})", (q, *rowids))}
 
     def search(self, fts_query: str, k: int = 8) -> list[Hit]:
         rows = self.conn.execute(
-            f"""SELECT c.title, c.section, c.body, d.source, {_BM25} AS s
+            f"""SELECT c.title, c.section, c.body, d.source, {_BM25} AS s, c.rowid
                 FROM chunks c JOIN docs d ON d.id = c.doc_id
                 WHERE chunks MATCH ? ORDER BY s LIMIT ?""",
             (fts_query, k),
         ).fetchall()
-        return [Hit(self.name, t, sec, b, src, s) for t, sec, b, src, s in rows]
+        return [Hit(self.name, t, sec, b, src, s, r) for t, sec, b, src, s, r in rows]
 
     def close(self) -> None:
         self.conn.close()
