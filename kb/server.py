@@ -107,7 +107,7 @@ class App:
                     pass
 
     # -- built-in help pack: OffLM's own manual, so the model can answer "how do I..." --
-    HELP_FILES = ("README.md", "CATALOG.md")
+    HELP_FILES = ("README.md", "CATALOG.md", "CHECKLIST.md")
 
     def _ensure_help_pack(self) -> None:
         import hashlib

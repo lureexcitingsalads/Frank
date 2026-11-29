@@ -53,6 +53,9 @@ on top of the same packs.
 
 Keep the black OffLM window open while you use it; closing it stops OffLM.
 
+After big updates, [CHECKLIST.md](CHECKLIST.md) lists 16 quick checks that only a real PC
+can confirm (graphics card, pictures, phone over mobile data, USB drive).
+
 ### Folder layout
 
 ```
