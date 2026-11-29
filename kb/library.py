@@ -45,6 +45,11 @@ def libzim_installed() -> bool:
     return importlib.util.find_spec("libzim") is not None
 
 
+def pdf_reader_installed() -> bool:
+    importlib.invalidate_caches()
+    return importlib.util.find_spec("pypdf") is not None
+
+
 def _human(n: int) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if n < 1024 or unit == "TB":
@@ -124,7 +129,7 @@ class Builder:
         return True
 
     def enqueue_install_libzim(self) -> bool:
-        return self.enqueue({"id": "pip:libzim", "kind": "pip", "label": "Install ZIM reader (libzim)",
+        return self.enqueue({"id": "pip:libzim", "kind": "pip", "label": "Install readers for ZIM files and PDFs",
                              "pack": None, "path": ""})
 
     def enqueue_portable(self) -> bool:
@@ -176,7 +181,7 @@ class Builder:
     def _command(self, job: dict) -> list[str]:
         py = [sys.executable, "-m"]
         if job["kind"] == "pip":
-            return py + ["pip", "install", "--disable-pip-version-check", "libzim"]
+            return py + ["pip", "install", "--disable-pip-version-check", "libzim", "pypdf"]
         if job["kind"] == "portable":
             return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(APP_DIR / "Make-Portable.ps1")]

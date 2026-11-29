@@ -202,5 +202,79 @@ class ZimIngestTests(unittest.TestCase):
         self.assertEqual(hits[0].section, "Answer (score 40, accepted)")
 
 
+def make_pdf(lines: list[str]) -> bytes:
+    """A minimal valid one-page PDF with text, without extra libraries."""
+    stream = b"BT /F1 11 Tf 50 750 Td 14 TL " + b" ".join(b"(" + l.encode() + b") '" for l in lines) + b" ET"
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += str(i).encode() + b" 0 obj\n" + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 " + str(len(objs) + 1).encode() + b"\n0000000000 65535 f \n"
+    out += b"".join(str(o).zfill(10).encode() + b" 00000 n \n" for o in offsets)
+    out += b"trailer\n<< /Size " + str(len(objs) + 1).encode() + b" /Root 1 0 R >>\nstartxref\n" + str(xref).encode() + b"\n%%EOF\n"
+    return bytes(out)
+
+
+class DocumentCollectionZim(unittest.TestCase):
+    """Kiwix 'nautilus' collections: PDFs etc. under files/, titles in database.js."""
+
+    @unittest.skipIf(Creator is None, "libzim not installed")
+    def test_pdfs_and_text_inside_zim_are_indexed(self):
+        try:
+            import pypdf  # noqa: F401
+        except ImportError:
+            self.skipTest("pypdf not installed")
+        from kb import zim
+        pdf = make_pdf(["Water Guide", "Add 8 drops of bleach per gallon of clear water.",
+                        "Wait 30 minutes before drinking it."])
+        class Doc(Item):
+            def __init__(self, p, c, m):
+                super().__init__()
+                self.p, self.c, self.m = p, c, m
+
+            def get_path(self):
+                return self.p
+
+            def get_title(self):
+                return ""
+
+            def get_mimetype(self):
+                return self.m
+
+            def get_contentprovider(self):
+                return StringProvider(self.c)
+
+            def get_hints(self):
+                return {Hint.FRONT_ARTICLE: False}
+
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            db = "var DATABASE = [\n" + str({"_id": "0", "ti": "Water Guide", "dsc": "Safe drinking water.",
+                                               "aut": "Agency", "fp": ["water.pdf"]}) + ",\n];\n"
+            with Creator(str(d / "zimgit-water_en_2024-01.zim")).config_indexing(False, "eng") as c:
+                c.set_mainpath("home")
+                for k, v in {"Name": "zimgit-water_en", "Title": "Water", "Language": "eng", "Date": "2024-01-01",
+                             "Description": "d", "Creator": "c", "Publisher": "p"}.items():
+                    c.add_metadata(k, v)
+                c.add_item(Doc("home", "<html><body><div id=app></div></body></html>", "text/html"))
+                c.add_item(Doc("database.js", db, "text/javascript"))
+                c.add_item(Doc("files/water.pdf", pdf, "application/pdf"))
+            out = zim.ingest(str(d / "zimgit-water_en_2024-01.zim"), packs_dir=d / "packs", workers=1)
+            p = retrieve.load_packs(d / "packs")[0]
+            try:
+                hits = retrieve.search([p], "bleach drops gallon")
+                self.assertEqual(hits[0].title, "Water Guide")
+                self.assertIn(hits[0].section, ("Page 1", "About this document"))
+                self.assertTrue(hits[0].source.endswith("files/water.pdf"))
+            finally:
+                p.close()
+            self.assertTrue(out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

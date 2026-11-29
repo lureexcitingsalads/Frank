@@ -156,7 +156,13 @@ def run(app) -> list[dict]:
     state = app.library_state()
     if any(s["kind"] == "zim" for s in state["sources"]) and not state["libzim"]:
         checks.append(_check("libzim", "ZIM reader", "fail", "You have .zim files but the ZIM reader isn't installed.",
-                             fix={"action": "install_libzim", "label": "Install ZIM reader"}))
+                             fix={"action": "install_libzim", "label": "Install readers"}))
+    elif any(s["kind"] in ("zim", "folder") for s in state["sources"]) and not library.pdf_reader_installed():
+        checks.append(_check("pdf", "PDF reader", "warn",
+                             "The PDF reader isn't installed, so PDFs inside ZIM collections (prepper and emergency "
+                             "libraries are mostly PDFs) and in your own folders are skipped. Install it, then "
+                             "Rebuild those packs in the Library.",
+                             fix={"action": "install_libzim", "label": "Install PDF reader"}))
 
     # -- Leftovers from interrupted builds ---------------------------------------------
     busy = state["busy"]

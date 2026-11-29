@@ -225,6 +225,14 @@ py -m pip install libzim            # one time
 py -m kb ingest-zim S:\OLLM\zims\mechanics.stackexchange.com_en_all_2026-10.zim
 ```
 
+**Document collections** (many prepper, emergency, medical and education ZIMs on Kiwix
+are collections of PDFs, e-books and text files with a list as their home page) are
+indexed document by document: PDFs page by page, with each document's title and
+description. **🖼 Open page** opens the document itself from the ZIM. This needs the PDF
+reader (Library or Setup offers to install it). Scanned PDFs (pictures of pages) have no
+text inside and are counted in the build log; links to online videos and websites are
+counted too, since they aren't in the file and won't work offline.
+
 Stack Exchange imports keep only question pages. Each answer is labelled with
 its vote score and whether it was accepted, and downvoted answers are dropped.
 Links point back to the live site. `--include`/`--exclude` (regex on page

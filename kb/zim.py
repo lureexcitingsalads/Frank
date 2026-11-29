@@ -64,14 +64,74 @@ def profile(name: str) -> dict:
 # --- worker side: each process opens its own reader -----------------------
 _W: dict = {}
 
+# Documents inside ZIMs (Kiwix "nautilus" collections store PDFs, EPUBs etc. under files/).
+DOC_TYPES = {"application/pdf": "pdf", "application/epub+zip": "epub", "text/plain": "text"}
+DOC_EXT = {".pdf": "pdf", ".epub": "epub", ".txt": "text"}
+
+
+def _catalogue(zim) -> dict:
+    """Titles/descriptions from a nautilus collection's database.js: {"files/x.pdf": {...}}."""
+    import ast
+    try:
+        raw = bytes(zim.get_entry_by_path("database.js").get_item().content).decode("utf-8", "replace")
+    except Exception:
+        return {}
+    out = {}
+    for line in raw.splitlines():
+        line = line.strip().rstrip(",")
+        if not line.startswith("{"):
+            continue
+        try:
+            doc = ast.literal_eval(line)
+        except (ValueError, SyntaxError):
+            continue
+        for fp in doc.get("fp", []):
+            out["files/" + fp] = {"title": doc.get("ti") or "", "description": doc.get("dsc") or "",
+                                  "authors": doc.get("aut") or ""}
+    return out
+
 
 def _init(path, include, exclude, min_words):
     from libzim.reader import Archive
-    _W.update(zim=Archive(path), include=include and re.compile(include),
-              exclude=exclude and re.compile(exclude), min_words=min_words)
+    zim = Archive(path)
+    try:
+        import pypdf  # noqa: F401
+        has_pdf = True
+    except ImportError:
+        has_pdf = False
+    _W.update(zim=zim, include=include and re.compile(include), exclude=exclude and re.compile(exclude),
+              min_words=min_words, catalogue=_catalogue(zim), has_pdf=has_pdf)
+
+
+def _pdf_sections(data: bytes) -> list[tuple[str, str]]:
+    import io
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(data))
+    secs = []
+    for n, page in enumerate(reader.pages, 1):
+        try:
+            text = page.extract_text() or ""
+        except Exception:
+            continue
+        if text.strip():
+            secs.append((f"Page {n}", re.sub(r"[ \t]+", " ", text)))
+    return secs
+
+
+def _epub_sections(data: bytes) -> list[tuple[str, str]]:
+    import io
+    import zipfile
+    secs = []
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for name in sorted(n for n in z.namelist() if n.lower().endswith((".xhtml", ".html", ".htm"))):
+            title, parts = htmltext.extract(z.read(name).decode("utf-8", "replace"))
+            for sec, text in parts:
+                secs.append((sec or title or "", text))
+    return secs
 
 
 def _process(i: int):
+    """-> (title, path, chunks, kind) for a page/document, ("note", reason) for a notable skip, or None."""
     try:
         entry = _W["zim"].get_entry_by_id(i)
         if entry.is_redirect:
@@ -82,14 +142,44 @@ def _process(i: int):
         if _W["exclude"] and _W["exclude"].search(path):
             return None
         item = entry.get_item()
-        if not item.mimetype.startswith("text/html"):
+        mime = item.mimetype.split(";")[0].strip()
+        ext = ("." + path.rsplit(".", 1)[-1].lower()) if "." in path.rsplit("/", 1)[-1] else ""
+        kind = "html" if mime == "text/html" else DOC_TYPES.get(mime) or DOC_EXT.get(ext)
+        if not kind:
             return None
-        html = bytes(item.content).decode("utf-8", "replace")
-        page_title, secs = htmltext.extract(html)
+        meta = _W["catalogue"].get(path, {})
+        online = 0
+        if kind == "html":
+            html = bytes(item.content).decode("utf-8", "replace")
+            # links to the live web: videos and documents that are NOT inside this file
+            online = len(re.findall(r"""href=["']https?://(?![^"']*(wikipedia|wikimedia)\.org)""", html))
+            page_title, secs = htmltext.extract(html)
+        elif kind == "pdf":
+            if not _W["has_pdf"]:
+                return ("note", "pdf-no-reader")
+            try:
+                secs = _pdf_sections(bytes(item.content))
+            except Exception:
+                return ("note", "pdf-unreadable")
+            if not secs:
+                return ("note", "pdf-no-text")  # scanned pages: pictures of text, needs OCR
+            page_title = ""
+        elif kind == "epub":
+            secs, page_title = _epub_sections(bytes(item.content)), ""
+        else:
+            secs, page_title = [("", bytes(item.content).decode("utf-8", "replace"))], ""
+        if meta.get("description") or meta.get("authors"):
+            about = " ".join(x for x in (meta.get("description", ""), f"By {meta['authors']}." if meta.get("authors") else "") if x)
+            secs = [("About this document", about)] + secs
         chunks = chunk_sections(secs)
-        if sum(len(c.split()) for _, c in chunks) < _W["min_words"]:
-            return None
-        return (entry.title or page_title or path), path, chunks
+        # Near-empty web pages are menus and lists; even a short document (a leaflet) is worth keeping.
+        if sum(len(c.split()) for _, c in chunks) < (_W["min_words"] if kind == "html" else 10):
+            return ("note", f"{kind}-too-short") if kind in ("pdf", "epub") else None
+        filename = path.rsplit("/", 1)[-1]
+        title = meta.get("title") or entry.title or page_title or filename
+        if kind != "html" and title == path:
+            title = filename
+        return title, path, chunks, kind, online
     except Exception:
         return None  # one bad page must not stop a multi-hour build
 
@@ -134,9 +224,16 @@ def ingest(
         else:
             pool = mp.Pool(workers, initializer=_init, initargs=args)
             results = bounded_imap(pool, _process, range(total), chunksize=256)
+        kinds: dict[str, int] = {}
+        notes: dict[str, int] = {}
         for done, res in enumerate(results, 1):
+            if res and res[0] == "note":
+                notes[res[1]] = notes.get(res[1], 0) + 1
+                res = None
             if res:
-                page_title, page_path, chunks = res
+                page_title, page_path, chunks, kind, online = res
+                kinds[kind] = kinds.get(kind, 0) + 1
+                notes["online-links"] = notes.get("online-links", 0) + online
                 src = (prof["site"] + page_path) if prof["site"] else f"{Path(path).name}/{page_path}"
                 writer.add_doc(page_title, src, chunks)
                 if limit and writer.n_docs >= limit:
@@ -148,6 +245,18 @@ def ingest(
         if pool:
             pool.terminate()
         print(file=sys.stderr)
+        names = {"html": "web pages", "pdf": "PDFs", "epub": "e-books", "text": "text files"}
+        print("  indexed: " + (", ".join(f"{n:,} {names.get(k, k)}" for k, n in kinds.items()) or "nothing"), file=sys.stderr)
+        explain = {"pdf-no-reader": "PDFs skipped: the PDF reader isn't installed (Library -> Install readers)",
+                   "pdf-no-text": "PDFs skipped: scanned pages with no text inside (would need OCR)",
+                   "pdf-unreadable": "PDFs skipped: damaged or protected",
+                   "pdf-too-short": "PDFs skipped: almost no text", "epub-too-short": "e-books skipped: almost no text",
+                   "text-too-short": "text files skipped: almost no text"}
+        explain["online-links"] = ("links to online content (videos, websites) that are NOT in this file "
+                                   "and won't work offline")
+        for k, n in notes.items():
+            if n:
+                print(f"  note: {n:,} {explain.get(k, k)}", file=sys.stderr)
         if writer.n_docs == 0:
             print("  warning: no pages kept. Try --include '' to keep every HTML page.", file=sys.stderr)
         print("  finishing index...", file=sys.stderr)
