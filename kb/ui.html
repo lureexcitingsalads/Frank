@@ -565,11 +565,12 @@ function healthHtml(lib) {
     const u = updateCheck || health.update || {};
     if (u.error) h += `<div class="hint" style="margin-top:8px">${esc(u.error)}</div>`;
     else if (u.available) {
-      h += `<div style="margin-top:10px"><b>${u.changes.length} improvement${u.changes.length > 1 ? "s" : ""} available:</b><ul>`
+      h += `<div style="margin-top:10px"><b>${u.changes.length} improvement${u.changes.length > 1 ? "s" : ""} available</b>
+        <span class="meta">(tested on Windows and Linux)</span>${u.note ? `<div class="hint">${esc(u.note)}</div>` : ""}<ul>`
         + u.changes.slice(0, 12).map(c => `<li>${esc(c.subject)} <span class="meta">${esc(c.date)}</span></li>`).join("")
         + `</ul><button class="btn primary" data-act="fix" data-fix='{"action":"update"}'>Update now</button>
         <span class="hint"> Your packs, models and settings stay. OffLM restarts by itself.</span></div>`;
-    } else if (updateCheck) h += `<div class="hint" style="margin-top:8px">✓ You have the newest version.</div>`;
+    } else if (updateCheck) h += `<div class="hint" style="margin-top:8px">${esc(u.note || "✓ You have the newest version.")}</div>`;
     if (health.backups) h += `<div style="margin-top:10px"><button class="btn" data-act="fix" data-fix='{"action":"undo_update"}'>Undo last update</button></div>`;
     const lastTask = lib.jobs.recent.find(r => r.id.startsWith("task:") && r.id !== "eval:run");
     if (lastTask && !lastTask.ok) h += `<div class="card warn" style="margin-top:10px"><b>✗ ${esc(lastTask.label)}</b><div class="meta">${esc(lastTask.message)}</div></div>`;

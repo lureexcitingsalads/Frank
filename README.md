@@ -122,6 +122,11 @@ goes back a version. Packs, models, downloads and settings are never touched.
 Updates use Git when it's installed; otherwise OffLM downloads the new version from
 GitHub directly (this needs the repository to be public).
 
+Every change is tested automatically on **Windows and Linux** on GitHub
+(`.github/workflows/tests.yml`), and the Update button only installs versions that
+passed. A change that is still being tested (a few minutes) or failed is skipped,
+and you get the newest version that passed.
+
 ### Quality tests: does it actually know what you'll need?
 
 **⚙ Setup → Quality tests → Run tests** asks OffLM about 27 everyday questions you'd

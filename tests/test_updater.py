@@ -52,7 +52,9 @@ class ZipUpdate(unittest.TestCase):
              mock.patch.object(updater, "VERSION_FILE", self.app / ".offlm-version"), \
              mock.patch.object(updater, "BACKUPS", Path(self.tmp.name) / "backups"), \
              mock.patch.object(updater, "uses_git", lambda: False), \
-             mock.patch.object(updater._opener, "open", self._fake_open):
+             mock.patch.object(updater._opener, "open", self._fake_open), \
+             mock.patch.object(updater, "check", lambda: {"target": {"full": "abc1234def5678", "subject": "x"},
+                                                          "available": True, "changes": [], "note": "", "error": ""}):
             ok, msg = updater.apply(log=lambda *_: None)
             self.assertTrue(ok, msg)
             self.assertIn("NEW IN THIS VERSION", (self.app / "README.md").read_text())
@@ -64,6 +66,22 @@ class ZipUpdate(unittest.TestCase):
             ok, msg = updater.undo(log=lambda *_: None)
             self.assertTrue(ok, msg)
             self.assertNotIn("NEW IN THIS VERSION", (self.app / "README.md").read_text())
+
+
+class PicksTestedVersion(unittest.TestCase):
+    def test_newest_passing_version_is_chosen(self):
+        changes = [{"sha": s[:7], "full": s, "subject": s} for s in ("c3" * 20, "c2" * 20, "c1" * 20)]
+        results = {"c3" * 20: None, "c2" * 20: False, "c1" * 20: True}  # newest: still testing; next: failed
+        with mock.patch.object(updater, "tests_passed", lambda sha: results[sha]):
+            target, note = updater._pick_target(changes)
+        self.assertEqual(target["full"], "c1" * 20)
+        self.assertIn("newest one that passed", note)
+
+    def test_nothing_offered_while_only_untested_or_failed(self):
+        changes = [{"sha": "x", "full": "x" * 40, "subject": "x"}]
+        with mock.patch.object(updater, "tests_passed", lambda sha: False), \
+             mock.patch.object(updater, "_ci_exists", lambda: True):
+            self.assertIsNone(updater._pick_target(changes)[0])
 
 
 if __name__ == "__main__":

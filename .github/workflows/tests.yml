@@ -1,0 +1,30 @@
+# Runs OffLM's tests on Windows and Linux for every push.
+# OffLM's Update button only offers versions whose tests passed here.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the optional readers
+        run: python -m pip install --disable-pip-version-check libzim pypdf
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Self-test (what the updater runs)
+        run: python -m kb selftest
