@@ -119,6 +119,7 @@ def discover(packs_dir: Path, installed: list[dict]) -> list[dict]:
     """Everything that can be built, with the pack it becomes and whether that exists."""
     built_names = {p["name"] for p in installed} | {p["file"].removesuffix(".kbpack") for p in installed}
     built_sources = {p.get("source_file") for p in installed}
+    pack_of_source = {p.get("source_file"): p["name"] for p in installed if p.get("source_file")}
     items: list[dict] = []
     seen: set[Path] = set()
 
@@ -139,7 +140,8 @@ def discover(packs_dir: Path, installed: list[dict]) -> list[dict]:
                 continue
             seen.add(f.resolve())
             prof = zim_mod.profile(_DATE.sub("", f.stem))
-            add("zim", f, prof["pack"], f.name)
+            # a rebuild keeps the pack's existing name (names changed over versions)
+            add("zim", f, pack_of_source.get(f.name, prof["pack"]), f.name)
         for f in sorted(root.glob("*.xml.bz2")):
             if "pages-articles" not in f.name or f.resolve() in seen:
                 continue

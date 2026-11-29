@@ -94,6 +94,14 @@ def build_zim(path: Path, name: str, pages: list[tuple[str, str, str]], redirect
             c.add_redirection(p, t, target, {})
 
 
+class PackNames(unittest.TestCase):
+    def test_different_wikipedia_zims_get_different_names(self):
+        from kb.zim import profile
+        self.assertEqual(profile("wikipedia_en_all_maxi")["pack"], "enwikipedia-zim")
+        self.assertEqual(profile("wikipedia_en_medicine_maxi")["pack"], "enwikipedia-medicine-zim")
+        self.assertEqual(profile("wikibooks_en_all_maxi")["pack"], "enwikibooks-zim")  # unchanged
+
+
 class HtmlTextTests(unittest.TestCase):
     def test_stack_exchange_page(self):
         title, secs = htmltext.extract(SE_QUESTION)
@@ -146,7 +154,7 @@ class ZimIngestTests(unittest.TestCase):
 
     def test_pack_names_and_links(self):
         self.assertEqual(self.se_pack.name, "mechanics.stackexchange.kbpack")
-        self.assertEqual(self.wk_pack.name, "enwikipedia-zim.kbpack")
+        self.assertEqual(self.wk_pack.name, "enwikipedia-mechanics-zim.kbpack")
         hits = retrieve.search(self.packs, "hydraulic pump whine cold")
         self.assertTrue(hits)
         sources = {h.source for h in hits}
@@ -167,9 +175,9 @@ class ZimIngestTests(unittest.TestCase):
         os.environ["KB_DOWNLOADS"] = self.tmp.name
         try:
             shelf = ZimShelf(self.packs_dir)
-            wk = next(p for p in self.packs if p.name == "enwikipedia-zim")
+            wk = next(p for p in self.packs if p.name == "enwikipedia-mechanics-zim")
             url = shelf.view_url(wk.name, wk.meta, "https://en.wikipedia.org/wiki/Hydraulic_pump")
-            self.assertEqual(url, "/zim/enwikipedia-zim/Hydraulic_pump")
+            self.assertEqual(url, "/zim/enwikipedia-mechanics-zim/Hydraulic_pump")
             data, mime = shelf.get(wk.meta["source"], "Hydraulic_pump")
             self.assertTrue(mime.startswith("text/html"))
             self.assertIn(b"INFOBOXNOISE", data)  # the original page, untouched

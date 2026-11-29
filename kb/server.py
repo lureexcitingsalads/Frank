@@ -284,6 +284,19 @@ class App:
 
     def doctor_fix(self, fix: dict) -> tuple[dict, int]:
         action = fix.get("action")
+        if action == "pack_on":
+            data = settings.load()
+            off = set(data.get("packs_off", []))
+            names = req.get("names") if isinstance(req.get("names"), list) else [req.get("name")]
+            for n in names:
+                if req.get("on"):
+                    off.discard(str(n))
+                else:
+                    off.add(str(n))
+            data["packs_off"] = sorted(off)
+            settings.save(data)
+            self._about_cache = (0.0, None, "")
+            return {"ok": True}, 200
         if action == "pull_model":
             return self.setup_action({"action": "pull_model", "model": fix.get("model")}, local=True)
         if action == "install_libzim":
@@ -511,6 +524,19 @@ class App:
             if os.name != "nt":
                 return {"error": "The portable setup is for Windows."}, 400
             return {"queued": self.builder.enqueue_portable()}, 200
+        if action == "pack_on":
+            data = settings.load()
+            off = set(data.get("packs_off", []))
+            names = req.get("names") if isinstance(req.get("names"), list) else [req.get("name")]
+            for n in names:
+                if req.get("on"):
+                    off.discard(str(n))
+                else:
+                    off.add(str(n))
+            data["packs_off"] = sorted(off)
+            settings.save(data)
+            self._about_cache = (0.0, None, "")
+            return {"ok": True}, 200
         if action == "pull_model":
             name = str(req.get("model", "")).strip()
             if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
@@ -642,9 +668,13 @@ class App:
             return {"ok": True}, 200
         return {"error": "unknown action"}, 400
 
+    def packs_off(self) -> set[str]:
+        return set(settings.load().get("packs_off", []))
+
     def select(self, names: list[str] | None):
-        if not names:
-            return self.packs
+        if not names:  # everything switched on in Browse (shared by the PC, phones and tests)
+            off = self.packs_off()
+            return [p for p in self.packs if p.name not in off] or self.packs
         wanted = set(names)
         return [p for p in self.packs if p.name in wanted]
 
@@ -890,6 +920,7 @@ def make_handler(app: App, password: str | None = None):
                                 "docs": int(p.meta.get("doc_count") or 0), "weight": p.weight,
                                 "size": library._human(p.path.stat().st_size),
                                 "home": f"/zim/{quote(p.name)}/" if has_zim else None,
+                                "on": p.name not in app.packs_off(),
                                 "sample": p.name.endswith("-starter")})
                 self._json(out)
             elif u.path == "/api/titles":

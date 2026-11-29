@@ -98,6 +98,27 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(len(FakeRouterLLM.seen), 1)
         self.assertIn("extra search words", FakeRouterLLM.seen[0]["messages"][0]["content"])
 
+    def test_switched_off_packs_are_not_used(self):
+        import os
+        from kb import server
+        os.environ["KB_DATA_ROOT"] = self.tmp.name  # settings file in the temp folder
+        import importlib
+        from kb import settings
+        importlib.reload(settings)
+        server.settings = settings
+        app = server.App(Path(self.tmp.name), "m", "http://127.0.0.1:9/v1")
+        try:
+            app.setup_action({"action": "pack_on", "name": "enwiki", "on": False}, local=True)
+            self.assertNotIn("enwiki", [p.name for p in app.select(None)])
+            app.setup_action({"action": "pack_on", "name": "enwiki", "on": True}, local=True)
+            self.assertIn("enwiki", [p.name for p in app.select(None)])
+        finally:
+            for p in app.packs:
+                p.close()
+            del os.environ["KB_DATA_ROOT"]
+            importlib.reload(settings)
+            server.settings = settings
+
     def test_bad_reply_means_search_everything(self):
         FakeRouterLLM.reply = "I don't know"
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))

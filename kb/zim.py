@@ -54,7 +54,10 @@ def profile(name: str) -> dict:
     parts = name.lower().split("_")
     if parts[0] in _WIKIMEDIA and len(parts) > 1:
         proj, lang = parts[0], parts[1]
-        return {"kind": "wikimedia", "pack": f"{lang}{proj}-zim", "include": None,
+        # wikipedia_en_medicine_maxi -> enwikipedia-medicine-zim (not the same name as all of Wikipedia)
+        flavour = [x for x in parts[2:] if x not in ("all", "maxi", "nopic", "mini")]
+        pack = f"{lang}{proj}" + (f"-{'-'.join(flavour)}" if flavour else "") + "-zim"
+        return {"kind": "wikimedia", "pack": pack, "include": None,
                 "site": f"https://{lang}.{proj}.org/wiki/",
                 "license": "CC BY-SA — Wikimedia contributors"}
     return {"kind": "generic", "pack": re.sub(r"[^a-z0-9.\-]+", "-", host).strip("-") or "zim",
@@ -252,8 +255,9 @@ def ingest(
                    "pdf-unreadable": "PDFs skipped: damaged or protected",
                    "pdf-too-short": "PDFs skipped: almost no text", "epub-too-short": "e-books skipped: almost no text",
                    "text-too-short": "text files skipped: almost no text"}
-        explain["online-links"] = ("links to online content (videos, websites) that are NOT in this file "
-                                   "and won't work offline")
+        pages = max(1, kinds.get("html", 0))
+        explain["online-links"] = (f"links to websites inside the pages (about {notes.get('online-links', 0) / pages:.1f} "
+                                   "per page). Those links open online only; the pages' own text is fully offline")
         for k, n in notes.items():
             if n:
                 print(f"  note: {n:,} {explain.get(k, k)}", file=sys.stderr)

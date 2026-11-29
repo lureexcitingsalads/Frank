@@ -291,11 +291,14 @@ function addMsg(role, html) {
 }
 
 let allPacks = [];
-const packsOff = () => new Set(store.get("packsOff", []));
+// "Use in answers" switches live in OffLM itself, shared by the PC, phones and the quality tests.
+const packsOff = () => new Set(allPacks.filter(p => p.on === false).map(p => p.name));
 function selectedPacks() { const off = packsOff(); return allPacks.filter(p => !off.has(p.name)).map(p => p.name); }
 function setPackOn(name, on) {
-  const off = packsOff(); on ? off.delete(name) : off.add(name);
-  store.set("packsOff", [...off]); updatePackSummary();
+  const p = allPacks.find(x => x.name === name); if (p) p.on = on;
+  updatePackSummary();
+  fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "pack_on", name, on }) });
 }
 function updatePackSummary() {
   const n = selectedPacks().length;
@@ -303,6 +306,16 @@ function updatePackSummary() {
 }
 async function loadPacks() {
   allPacks = await (await fetch("/api/packs")).json();
+  const old = store.get("packsOff", null);  // carry over switches saved in this browser before
+  if (old && old.length) {
+    const names = old.filter(n => allPacks.some(p => p.name === n && p.on !== false));
+    if (names.length) {
+      await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pack_on", names, on: false }) });
+      allPacks.forEach(p => { if (names.includes(p.name)) p.on = false; });
+    }
+    store.set("packsOff", []);
+  }
   updatePackSummary();
   if (view === "browse" && !browsePack) renderBrowse();
 }
