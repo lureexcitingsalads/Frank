@@ -57,15 +57,15 @@ class ZipUpdate(unittest.TestCase):
                                                           "available": True, "changes": [], "note": "", "error": ""}):
             ok, msg = updater.apply(log=lambda *_: None)
             self.assertTrue(ok, msg)
-            self.assertIn("NEW IN THIS VERSION", (self.app / "README.md").read_text())
-            self.assertEqual(json.loads((self.app / ".offlm-version").read_text())["sha"], "abc1234")
+            self.assertIn("NEW IN THIS VERSION", (self.app / "README.md").read_text(encoding="utf-8"))
+            self.assertEqual(json.loads((self.app / ".offlm-version").read_text(encoding="utf-8"))["sha"], "abc1234")
             self.assertEqual((self.app / "packs" / "mine.kbpack").read_bytes(), b"user data")
             self.assertFalse((self.app / "packs" / "evil.kbpack").exists())
             self.assertTrue((self.app / "packs-src" / "my-notes" / "a.md").exists())
             # and undo puts the old README back
             ok, msg = updater.undo(log=lambda *_: None)
             self.assertTrue(ok, msg)
-            self.assertNotIn("NEW IN THIS VERSION", (self.app / "README.md").read_text())
+            self.assertNotIn("NEW IN THIS VERSION", (self.app / "README.md").read_text(encoding="utf-8"))
 
 
 class PicksTestedVersion(unittest.TestCase):

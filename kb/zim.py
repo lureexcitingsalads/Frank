@@ -266,3 +266,6 @@ def ingest(
             pool.terminate()
         writer.abort()
         raise
+    finally:
+        _W.clear()  # drop this process's handle on the .zim (Windows won't delete/replace open files)
+        del zim

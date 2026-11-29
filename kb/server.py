@@ -129,7 +129,7 @@ class App:
                     "name": "offlm-help", "title": "OffLM help (built in)", "version": digest,
                     "description": "How to use, set up and fix OffLM itself: packs, Library, models, "
                                    "phone access, USB drive, updates, errors, where to download knowledge",
-                    "license": "OffLM documentation", "weight": "1.0"}))
+                    "license": "OffLM documentation", "weight": "1.0"}), encoding="utf-8")
                 if current is not None:
                     self._release("offlm-help")
                 packs_mod.build(d, str(out), overwrite=True)
@@ -242,7 +242,7 @@ class App:
     def _mark_eval_after_update(self) -> None:
         try:
             evaluate.AFTER_UPDATE_MARKER.parent.mkdir(parents=True, exist_ok=True)
-            evaluate.AFTER_UPDATE_MARKER.write_text("{}")
+            evaluate.AFTER_UPDATE_MARKER.write_text("{}", encoding="utf-8")
         except OSError:
             pass
 

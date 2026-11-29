@@ -90,20 +90,20 @@ def load_document(path: Path) -> tuple[str, list[tuple[str, str]]]:
     if path.stem.lower() in {"index", "readme"}:
         fallback = path.parent.name.replace("-", " ").replace("_", " ").strip().title() or fallback
     if ext in {".md", ".markdown"}:
-        meta, text = _front_matter(path.read_text(encoding="utf-8", errors="replace"))
+        meta, text = _front_matter(path.read_text(encoding="utf-8-sig", errors="replace"))
         h1, secs = _md_sections(text)
         return meta.get("title") or h1 or fallback, secs
     if ext in {".html", ".htm"}:
-        title, secs = htmltext.extract(path.read_text(encoding="utf-8", errors="replace"))
+        title, secs = htmltext.extract(path.read_text(encoding="utf-8-sig", errors="replace"))
         return title or fallback, secs
     if ext == ".pdf":
         return fallback, [("", _read_pdf(path))]
-    return fallback, [("", path.read_text(encoding="utf-8", errors="replace"))]
+    return fallback, [("", path.read_text(encoding="utf-8-sig", errors="replace"))]
 
 
 def read_manifest(src: Path) -> dict:
     mf = src / "pack.json"
-    manifest = json.loads(mf.read_text()) if mf.exists() else {}
+    manifest = json.loads(mf.read_text(encoding="utf-8-sig")) if mf.exists() else {}
     manifest.setdefault("name", src.name)
     manifest.setdefault("title", manifest["name"])
     manifest.setdefault("version", "0.1.0")

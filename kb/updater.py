@@ -62,7 +62,7 @@ def current_version() -> dict:
             sha, date, subject = r.stdout.strip().split("|", 2)
             return {"sha": sha, "date": date, "subject": subject, "method": "git"}
     try:
-        data = json.loads(VERSION_FILE.read_text())
+        data = json.loads(VERSION_FILE.read_text(encoding="utf-8"))
         return {**data, "method": "download"}
     except (OSError, ValueError):
         return {"sha": "unknown", "date": "", "subject": "", "method": "download"}
@@ -184,7 +184,7 @@ def _backup(tag: str) -> Path:
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(APP_DIR / rel, dest / rel)
     if uses_git():
-        (dest / ".git-head").write_text(_git("rev-parse", "HEAD").stdout.strip())
+        (dest / ".git-head").write_text(_git("rev-parse", "HEAD").stdout.strip(), encoding="utf-8")
     if VERSION_FILE.exists():
         shutil.copy2(VERSION_FILE, dest / ".offlm-version")
     return dest
@@ -193,7 +193,7 @@ def _backup(tag: str) -> Path:
 def _restore(backup: Path) -> None:
     head = backup / ".git-head"
     if head.exists() and uses_git():
-        _git("reset", "--hard", head.read_text().strip())
+        _git("reset", "--hard", head.read_text(encoding="utf-8").strip())
         return
     for rel in _code_files(backup):
         if rel.name == ".git-head":
@@ -242,7 +242,7 @@ def apply(log=print) -> tuple[bool, str]:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(zf.read(info))
             VERSION_FILE.write_text(json.dumps({"sha": sha, "date": time.strftime("%Y-%m-%d"),
-                                                "subject": "downloaded update"}))
+                                                "subject": "downloaded update"}), encoding="utf-8")
         log("Testing the new version...")
         ok, out = selftest()
         if not ok:
