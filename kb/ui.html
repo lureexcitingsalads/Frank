@@ -438,7 +438,9 @@ function renderLibrary(d) {
   const done = d.sources.filter(s => s.built && s.kind !== "folder");
   const folders = d.sources.filter(s => s.kind === "folder");
   const needsZim = !d.libzim && d.sources.some(s => s.kind === "zim");
-  let h = `<div class="lib"><div class="libhead"><h2>Library</h2><button class="btn" data-act="close">← Back to chat</button></div>
+  let h = `<div class="lib"><div class="libhead"><h2>Library</h2><div style="display:flex;gap:8px">
+      <button class="btn" data-act="copysummary" title="Copy a summary of all packs, to paste when asking which are worth keeping">Copy summary</button>
+      <button class="btn" data-act="close">← Back to chat</button></div></div>
     <div class="hint">Put <b>.zim</b> files or Wikipedia <b>.xml.bz2</b> dumps in <code>${esc(d.roots[1] || d.roots[0])}</code>${d.roots[2] ? ` or <code>${esc(d.roots[2])}</code>` : ""}. They show up here by themselves.</div>`;
 
   if (cur) {
@@ -805,6 +807,7 @@ libview.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const act = b.dataset.act;
   if (act === "close") return showView(null);
+  if (act === "copysummary") return fetch("/api/library/summary").then(r => r.text()).then(copyText);
   if (act === "titles") { browsePack = b.dataset.name; browseQ = ""; return renderTitles(); }
   if (act === "packs") { browsePack = null; return renderBrowse(); }
   if (act === "more") { b.disabled = true; return renderTitles(true); }

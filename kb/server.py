@@ -44,6 +44,7 @@ STATIC_DIR = Path(__file__).with_name("static")
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".png": "image/png",
                 ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
 COOKIE = "offlm_device"
+APP_DIR_FOR_SUMMARY = Path(__file__).resolve().parent.parent
 
 
 def _device_name(user_agent: str) -> str:
@@ -512,6 +513,60 @@ class App:
             return {"ok": True}, 200
         return {"error": "unknown action"}, 400
 
+    def library_summary(self) -> str:
+        """Plain-text inventory of the library, to paste when asking which packs are worth keeping."""
+        logs = Path(self.packs_dir) / ".logs"
+        names = {p.name for p in self.packs}
+        lines = [f"OffLM library · version {updater.current_version().get('sha', '?')} · folder {settings.DATA_ROOT}"]
+        try:
+            free = shutil.disk_usage(self.packs_dir).free / 1e9
+            lines.append(f"Free disk space: {free:.0f} GB")
+        except OSError:
+            pass
+        lines.append(f"\nPACKS ({len(self.packs)}):")
+        for p in sorted(self.packs, key=lambda x: -x.path.stat().st_size):
+            m = p.meta
+            zim_file = self.zims.zim_of(m)
+            flags = []
+            if p.name.endswith("-starter"):
+                flags.append("sample pack")
+            if p.name == "offlm-help":
+                flags.append("built in, keep")
+            if p.name == "simplewiki" and names & {"enwiki", "enwikipedia-zim"}:
+                flags.append("overlaps with full English Wikipedia")
+            if zim_file and not self.zims.find_file(zim_file):
+                flags.append("its .zim is gone (no pictures/Open page)")
+            stats = ""
+            log = logs / f"{p.name}.log"
+            if log.exists():
+                text = log.read_text(encoding="utf-8", errors="replace")
+                found = [l.strip() for l in text.splitlines() if l.strip().startswith(("indexed:", "note:"))]
+                stats = " | ".join(found[-6:])
+            src = next((x for x in (m.get("source", ""), m.get("version", "")) if x.endswith((".zim", ".bz2"))),
+                       "your own files" if (APP_DIR_FOR_SUMMARY / "packs-src").exists() and p.name != "offlm-help"
+                       and not zim_file else "")
+            src_size = ""
+            if zim_file and self.zims.find_file(zim_file):
+                src_size = f", .zim {library._human(self.zims.find_file(zim_file).stat().st_size)}"
+            lines.append(f"- {router.friendly_title(p)} [{p.name}]: {int(m.get('doc_count') or 0):,} pages, "
+                         f"pack {library._human(p.path.stat().st_size)}{src_size}, built {m.get('built_at', '?')[:10]}"
+                         + (f"from {src}. " if src else ". ") + f"{router.describe(p)}."
+                         + (f" FLAGS: {'; '.join(flags)}." if flags else "") + (f"\n    build: {stats}" if stats else ""))
+        state = self.library_state()
+        waiting = [s for s in state["sources"] if not s["built"]]
+        if waiting:
+            lines.append(f"\nDOWNLOADS NOT BUILT YET ({len(waiting)}):")
+            lines += [f"- {s['label']} ({s['size']}) -> pack {s['pack']}" for s in waiting]
+        last = evaluate.latest()
+        if last:
+            used: dict[str, int] = {}
+            for r in last["results"]:
+                for name in r.get("used") or []:
+                    used[name] = used.get(name, 0) + 1
+            lines.append(f"\nLAST QUALITY TEST {last['time'][:10]}: {last['summary']['passed']}/{last['summary']['tests']} passed. "
+                         "Packs that supplied answers: " + (", ".join(f"{k} ({v})" for k, v in sorted(used.items(), key=lambda x: -x[1])) or "not recorded"))
+        return "\n".join(lines)
+
     def library_state(self) -> dict:
         self.refresh()
         installed = self.installed()
@@ -845,6 +900,8 @@ def make_handler(app: App, password: str | None = None):
                             "local": self._local()})
             elif u.path == "/api/eval":
                 self._json(app.eval_state())
+            elif u.path == "/api/library/summary":
+                self._send(app.library_summary().encode(), "text/plain; charset=utf-8")
             elif u.path == "/api/library":
                 self._json(app.library_state())
             elif u.path == "/api/setup":
