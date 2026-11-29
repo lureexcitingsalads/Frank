@@ -550,7 +550,7 @@ class App:
                 src_size = f", .zim {library._human(self.zims.find_file(zim_file).stat().st_size)}"
             lines.append(f"- {router.friendly_title(p)} [{p.name}]: {int(m.get('doc_count') or 0):,} pages, "
                          f"pack {library._human(p.path.stat().st_size)}{src_size}, built {m.get('built_at', '?')[:10]}"
-                         + (f"from {src}. " if src else ". ") + f"{router.describe(p)}."
+                         + (f", from {src}. " if src else ". ") + f"{router.describe(p)}."
                          + (f" FLAGS: {'; '.join(flags)}." if flags else "") + (f"\n    build: {stats}" if stats else ""))
         state = self.library_state()
         waiting = [s for s in state["sources"] if not s["built"]]
