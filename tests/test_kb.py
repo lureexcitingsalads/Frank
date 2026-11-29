@@ -1,6 +1,7 @@
 """Run from offline-llm/:  python -m unittest discover -s tests"""
 
 import bz2
+import os
 import http.server
 import json
 import tempfile
@@ -60,6 +61,29 @@ class AuthTests(unittest.TestCase):
         self.assertFalse(_authorized(tok("anyone", "wrong"), "pa:ss word"))
         self.assertFalse(_authorized(None, "x"))
         self.assertFalse(_authorized("Basic !!!notbase64", "x"))
+
+
+class LeftoverBuildTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows job objects")
+    def test_builds_end_when_offlm_ends(self):
+        """Closing OffLM must end its builds (they used to keep running and lock files)."""
+        import subprocess
+        import sys
+        import time
+        from kb import library
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            self.assertTrue(library.contain(child))
+            k32, job = library._windows_job()
+            k32.CloseHandle(job)  # what happens when OffLM exits
+            library._job = None
+            deadline = time.time() + 10
+            while child.poll() is None and time.time() < deadline:
+                time.sleep(0.2)
+            self.assertIsNotNone(child.poll(), "child kept running after the job closed")
+        finally:
+            if child.poll() is None:
+                child.kill()
 
 
 class UiScriptTests(unittest.TestCase):

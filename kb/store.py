@@ -65,7 +65,13 @@ class PackWriter:
         self.out.parent.mkdir(parents=True, exist_ok=True)
         self.tmp = self.out.with_suffix(self.out.suffix + ".partial")
         if self.tmp.exists():
-            self.tmp.unlink()
+            try:
+                self.tmp.unlink()
+            except PermissionError:
+                raise SystemExit(
+                    f"error: {self.tmp.name} is still open in another program: most likely an earlier build of this "
+                    "pack that kept running after OffLM was closed. Restart the PC (or end leftover 'python' "
+                    "processes in Task Manager), then build again.")
         self.manifest = dict(manifest)
         # Keep SQLite's scratch files next to the pack instead of the system
         # temp folder (usually C:), which can fill up on a big Wikipedia build.
