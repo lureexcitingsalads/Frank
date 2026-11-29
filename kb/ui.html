@@ -87,6 +87,7 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 .qr { width: 210px; height: 210px; background: #fff; border-radius: 8px; padding: 6px; flex: none; }
 .qr svg { width: 100%; height: 100%; }
 .steps { margin: 0 0 8px; padding-left: 20px; } .steps li { margin-bottom: 4px; }
+.urgent { background: var(--danger); color: #fff; border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; font-size: 15px; }
 .feedback { display: flex; gap: 6px; margin-top: 8px; }
 .feedback .btn { padding: 3px 9px; }
 .autopick { display: flex; gap: 6px; align-items: center; cursor: pointer; margin-top: 8px; }
@@ -348,7 +349,14 @@ async function doAsk(question) {
       const raw = buf.slice(0, i); buf = buf.slice(i + 2);
       const ev = (raw.match(/^event: (.*)$/m) || [])[1];
       const data = JSON.parse((raw.match(/^data: (.*)$/m) || [, "null"])[1]);
-      if (ev === "routed") { routed = data; }
+      if (ev === "routed") {
+        routed = data;
+        if (data.urgent && !m.querySelector(".urgent")) {
+          const u = document.createElement("div"); u.className = "urgent";
+          u.innerHTML = "⚠ <b>Emergency?</b> Call your local emergency number first (911 · 112 · 999 · 000).";
+          m.insertBefore(u, bubble);
+        }
+      }
       else if (ev === "sources") { hits = data; bubble.innerHTML = '<span class="thinking">Thinking…</span>'; }
       else if (ev === "token") { text += data; bubble.innerHTML = md(text, id); log.scrollTop = log.scrollHeight; }
       else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">The model isn't reachable.\n\n${esc(data)}</div>`; }
@@ -362,7 +370,11 @@ async function doAsk(question) {
         + (used.length ? ` · also used: ${used.map(esc).join(", ")}` : "");
     m.appendChild(r);
   }
-  if (hits.length) m.appendChild(sourceCards(hits, id));
+  if (hits.length) {
+    const cards = sourceCards(hits, id);
+    if (routed && routed.urgent) cards.querySelectorAll("details").forEach((d, i) => { if (i < 2) d.open = true; });
+    m.appendChild(cards);
+  }
   if (!failed && text) {
     const fb = document.createElement("div"); fb.className = "feedback";
     fb.innerHTML = `<button class="btn" title="Good answer">👍</button><button class="btn" title="Bad answer: becomes one of your quality tests">👎</button>`;
@@ -582,11 +594,11 @@ let evalState = null;
 function qualityHtml(lib) {
   const e = evalState;
   if (!e) return "";
-  const run = lib.jobs.current && lib.jobs.current.id === "eval:run" ? lib.jobs.current : null;
+  const run = lib.jobs.current && lib.jobs.current.id.startsWith("eval:") ? lib.jobs.current : null;
   let h = `<h3>Quality tests</h3><div class="card">`;
   if (run) {
     h += `<div class="libhead"><div><b>Testing… </b><span class="meta">${esc(run.progress || "")}</span></div>
-      <button class="btn danger" data-act="cancel" data-id="eval:run">Cancel</button></div>
+      <button class="btn danger" data-act="cancel" data-id="${esc(run.id)}">Cancel</button></div>
       <div class="bar busy"><i></i></div><div class="hint">Stops after the current question. Starting a build or download stops automatic tests by itself.</div>`;
   } else {
     const r = e.latest;
@@ -598,6 +610,16 @@ function qualityHtml(lib) {
     h += `<div class="field"><button class="btn primary" data-act="fix" data-fix='{"action":"run_eval"}'>${r ? "Run again" : "Run tests"}</button>
       <span class="hint">About half a minute per question. You can keep using OffLM.</span></div>
       <label class="hint autopick"><input type="checkbox" id="autotest" ${e.auto_after_update ? "checked" : ""}> Also run them by themselves after each update</label>`;
+    h += `<div class="field" style="margin-top:12px"><button class="btn" data-act="compare">Compare search settings</button>
+      <span class="hint">Runs the tests three ways (about 3× as long) to see which search setting answers best on this PC.</span></div>
+      <label class="hint autopick"><input type="checkbox" id="expandq" ${e.query_expansion ? "checked" : ""}> Add related search words to each question (setting B)</label>`;
+    if (e.compare) {
+      h += `<div class="list" style="margin-top:10px">` + e.compare.rows.map(r => `<div class="row"><div class="grow">
+          <div class="name">${esc(r.variant.name)}</div><div class="meta">${r.passed}/${r.tests} passed (${r.pass_rate}%) · ${r.avg_seconds}s per answer${
+          r.gained ? ` · vs A: +${r.gained.length} / −${r.lost.length}` : ""}</div></div></div>`).join("")
+        + `</div><div class="field"><button class="btn" data-act="copycompare">Copy comparison</button>
+          <span class="hint">${esc(e.compare.time)}</span></div>`;
+    }
     if (r && r.suggestions && r.suggestions.length)
       h += `<div class="hint" style="margin-top:8px">Missing knowledge: adding <b>${esc(r.suggestions[0].name)}</b> would help ${r.suggestions[0].questions.length} question(s). See the report.</div>`;
   }
@@ -815,6 +837,10 @@ libview.addEventListener("click", e => {
   if (act === "copydetails") return copyText(healthText());
   if (act === "copyreport") return loadEval().then(e => copyText(e && e.markdown ? e.markdown : "No report yet."));
   if (act === "tosetup") return showView("setup");
+  if (act === "compare") { if (!confirm("Run the tests three ways? This takes about 3 times as long as one test run.")) return;
+    return fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "compare", model: $("#model").value }) }).then(() => { toast("Comparison started"); pollLibrary(); }); }
+  if (act === "copycompare") return loadEval().then(e => copyText(e.compare_markdown || "No comparison yet."));
   if (act === "addtest") {
     const q = $("#newq").value.trim(); if (!q) return toast("Type a question first");
     return fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -895,6 +921,11 @@ async function renderTitles(more = false) {
   $("#tmore").innerHTML = d.more ? `<button class="btn" data-act="more">Show more</button>` : "";
 }
 libview.addEventListener("change", e => {
+  if (e.target.id === "expandq") {
+    fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "query_expansion", on: e.target.checked }) });
+    return toast(e.target.checked ? "Questions get related search words" : "Related search words off");
+  }
   if (e.target.id === "autotest") {
     fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "auto_after_update", on: e.target.checked }) });

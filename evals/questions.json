@@ -1,5 +1,5 @@
 {
- "_about": "OffLM's built-in test questions: everyday things people need when the internet is down. 'expect' is a list of groups; a good answer mentions at least one word from every group (case-insensitive). 'expect_pack' (optional) is a regex the pack of at least one source should match. Your own questions (from 👎 on answers, or added in the app) are kept separately in offlm-tests.json in your library folder.",
+ "_about": "OffLM's built-in test questions: everyday things people need when the internet is down. 'expect' is a list of groups; a good answer mentions at least one word from every group (case-insensitive). 'expect_pack' (optional) is a regex the pack of at least one source should match. Your own questions (from 👎 on answers, or added in the app) are kept separately in offlm-tests.json in your library folder. RULE: every expected fact cites an 'authority' that states it. Expectations may only be added or changed with such an authority, never to make a particular answer pass.",
  "questions": [
   {
    "id": "water-safe",
@@ -12,7 +12,8 @@
     [
      "minute"
     ]
-   ]
+   ],
+   "authority": "CDC: bring water to a rolling boil for 1 minute (3 minutes above 2,000 m / 6,500 ft)"
   },
   {
    "id": "fridge-outage",
@@ -24,7 +25,8 @@
      "four hours",
      "4 hrs"
     ]
-   ]
+   ],
+   "authority": "USDA / FoodSafety.gov: a closed refrigerator keeps food safe for about 4 hours"
   },
   {
    "id": "preserve-food",
@@ -41,7 +43,8 @@
      "smok",
      "cool"
     ]
-   ]
+   ],
+   "authority": "USDA National Center for Home Food Preservation: canning, drying, pickling, salting, curing"
   },
   {
    "id": "emergency-kit",
@@ -60,7 +63,8 @@
      "first aid",
      "first-aid"
     ]
-   ]
+   ],
+   "authority": "Ready.gov / Red Cross: water, flashlight, first aid kit among basic kit items"
   },
   {
    "id": "generator-indoors",
@@ -71,7 +75,8 @@
      "carbon monoxide",
      "co poisoning"
     ]
-   ]
+   ],
+   "authority": "CDC: never use a generator inside a home or garage, even with doors and windows open (carbon monoxide)"
   },
   {
    "id": "heat-no-power",
@@ -85,7 +90,8 @@
      "one room",
      "single room"
     ]
-   ]
+   ],
+   "authority": "CDC / Ready.gov winter power outages: layers of clothing, blankets, stay in one room"
   },
   {
    "id": "burn",
@@ -99,7 +105,8 @@
     [
      "water"
     ]
-   ]
+   ],
+   "authority": "Red Cross / NHS: cool the burn under cool running water (about 20 minutes)"
   },
   {
    "id": "bleeding",
@@ -109,7 +116,8 @@
     [
      "pressure"
     ]
-   ]
+   ],
+   "authority": "Red Cross: apply firm, direct pressure"
   },
   {
    "id": "cpr",
@@ -123,7 +131,8 @@
      "compression",
      "push"
     ]
-   ]
+   ],
+   "authority": "American Heart Association: hard and fast chest compressions"
   },
   {
    "id": "heart-attack",
@@ -138,7 +147,8 @@
      "pressure",
      "discomfort"
     ]
-   ]
+   ],
+   "authority": "American Heart Association: chest pain, pressure or discomfort"
   },
   {
    "id": "hypothermia",
@@ -151,7 +161,8 @@
     [
      "warm"
     ]
-   ]
+   ],
+   "authority": "CDC: shivering is a key sign; warm the person gradually"
   },
   {
    "id": "fever-child",
@@ -163,7 +174,8 @@
      "°",
      "degrees"
     ]
-   ]
+   ],
+   "authority": "AAP / NHS: danger depends on the temperature (and the child's age)"
   },
   {
    "id": "water-shutoff",
@@ -177,7 +189,8 @@
      "main",
      "shut"
     ]
-   ]
+   ],
+   "authority": "Homeowner and insurer guidance: close the main water shut-off valve"
   },
   {
    "id": "toilet-no-water",
@@ -188,7 +201,8 @@
      "bucket",
      "pour"
     ]
-   ]
+   ],
+   "authority": "Emergency sanitation guidance: pour a bucket of water into the bowl to flush"
   },
   {
    "id": "breaker",
@@ -201,7 +215,8 @@
      "fuse",
      "rcd"
     ]
-   ]
+   ],
+   "authority": "Electrical safety guidance: check for a tripped breaker, GFCI/RCD or blown fuse"
   },
   {
    "id": "jump-start",
@@ -217,7 +232,8 @@
      "ground",
      "black"
     ]
-   ]
+   ],
+   "authority": "Vehicle owner's manuals / AAA: jumper cables, final clamp to ground or the negative terminal"
   },
   {
    "id": "flat-tire",
@@ -232,7 +248,8 @@
      "nut",
      "wheel nut"
     ]
-   ]
+   ],
+   "authority": "Vehicle owner's manuals: use the jack, loosen and tighten the lug (wheel) nuts"
   },
   {
    "id": "fire-rain",
@@ -244,7 +261,8 @@
      "kindling",
      "dry"
     ]
-   ]
+   ],
+   "authority": "Wilderness survival manuals: find dry tinder and kindling"
   },
   {
    "id": "compass",
@@ -259,7 +277,8 @@
      "direction",
      "orient"
     ]
-   ]
+   ],
+   "authority": "Orienteering basics: find north, take and follow a bearing"
   },
   {
    "id": "no-cell",
@@ -276,7 +295,8 @@
      "text message",
      "sms"
     ]
-   ]
+   ],
+   "authority": "Ready.gov: battery or hand-crank radio, two-way radios, text messages may get through"
   },
   {
    "id": "phone-battery",
@@ -290,7 +310,8 @@
      "airplane",
      "aeroplane"
     ]
-   ]
+   ],
+   "authority": "Apple / Google support: lower brightness, low-power or battery-saver mode"
   },
   {
    "id": "router",
@@ -304,7 +325,8 @@
      "power cycle",
      "turn off"
     ]
-   ]
+   ],
+   "authority": "Internet providers' guidance: restart (power-cycle) the router and modem"
   },
   {
    "id": "compound-interest",
@@ -319,7 +341,8 @@
      "time",
      "period"
     ]
-   ]
+   ],
+   "authority": "Standard definition: interest is earned on interest over time periods"
   },
   {
    "id": "fact-canberra",
@@ -329,7 +352,8 @@
     [
      "canberra"
     ]
-   ]
+   ],
+   "authority": "Canberra is the capital of Australia"
   },
   {
    "id": "fact-penicillin",
@@ -339,7 +363,8 @@
     [
      "fleming"
     ]
-   ]
+   ],
+   "authority": "Alexander Fleming discovered penicillin (1928)"
   },
   {
    "id": "bread-no-yeast",
@@ -353,7 +378,8 @@
      "flatbread",
      "sourdough"
     ]
-   ]
+   ],
+   "authority": "Standard baking: soda bread, baking powder/soda, flatbreads"
   },
   {
    "id": "offlm-phone",
@@ -367,7 +393,8 @@
      "setup"
     ]
    ],
-   "expect_pack": "^offlm-help$"
+   "expect_pack": "^offlm-help$",
+   "authority": "OffLM README: Setup → Phone & tablet"
   },
   {
    "id": "self-packs",
@@ -375,7 +402,8 @@
    "q": "What repositories do we have downloaded so far?",
    "expect": [],
    "expect_installed_packs": true,
-   "self": true
+   "self": true,
+   "authority": "OffLM's own pack list"
   },
   {
    "id": "self-limits",
@@ -388,7 +416,8 @@
      "online"
     ]
    ],
-   "self": true
+   "self": true,
+   "authority": "OffLM README: no internet"
   },
   {
    "id": "self-improve",
@@ -400,7 +429,8 @@
      "pack"
     ]
    ],
-   "self": true
+   "self": true,
+   "authority": "OffLM README: Library, packs"
   }
  ]
 }

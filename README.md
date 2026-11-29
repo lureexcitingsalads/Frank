@@ -137,6 +137,12 @@ Each answer is checked for key facts and citations, then graded by your local mo
 and why, and turns missing knowledge into **suggested sources to add** (with links).
 
 - Mark any answer **👎** and that question joins your own tests; add more in the report.
+- Tests pass or fail on plain checks only (the key facts, each backed by a named
+  authority, and citations). The model's own grading is shown as advice. Test answers
+  use a fixed seed, so repeated runs are comparable.
+- **Compare search settings** runs the tests three ways (the model picks packs; picks
+  packs and adds related search words; no model step) and shows which answers best on
+  your PC, and which questions each setting gained or lost.
 - Optional: tick "Also run them by themselves after each update". If answers then got
   clearly worse, the health check offers **Undo update**. (Off by default.)
 - **Copy report** / **Copy details** (health check) give a text summary to paste when asking for help.
@@ -156,6 +162,13 @@ QR code, so the phone works on Wi-Fi or mobile data. Don't forward a port on you
 If a phone can't connect at all, Windows Firewall is blocking it: Windows Security →
 Firewall → Allow an app → tick Private and Public for Python. A password (for any browser,
 typed at the address shown) is under "Other options".
+
+### Safety mode
+
+Questions that look urgent (bleeding, CPR, chest pain, burns, poisoning, carbon
+monoxide, gas leaks, drowning and similar) get a banner to call the local emergency
+number first, an answer limited to the steps the sources give, and the top sources
+opened. OffLM is a reference, not a doctor: in an emergency, call for help.
 
 ### Smart ranking
 

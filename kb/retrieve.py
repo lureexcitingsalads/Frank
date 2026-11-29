@@ -66,7 +66,8 @@ def _junk_section(section: str) -> bool:
 
 
 def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
-           embedder=None, rerank_pool: int = 48, boost: dict[str, float] | None = None) -> list[Hit]:
+           embedder=None, rerank_pool: int = 48, boost: dict[str, float] | None = None,
+           extra_terms: list[str] | None = None) -> list[Hit]:
     """Search every pack, then rank all candidates on one common scale.
 
     1. Keyword stage: each pack returns its best BM25 candidates. Raw BM25
@@ -86,26 +87,36 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
     global last_ranking
     last_ranking = "keyword"
     terms = keywords(question)
-    if not terms:
+    # Query expansion: extra words (synonyms, technical names) widen what keyword search can
+    # find; they count half as much as the question's own words, and smart ranking still
+    # judges candidates against the original question.
+    extra = []
+    for phrase in extra_terms or []:
+        for w in keywords(phrase):
+            if w not in terms and w not in extra:
+                extra.append(w)
+    extra = extra[:12]
+    if not terms and not extra:
         return []
-    q = " OR ".join('"' + t.replace('"', "") + '"' for t in terms)
+    q = " OR ".join('"' + t.replace('"', "") + '"' for t in terms + extra)
 
     total = sum(p.n_chunks for p in packs) or 1
     idf = {}
-    for t in terms:
+    for t in terms + extra:
         df = sum(p.doc_freq(t) for p in packs)
-        idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5))
+        idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5)) * (0.5 if t in extra else 1.0)
+    all_terms = terms + extra
     idf_sum = sum(idf.values()) or 1.0
 
     scored: list[tuple[float, Hit, Pack]] = []
     for pack in packs:
         hits = [h for h in pack.search(q, per_pack) if not _junk_section(h.section)]
         ids = [h.rowid for h in hits]
-        in_text = {t: pack.rows_matching(t, ids, "section body") for t in terms}
-        in_title = {t: pack.rows_matching(t, ids, "title") for t in terms}
+        in_text = {t: pack.rows_matching(t, ids, "section body") for t in all_terms}
+        in_title = {t: pack.rows_matching(t, ids, "title") for t in all_terms}
         for rank, h in enumerate(hits):
-            text_cov = sum(idf[t] for t in terms if h.rowid in in_text[t]) / idf_sum
-            title_cov = sum(idf[t] for t in terms if h.rowid in in_title[t]) / idf_sum
+            text_cov = sum(idf[t] for t in all_terms if h.rowid in in_text[t]) / idf_sum
+            title_cov = sum(idf[t] for t in all_terms if h.rowid in in_title[t]) / idf_sum
             score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * weight(pack)
             scored.append((score, h, pack))
     scored.sort(key=lambda x: -x[0])

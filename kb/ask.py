@@ -27,8 +27,10 @@ def format_sources(hits: list[Hit], max_words: int = 300) -> str:
 
 
 def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None,
-                   about: str | None = None, self_question: bool = False) -> list[dict]:
-    system = SYSTEM_PROMPT + (f"\n\nABOUT YOU (current, accurate):\n{about}" if about else "")
+                   about: str | None = None, self_question: bool = False, urgent: bool = False) -> list[dict]:
+    from . import safety
+    system = SYSTEM_PROMPT + (f"\n\n{safety.PROMPT}" if urgent else "") \
+        + (f"\n\nABOUT YOU (current, accurate):\n{about}" if about else "")
     if self_question:
         user = (f"This question is about you, OffLM. Answer it from ABOUT YOU; the sources below are "
                 f"OffLM's manual, cite them only for how-to steps.\n\nSOURCES:\n\n{format_sources(hits)}"

@@ -108,30 +108,52 @@ def _chat_json(messages: list[dict], model: str, url: str) -> str:
     return "".join(llm.chat_stream(messages, model=model, base_url=url, temperature=0, timeout=60))
 
 
-def choose(question: str, packs: list, model: str, url: str, history: list[dict] | None = None,
-           max_packs: int = 4) -> list | None:
-    """Return the packs to search (a subset of ``packs``), or None to search them all."""
-    if len(packs) <= 2:
-        return None  # nothing worth choosing between
-    lines = "\n".join(f"- {p.name}: {describe(p)}" for p in packs)
+TERMS_PROMPT = """Also list 4 to 8 extra search words a good source would use for this question:
+synonyms, the technical names, related terms (e.g. for "fridge food in a power cut":
+refrigerator, power outage, perishable, food safety, spoil). Single words or short phrases."""
+
+
+def plan(question: str, packs: list, model: str, url: str, history: list[dict] | None = None,
+         pick: bool = True, expand: bool = False, max_packs: int = 4) -> tuple[list | None, list[str]]:
+    """One short model call that picks packs and/or suggests extra search terms.
+    Returns (chosen packs or None, extra terms)."""
+    pick = pick and len(packs) > 2
+    if not pick and not expand:
+        return None, []
     earlier = [m["content"] for m in (history or []) if m.get("role") == "user"][-2:]
     context = ("Earlier questions in this conversation: " + " | ".join(earlier) + "\n") if earlier else ""
-    messages = [{"role": "system", "content": ROUTER_PROMPT},
-                {"role": "user", "content": f"SOURCES:\n{lines}\n\n{context}QUESTION: {question}\n/no_think"}]
+    if pick:
+        system = ROUTER_PROMPT + ("\n" + TERMS_PROMPT + '\nReply with JSON only, like {"packs": ["name1"], "terms": ["word"]}.'
+                                  if expand else "")
+        lines = "\n".join(f"- {p.name}: {describe(p)}" for p in packs)
+        user = f"SOURCES:\n{lines}\n\n{context}QUESTION: {question}\n/no_think"
+    else:
+        system = ("You help search an offline library. " + TERMS_PROMPT
+                  + '\nReply with JSON only, like {"terms": ["word1", "word2"]}.')
+        user = f"{context}QUESTION: {question}\n/no_think"
     try:
-        raw = _chat_json(messages, model, url)
+        raw = _chat_json([{"role": "system", "content": system}, {"role": "user", "content": user}], model, url)
     except Exception:
-        return None
+        return None, []
     raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.S)
     match = re.search(r"\{.*\}", raw, re.S)
     try:
-        names = json.loads(match.group(0))["packs"] if match else []
-    except (ValueError, KeyError, TypeError):
-        names = []
-    by_name = {p.name.lower(): p for p in packs}
+        data = json.loads(match.group(0)) if match else {}
+    except (ValueError, TypeError):
+        data = {}
     chosen = []
-    for n in names if isinstance(names, list) else []:
-        p = by_name.get(str(n).strip().lower())
-        if p is not None and p not in chosen:
-            chosen.append(p)
-    return chosen[:max_packs] or None
+    if pick:
+        by_name = {p.name.lower(): p for p in packs}
+        for n in data.get("packs") or [] if isinstance(data.get("packs"), list) else []:
+            p = by_name.get(str(n).strip().lower())
+            if p is not None and p not in chosen:
+                chosen.append(p)
+    terms = [str(t).strip() for t in (data.get("terms") or []) if isinstance(data.get("terms"), list) and str(t).strip()][:8] \
+        if expand else []
+    return (chosen[:max_packs] or None), terms
+
+
+def choose(question: str, packs: list, model: str, url: str, history: list[dict] | None = None,
+           max_packs: int = 4) -> list | None:
+    """Return the packs to search (a subset of ``packs``), or None to search them all."""
+    return plan(question, packs, model, url, history, pick=True, expand=False, max_packs=max_packs)[0]

@@ -62,6 +62,43 @@ class AuthTests(unittest.TestCase):
         self.assertFalse(_authorized("Basic !!!notbase64", "x"))
 
 
+class UiScriptTests(unittest.TestCase):
+    def test_page_script_has_no_syntax_errors(self):
+        """A single stray character in ui.html's script breaks the whole app."""
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js not installed")
+        html = (ROOT / "kb" / "ui.html").read_text(encoding="utf-8")
+        script = html[html.rindex("<script>") + 8: html.rindex("</script>")]
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as f:
+            f.write(script)
+        try:
+            r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        finally:
+            Path(f.name).unlink()
+
+
+class SafetyTests(unittest.TestCase):
+    def test_urgent_questions_detected(self):
+        from kb.safety import is_urgent
+        for q in ("How do I stop heavy bleeding from a cut?", "How do I do CPR on an adult?",
+                  "Is it safe to run a generator in the garage? carbon monoxide?", "My child swallowed bleach",
+                  "I smell gas in the kitchen", "What are the warning signs of a heart attack?"):
+            self.assertTrue(is_urgent(q), q)
+        for q in ("What is the capital of Australia?", "How do I bake bread without yeast?",
+                  "How do I change a flat tire?", "How does compound interest work?"):
+            self.assertFalse(is_urgent(q), q)
+
+    def test_safety_prompt_added(self):
+        from kb import ask
+        msgs = ask.build_messages("bleeding", [], urgent=True)
+        self.assertIn("SAFETY MODE", msgs[0]["content"])
+        self.assertNotIn("SAFETY MODE", ask.build_messages("bread", [])[0]["content"])
+
+
 class ChunkTests(unittest.TestCase):
     def test_long_text_is_split(self):
         text = "\n\n".join(" ".join(["word"] * 120) + "." for _ in range(10))

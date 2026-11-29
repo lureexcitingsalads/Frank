@@ -35,7 +35,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import doctor, embed, evaluate, library, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import doctor, embed, evaluate, library, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -230,6 +230,14 @@ class App:
         return self.builder.enqueue_task("eval:run", "Quality tests" + (" (automatic, after update)" if automatic else ""),
                                          job, yields=automatic)
 
+    def start_compare(self, model: str | None = None) -> bool:
+        model = model or self.model
+        def job(log):
+            c = evaluate.run_compare(self, model, log)
+            best = max(c["rows"], key=lambda r: (r["pass_rate"], -r["avg_seconds"]))
+            return True, f"Best here: {best['variant']['name']} ({best['pass_rate']}%, {best['avg_seconds']}s per answer)"
+        return self.builder.enqueue_task("eval:compare", "Compare search settings", job)
+
     def _eval_after_update(self) -> None:
         try:
             evaluate.AFTER_UPDATE_MARKER.unlink()
@@ -260,6 +268,9 @@ class App:
         cur = st["current"] if st["current"] and st["current"]["id"] == "eval:run" else None
         return {"latest": r, "history": hist, "tests": len(evaluate.load_tests()),
                 "auto_after_update": bool(settings.load().get("auto_test_after_update")),
+                "query_expansion": bool(settings.load().get("query_expansion")),
+                "compare": evaluate.latest_compare(),
+                "compare_markdown": evaluate.compare_markdown(evaluate.latest_compare()) if evaluate.latest_compare() else "",
                 "running": cur, "queued": any(j["id"] == "eval:run" for j in st["queue"]),
                 "markdown": evaluate.to_markdown(r) if r else ""}
 
@@ -638,15 +649,17 @@ class App:
         return [p for p in self.packs if p.name in wanted]
 
     def search(self, question: str, names: list[str] | None, k: int = 6, packs=None,
-               boost: dict[str, float] | None = None) -> list[Hit]:
+               boost: dict[str, float] | None = None, extra_terms: list[str] | None = None) -> list[Hit]:
         with self.lock:
             chosen = packs if packs is not None else self.select(names)
-            return retrieve.search(chosen, question, k=k, embedder=self.embedder, boost=boost)
+            return retrieve.search(chosen, question, k=k, embedder=self.embedder, boost=boost,
+                                   extra_terms=extra_terms)
 
     PICK_BOOST = 1.35  # how strongly the model's picks are preferred
 
     def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
-                      history: list[dict] | None = None, k: int = 6) -> tuple[list[Hit], dict]:
+                      history: list[dict] | None = None, k: int = 6,
+                      expand: bool | None = None) -> tuple[list[Hit], dict]:
         """Search every enabled pack, preferring the ones the model picks.
 
         Picks are a preference, not a filter: a wrong pick (a generator question
@@ -661,17 +674,20 @@ class App:
             hits = self.search(question, None, k=k, packs=[help_pack]) if help_pack else []
             return hits, info
         boost = {}
-        if auto and enabled:
-            chosen = router.choose(question, enabled, model, self.url, history)
-            if chosen and [p.name for p in chosen] == ["offlm-help"]:
-                info.update(self=True, packs=["offlm-help"])
-                return self.search(question, None, k=k, packs=[help_pack]), info
-            if chosen:
-                info["packs"] = [p.name for p in chosen]
-                boost = {p.name: self.PICK_BOOST for p in chosen}
+        if expand is None:
+            expand = bool(settings.load().get("query_expansion"))
+        chosen, terms = (router.plan(question, enabled, model, self.url, history, pick=auto, expand=expand)
+                         if enabled else (None, []))
+        info["terms"] = terms
+        if chosen and [p.name for p in chosen] == ["offlm-help"]:
+            info.update(self=True, packs=["offlm-help"])
+            return self.search(question, None, k=k, packs=[help_pack]), info
+        if chosen:
+            info["packs"] = [p.name for p in chosen]
+            boost = {p.name: self.PICK_BOOST for p in chosen}
         # OffLM's own manual only answers questions about OffLM (or when the model picks it).
         searched = [p for p in enabled if p.name != "offlm-help" or p.name in boost]
-        hits = self.search(question, None, k=k, packs=searched or enabled, boost=boost)
+        hits = self.search(question, None, k=k, packs=searched or enabled, boost=boost, extra_terms=terms)
         info["used"] = list(dict.fromkeys(h.pack for h in hits))
         return hits, info
 
@@ -947,6 +963,13 @@ def make_handler(app: App, password: str | None = None):
                     return self._json(evaluate.add_test(q, expect))
                 if act == "remove":
                     return self._json({"ok": evaluate.remove_test(str(req.get("id", "")))})
+                if act == "compare":
+                    return self._json({"queued": app.start_compare(req.get("model"))})
+                if act == "query_expansion":
+                    data = settings.load()
+                    data["query_expansion"] = bool(req.get("on"))
+                    settings.save(data)
+                    return self._json({"ok": True})
                 if act == "auto_after_update":
                     data = settings.load()
                     data["auto_test_after_update"] = bool(req.get("on"))
@@ -983,13 +1006,15 @@ def make_handler(app: App, password: str | None = None):
                 hits, info = app.routed_search(question, req.get("packs") or None, model,
                                                auto=req.get("auto", True) is not False, history=history)
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
+                info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
-                                                  self_question=info.get("self", False))
+                                                  self_question=info.get("self", False),
+                                                  urgent=info.get("urgent", False))
                 stream = llm.chat_stream(messages, model=model, base_url=app.url)
                 for piece in ask_mod.strip_thinking(stream):
                     send("token", piece)

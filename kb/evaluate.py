@@ -31,6 +31,8 @@ CATALOG = Path(__file__).with_name("catalog.json")
 FEEDBACK = settings.DATA_ROOT / "offlm-feedback.jsonl"
 AFTER_UPDATE_MARKER = settings.DATA_ROOT / "runtime" / "eval-after-update.json"
 
+# Rule for questions.json: an expected fact may only be added or changed with an authority
+# that states it (recorded in "authority"), never to make a particular answer pass.
 JUDGE_PROMPT = """You grade answers from an offline assistant that must answer from the numbered SOURCES.
 Be strict and brief. Reply with JSON only:
 {"grounded": 1-5, "helpful": 1-5, "sources_relevant": 1-5, "verdict": "good" | "ok" | "bad",
@@ -142,22 +144,35 @@ def suggest_sources(gaps: list[dict], installed: list[str]) -> list[dict]:
 
 
 # -- running ------------------------------------------------------------------------
-def run(app, model: str, log=print, only: list[str] | None = None, label: str = "") -> dict:
+VARIANTS = [
+    {"name": "A: model picks packs (current)", "pick": True, "expand": False},
+    {"name": "B: picks packs + adds search words", "pick": True, "expand": True},
+    {"name": "C: no model step (fastest)", "pick": False, "expand": False},
+]
+
+
+def run(app, model: str, log=print, only: list[str] | None = None, label: str = "",
+        variant: dict | None = None, save_dir: Path | None = None) -> dict:
     tests = [t for t in load_tests() if not only or t["id"] in only]
     from . import updater
-    report = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": model, "label": label,
+    report = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": model, "label": label, "variant": variant,
               "version": updater.current_version().get("sha", "?"), "packs": [p.name for p in app.packs],
               "results": []}
     for i, t in enumerate(tests, 1):
         log(f"[{i}/{len(tests)}] {t['q']}")
         start = time.time()
-        hits, info = app.routed_search(t["q"], None, model, auto=True)
+        hits, info = app.routed_search(t["q"], None, model,
+                                       auto=variant["pick"] if variant else True,
+                                       expand=variant["expand"] if variant else None)
         t_search = time.time() - start
         try:
             about = app.self_description(None, model) if hasattr(app, "self_description") else None
+            from . import safety
             answer = "".join(ask.strip_thinking(llm.chat_stream(ask.build_messages(t["q"], hits, about=about,
-                                                                                   self_question=info.get("self", False)),
-                                                                model=model, base_url=app.url)))
+                                                                                   self_question=info.get("self", False),
+                                                                                   urgent=safety.is_urgent(t["q"]) and not info.get("self")),
+                                                                model=model, base_url=app.url,
+                                                                temperature=0, seed=42)))
         except llm.LLMUnavailable as e:
             raise RuntimeError(f"The answer model isn't reachable ({e}). Fix 'Model server' in the health check.")
         t_answer = time.time() - start - t_search
@@ -173,7 +188,9 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
                 missing_facts.append("names of installed packs")
         cited = bool(re.search(r"\[\d+\]", answer)) or t.get("self", False)
         g = judge(t["q"], hits, answer, model, app.url)
-        passed = ok_facts and pack_ok and cited and (g is None or g.get("verdict") != "bad")
+        # Pass/fail is decided by plain checks only. The model-judge grades its own model's
+        # answers, so it is shown as advice ("concerns"), not used to pass or fail.
+        passed = ok_facts and pack_ok and cited
         gap = (not hits) or (g and g.get("sources_relevant", 5) <= 2) or not ok_facts
         report["results"].append({
             "id": t["id"], "q": t["q"], "topic": t.get("topic", ""), "origin": t["origin"], "passed": passed,
@@ -197,7 +214,7 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
     }
     gaps = [{"q": r["q"], "missing": (r["judge"] or {}).get("missing", "")} for r in res if r["gap"]]
     report["suggestions"] = suggest_sources(gaps, report["packs"])
-    prev = latest()
+    prev = latest() if save_dir is None else None
     if prev:
         before = {r["id"]: r["passed"] for r in prev["results"]}
         report["compare"] = {
@@ -207,10 +224,61 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
             "newly_failing": [r["q"] for r in res if before.get(r["id"]) is True and not r["passed"]],
             "newly_passing": [r["q"] for r in res if before.get(r["id"]) is False and r["passed"]],
         }
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False),
+    out_dir = save_dir or RESULTS
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(report, indent=1, ensure_ascii=False),
                                                                      encoding="utf-8")
     return report
+
+
+COMPARE_DIR = RESULTS / "compare"
+
+
+def run_compare(app, model: str, log=print, variants: list[dict] | None = None) -> dict:
+    """Run the same tests with different search settings, to measure which is better here."""
+    variants = variants or VARIANTS
+    rows = []
+    for v in variants:
+        log(f"=== {v['name']}")
+        r = run(app, model, lambda line: log(f"{v['name'][:2]} {line}"), variant=v, save_dir=COMPARE_DIR / "runs")
+        res = r["results"]
+        rows.append({"variant": v, **r["summary"],
+                     "avg_search_seconds": round(sum(x["search_seconds"] for x in res) / (len(res) or 1), 1),
+                     "passed_ids": [x["id"] for x in res if x["passed"]], "all_ids": [x["id"] for x in res],
+                     "questions": {x["id"]: x["q"] for x in res}})
+    base = set(rows[0]["passed_ids"])
+    for row in rows[1:]:
+        mine = set(row["passed_ids"])
+        row["gained"] = [row["questions"][i] for i in row["all_ids"] if i in mine - base]
+        row["lost"] = [row["questions"][i] for i in row["all_ids"] if i in base - mine]
+    result = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": model, "rows": rows}
+    COMPARE_DIR.mkdir(parents=True, exist_ok=True)
+    (COMPARE_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False),
+                                                                         encoding="utf-8")
+    return result
+
+
+def latest_compare() -> dict | None:
+    files = sorted(COMPARE_DIR.glob("*.json"), reverse=True) if COMPARE_DIR.exists() else []
+    for p in files:
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def compare_markdown(c: dict) -> str:
+    lines = [f"# OffLM settings comparison {c['time']} (model {c['model']})",
+             "| setting | passed | pass rate | seconds per answer | of which search |", "|---|---|---|---|---|"]
+    for r in c["rows"]:
+        lines.append(f"| {r['variant']['name']} | {r['passed']}/{r['tests']} | {r['pass_rate']}% | "
+                     f"{r['avg_seconds']} | {r['avg_search_seconds']} |")
+    for r in c["rows"][1:]:
+        if r.get("gained") or r.get("lost"):
+            lines.append(f"\n**{r['variant']['name']}** vs A: gained {len(r.get('gained', []))}, lost {len(r.get('lost', []))}")
+            lines += [f"- + {q}" for q in r.get("gained", [])] + [f"- − {q}" for q in r.get("lost", [])]
+    return "\n".join(lines)
 
 
 def history() -> list[Path]:
@@ -250,7 +318,7 @@ def to_markdown(r: dict) -> str:
         if not x["pack_ok"]:
             why.append("wrong pack")
         if j.get("verdict") == "bad":
-            why.append("judge: bad")
+            why.append("judge concern (advisory)")
         lines.append(f"\n### {x['q']}\n- why: {', '.join(why) or '?'}"
                      f"\n- picked: {', '.join(x['looked_in']) or 'none'} · sources from: {', '.join(x.get('used') or []) or '-'}"
                      f"\n- top sources: {'; '.join(x['sources'][:3]) or 'none'}"

@@ -72,6 +72,32 @@ class RouterTests(unittest.TestCase):
         self.assertEqual([p.name for p in router.choose("git undo", self.packs, "m", self.url)],
                          ["programming-starter"])
 
+    def test_query_expansion_finds_source_without_shared_words(self):
+        from kb import packs as packs_mod
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "src").mkdir()
+            (d / "src" / "pack.json").write_text('{"name": "prep"}', encoding="utf-8")
+            (d / "src" / "a.md").write_text("# Refrigerator food safety\n\nDuring a power failure a closed "
+                                            "refrigerator keeps perishable food safe for about 4 hours.", encoding="utf-8")
+            packs_mod.build(str(d / "src"), str(d / "prep.kbpack"))
+            p = retrieve.load_packs(d)
+            try:
+                self.assertEqual(retrieve.search(p, "fridge blackout?"), [])  # no shared words
+                hits = retrieve.search(p, "fridge blackout?", extra_terms=["refrigerator", "power failure", "perishable"])
+                self.assertEqual(hits[0].title, "Refrigerator food safety")
+            finally:
+                for x in p:
+                    x.close()
+
+    def test_plan_returns_packs_and_terms_in_one_call(self):
+        FakeRouterLLM.reply = '{"packs": ["enwiki"], "terms": ["refrigerator", "power outage"]}'
+        FakeRouterLLM.seen.clear()
+        chosen, terms = router.plan("fridge blackout", self.packs, "m", self.url, pick=True, expand=True)
+        self.assertEqual(([p.name for p in chosen], terms), (["enwiki"], ["refrigerator", "power outage"]))
+        self.assertEqual(len(FakeRouterLLM.seen), 1)
+        self.assertIn("extra search words", FakeRouterLLM.seen[0]["messages"][0]["content"])
+
     def test_bad_reply_means_search_everything(self):
         FakeRouterLLM.reply = "I don't know"
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))

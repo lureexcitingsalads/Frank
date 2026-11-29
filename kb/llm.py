@@ -22,11 +22,12 @@ class LLMUnavailable(RuntimeError):
 
 def chat_stream(
     messages: list[dict], model: str = DEFAULT_MODEL, base_url: str = DEFAULT_URL,
-    temperature: float = 0.2, timeout: float = 600,
+    temperature: float = 0.2, timeout: float = 600, seed: int | None = None,
 ) -> Iterator[str]:
-    body = json.dumps(
-        {"model": model, "messages": messages, "stream": True, "temperature": temperature}
-    ).encode()
+    payload = {"model": model, "messages": messages, "stream": True, "temperature": temperature}
+    if seed is not None:
+        payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
         data=body,
