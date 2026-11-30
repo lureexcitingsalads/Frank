@@ -314,3 +314,13 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - Zimgit archives are PDF collections. The knots source archive contains 11 PDFs but its installed pack has zero documents/chunks. Root cause unconfirmed; inspect a small PDF sample for selectable text before deciding whether to rebuild or archive.
 - Flag likely malformed NREL URLs in emergency-core SOURCES.json (www.nlr.gov); validate before changing source metadata.
 - Portable read-only inventory tool now exists at tools/source_audit_inventory.py.
+
+
+
+### Targeted content audit — findings and next actions (2026-11-30)
+- WikiMed has 98.82% exact normalized title overlap with enwiki (60,519/61,241); title overlap only. A/B retrieval test is required before any change.
+- Money/Quant Stack Exchange contains substantial cross-posted question chunks (24/40 sampled same-title pairs share at least one exact chunk); keep answer/community context distinct.
+- Zimgit collections share repeated PDF passages and bundled Bootstrap/template assets; importer currently indexes at least one `.handlebars` template as text. Add source-path/type filtering and fixtures before rebuilds.
+- Empty knots pack is a stale build: its Nov 28 build predates Nov 29 commit `1f29f98` adding PDF ingestion. Capped current-importer test extracted 9 PDFs plus one template; one PDF unreadable, one scanned/no-text. Build a full candidate only after importer filtering and full extraction accounting.
+- Starter packs are explicitly samples, each only 2 docs, but weight 1.2. A/B test excluding/downweighting; retain source files.
+- No production changes. Detailed report and action order in FRANK_SOURCE_AUDIT.md.

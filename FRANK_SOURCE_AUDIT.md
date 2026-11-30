@@ -131,3 +131,65 @@ The emergency-core `SOURCES.json` records three NREL PDF URLs as `www.nlr.gov` (
 ### Reproducibility
 
 A portable copy of the read-only inventory utility was added at `tools/source_audit_inventory.py`; its project root is derived from the script location. It passed Python bytecode compilation. Detailed diagnostics remain in the locally ignored diagnostics directory.
+
+
+
+## Targeted content-level audit — 2026-11-30
+
+### WikiMed versus the full English Wikipedia dump
+
+The installed pack named `enwikipedia-zim` is specifically **WikiMed Medical Encyclopedia**, sourced from `wikipedia_en_medicine_maxi_2026-10.zim` (61,243 documents, 451,779 chunks). It is not a second general-purpose Wikipedia snapshot.
+
+A bounded SQLite title join compared all 61,241 distinct lower-case WikiMed titles with the 6,805,225-document `enwiki` pack. **60,519 WikiMed titles also occur in enwiki (98.82%)**. This is a strong duplicate-coverage signal, but title identity does not establish passage identity or equivalent editorial content. WikiMed may still be useful as a curated medical-only subset, and its ZIM source may preserve media/page structure not represented by the enwiki text dump.
+
+**Recommendation:** do not delete WikiMed. Test retrieval on medical queries with both packs enabled, then with each source independently, measuring answer-relevant passages, ranking, and latency. If enwiki already supplies equivalent medical text and WikiMed adds no retrieval benefit, consider retaining WikiMed as an optional curated collection rather than default search input. Keep it available for offline browsing if its media/page experience is valuable.
+
+### Stack Exchange cross-posts and same-title candidates
+
+A targeted exact normalized chunk-hash comparison was run only within same-title document pairs:
+
+- Money Stack Exchange vs Quant Stack Exchange: 40 shared title keys; 24 of 40 document pairs contained at least one identical normalized chunk. Sample titles include municipal revenue bonds, CDOs before the 2007 crisis, trading costs and market timing. This is consistent with questions cross-posted between communities. Identical question chunks do not mean identical answers; preserve both communities and their separate answers/metadata.
+- DIY Stack Exchange vs Mechanics Stack Exchange: 11 shared title keys; 2 of 12 document-pair comparisons had an identical chunk. Examples include a weed-whacker question and a head-rest ratchet identification question. Treat as cross-post candidates, not pack-level duplicates.
+- DIY Stack Exchange vs iFixit: 4 shared title keys; no exact normalized chunk overlap in the sampled pairs. Similar titles represent different content types.
+
+### Zimgit collections: repeated PDF content and irrelevant web assets
+
+Same-title chunk-hash checks found:
+
+- Food for Preppers vs Post Disaster Resource Library: 17/17 same-title document pairs had at least one identical normalized chunk. The shared set includes repeated PDF material and bundled Bootstrap source-map/assets.
+- Medical Library vs Post Disaster Resource Library: 17/17 same-title pairs had at least one identical normalized chunk, including the same `Knots (1).pdf` / “Encyclopedia of Knots” material and a wilderness-medicine PDF, plus bundled web assets.
+- Food for Preppers vs Medical Library: 12/12 shared title pairs had exact chunk overlap; these are predominantly repeated web-framework assets.
+
+The ZIM importer currently indexes some non-reference assets as documents. In the knots test pack, `display_rows.handlebars` was indexed as a text document. Shared Bootstrap `.map` files and templates are also appearing as repeated titles/chunks. These files are retrieval noise, not useful offline knowledge.
+
+**Recommendation:** improve the importer’s inclusion rules for Nautilus/PDF collections so it indexes actual documents under `files/` (PDF/EPUB/TXT as applicable) and excludes templates, JavaScript/CSS source maps, bundled assets and other implementation files. Add fixture tests for both allowed document types and rejected assets before rebuilding any collection. Exact duplicate PDFs across collections should be represented once in the searchable index only if the original collection/source provenance remains attached; otherwise keep both and suppress duplicate retrieval results rather than deleting source files.
+
+### Knots pack root cause: confirmed stale build, not empty source
+
+The knots ZIM archive contains 11 PDFs. Its installed empty pack was built on 2026-11-28, according to the historical build log. Git history shows the PDF/EPUB/text ingestion feature was added to `kb/zim.py` in commit `1f29f98` on 2026-11-29. The current importer therefore post-dates the failed/empty build.
+
+A **10-document test build into the ignored diagnostics folder only** used the current importer, with one worker and a 10-document cap. It produced a temporary 851,968-byte pack containing 9 PDFs and 1 non-document template, with 436 chunks. The importer reported one damaged/protected PDF and one scanned/no-text PDF. Several PDFs emitted malformed-coordinate warnings from pypdf but still yielded selectable text. This confirms the current importer can extract most of the knots archive; it does not prove the full collection will produce only those 9 searchable PDFs, because the test was capped at 10 indexed documents.
+
+**Recommendation:** treat `zimgit-knots.kbpack` as a stale failed build candidate. Before rebuilding, fix/test the importer asset filter, run a bounded complete count-only extraction pass to inventory every PDF outcome, then build to a separate candidate pack and compare document titles/chunk counts. Keep the existing empty pack untouched until the candidate passes validation and rollback is ready.
+
+### Sample packs
+
+The two starter packs contain only 2 documents each (7 mechanical chunks; 6 programming chunks), and both manifests explicitly label them as samples. Both have weight 1.2. The material is concise and generally useful as onboarding/example content, but it is not a substitute for sourced technical references and its elevated weight could make sample text disproportionately influential in retrieval.
+
+**Recommendation:** test the effect of excluding or lowering the weight of these packs against the retrieval regression set. Prefer disabling them from default search while retaining the files as examples, if no regression occurs. Do not delete them.
+
+### Audit limits
+
+- The WikiMed comparison was an exact normalized title join, not a full-text duplicate comparison.
+- The Stack Exchange checks compared a bounded set of same-title document pairs and counted shared normalized chunk hashes; this does not establish full-document duplication.
+- Zimgit overlap checks were limited to same-title document pairs. No full corpus semantic-deduplication run was performed.
+- A follow-up attempt to compare full chunk bodies for individual WikiMed/enwiki pages was stopped because the unindexed title lookups would require repeated large-table scans. No result is claimed for exact WikiMed/enwiki passage duplication.
+- All content audits were read-only. The only generated pack was a capped test artifact in the ignored diagnostics directory; it was removed after verification. No production pack or source was changed.
+
+### Proposed action order
+
+1. Add ZIM importer fixtures/rules to exclude non-document assets while preserving supported document formats.
+2. Re-test the knots importer on the entire source archive into a candidate pack; validate every skipped PDF and document provenance.
+3. Run retrieval A/B tests for WikiMed versus enwiki, and for the two sample packs enabled versus disabled/downweighted.
+4. Review Zimgit exact duplicate PDF relationships and preserve provenance if consolidating retrieval.
+5. Only then propose any pack switch, re-index, backup and regression release.
