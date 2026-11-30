@@ -333,3 +333,59 @@ These are observed local timings from a small, cache-sensitive sample, not a sta
 - Reproduction script: `diagnostics/source-audit-20261130/run_full_ask_medical_ab.py`.
 - The test harness instantiated the app while the live server was already holding `frank-help.kbpack`. App startup attempted its normal help-pack refresh because the documentation had changed, but Windows denied replacement of the locked pack. The existing help pack remained in place, no `.partial` file remained, and the medical test completed. The live Frank server was not stopped or restarted.
 - This is a three-question medical diagnostic, not a clinical validation or broad answer-quality benchmark.
+
+
+## Isolated medical specialist-first + passage-dedup prototype — 2026-11-30
+
+### Scope and safety boundary
+
+Built and evaluated an ignored diagnostics-only prototype. No production retrieval code, router, settings, pack weights, enabled-pack list, source pack, or live server process was changed. The prototype searches a focused specialist set first for clinical/first-aid questions, falls back to the broad library when specialist evidence is incomplete, and suppresses exact duplicate passage bodies before filling the final six slots. Nonclinical questions that merely mention medicine (art, tax, business, licensing, legal/financial context) bypass the specialist route.
+
+### Retrieval design and regression cases
+
+- Specialist candidates: WikiMed (enwikipedia-zim), zimgit-medicine, zimgit-post-disaster, emergency-core, and enwikibooks-zim.
+- Fallback is triggered by fewer than six unique specialist candidates, fewer than three of the top 12 embedding similarities at or above 0.55, less than 40% coverage of core query terms in the first six, or any core query term with zero frequency across specialist packs.
+- Exact deduplication uses Unicode NFKC normalization, case folding and whitespace normalization of the complete passage body. It does not collapse merely similar passages or distinct sections from the same document.
+- Four isolated unit tests passed: exact cross-pack duplicate removal, retention of different passages, top-six refill, and nonclinical-mention routing.
+- Ten fixed questions covered burns, dehydration, antibiotics, medical history, an unsupported/unknown condition, art, medical-business taxation, diesel troubleshooting, home Wi-Fi, and compound interest.
+- The art query correctly bypassed medical retrieval and returned Frida Kahlo/painting sources from enwiki. The medical-corporation tax query correctly bypassed specialist retrieval and returned Canadian corporate-tax sources. Diesel, Wi-Fi and compound-interest queries stayed on broad search.
+
+### Cold retrieval timings
+
+Each timing arm used fresh Pack objects and a fresh embedding cache. Specialist-first was measured independently before a separate cold all-enabled search; both required the actual Smart embedding reranker.
+
+| Clinical query | Specialist first | All enabled, cold | Observed ratio |
+|---|---:|---:|---:|
+| Thermal burn | 0.985 s | 10.788 s | 10.95× |
+| Severe dehydration | 0.694 s | 5.892 s | 8.49× |
+| Antibiotic appropriateness | 0.543 s | 2.028 s | 3.73× |
+| Medical education in ancient Egypt | 0.704 s | 7.210 s | 10.24× |
+| **Mean** | **0.732 s** | **6.480 s** | **8.86×** |
+
+These are local observations from four queries, not a performance guarantee. A deliberately unsupported query ("xenodermal syndrome") triggered broad fallback because the core term was absent from the specialist packs; the combined specialist-plus-broad path took 1.911 s versus 1.540 s for the broad-only baseline in that run. Fallback has a modest extra cost and must be measured on a larger sample.
+
+### What improved
+
+- The four in-scope medical questions used specialist-only retrieval and returned relevant passages without searching the 29-million-chunk enwiki index.
+- On the 24-candidate pools, exact duplicate removal eliminated 4 burn, 4 dehydration and 2 antibiotic duplicates before top-six selection; medical-history and the three ordinary general-knowledge pools had no exact body duplicates to remove; the business-context pool removed one additional duplicate.
+- The fallback test demonstrated that a missing topic term can force a broad search instead of allowing weak specialist coverage to masquerade as sufficient evidence.
+- Nonclinical false positives were avoided. Specialist-only search for the Frida Kahlo question had returned unrelated medical/psychology passages; broad search returned the actual Frida Kahlo article first. The tax question likewise needed broad corporate-tax material.
+
+### Critical end-to-end answer-quality regression
+
+Three additional prototype Ask answers were generated with Qwen3:8B using the normal evidence/safety prompt and the prototype's six deduplicated passages. This is a small answer-generation check, not clinical validation.
+
+- **Thermal burn:** the specialist result set included an older Adventist first-aid passage recommending prolonged cold-pack/iced-water treatment. The generated answer promoted cold water and a one-hour cold-pack recommendation, added unsupported claims (including snow blindness as a burn referral criterion), and mixed incompatible advice. The earlier all-enabled answer was less detailed but did not make those same cold-pack recommendations.
+- **Severe dehydration:** the prototype answer elevated context-specific IV-fluid and pediatric malnutrition protocols into a generic answer, including normal saline at 20 mL/kg and weight-based maintenance-fluid calculations. These details are not suitable as generic first-aid instructions. The earlier baseline also contained unsupported clinical precision (including capillary-refill wording), so neither answer passes.
+- **Antibiotics:** the prototype again generalized a 7–10 day course even though the retrieved antimicrobial-resistance passage says duration depends on infection and patient factors. This remains an answer-grounding failure.
+
+**Conclusion:** retrieval speed and passage diversity improved, but specialist-first retrieval did not improve end-to-end medical answer safety. It exposed how old/context-specific material can dominate a focused result set and be confidently generalized by the answer model. Deduplication is a promising independent retrieval improvement; the specialist-first route is not ready for production until source authority, publication date, jurisdiction, audience, and supersession are represented and used in ranking/answer synthesis. Do not promote either change from this prototype.
+
+### Artifacts
+
+- Main retrieval comparison and unit-test results: diagnostics/autonomous/retrieval-prototype-v2-20261130.json
+- Independent cold timing: diagnostics/autonomous/retrieval-prototype-cold-timing-20261130.json
+- Full Ask answer comparison: diagnostics/autonomous/retrieval-prototype-ask-answers-20261130.json
+- Reproduction scripts: diagnostics/source-audit-20261130/run_retrieval_prototype_v2.py, run_retrieval_prototype_cold_timing.py, and run_retrieval_prototype_ask_answers.py
+- Full repository suite after the experiment: 90 tests passed in 34.85 s. Four prototype-specific unit tests also passed.
+- git diff --check passed; working tree was clean before documentation updates. Live Frank remained listening on port 8765 under PID 19772.

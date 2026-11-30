@@ -354,3 +354,10 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - All-enabled router picks were inconsistent for medical questions. Picks are preferences, not filters; all enabled packs are still searched. A medical specialist-first stage plus broader fallback is worth prototyping.
 - Answer generation still introduced unsupported medical precision (e.g., capillary-refill threshold and generic antibiotic duration). Need source-grounding regression tests; embedding relevance is not a truth/clinical-safety check.
 - Retain both packs; no production code/settings/packs changed. See FRANK_SOURCE_AUDIT.md and raw results in diagnostics/autonomous/full-ask-medical-ab-20261130.json.
+
+
+### Medical retrieval prototype — completed, not promoted (2026-11-30)
+- Isolated prototype showed an 8.86× mean cold-search speedup across four clinical queries and removed exact duplicate passages before top-six selection. Ten-query checks covered medical, nonclinical false positives, broad fallback and general knowledge.
+- End-to-end Ask checks exposed unsafe generalization of old/context-specific burn and dehydration instructions, plus unsupported antibiotic duration. Retrieval relevance and deduplication are not source-quality or clinical-safety validation.
+- **Hold production promotion.** Next prerequisite is source-quality/provenance work: authority, publication/revision date, jurisdiction, intended population, supersession and conflict metadata must influence medical retrieval and answer grounding. Preserve broad fallback. Do not solve this by simply disabling enwiki or making WikiMed authoritative.
+- No production code/settings/packs changed. Full findings and artifact paths are in FRANK_SOURCE_AUDIT.md.
