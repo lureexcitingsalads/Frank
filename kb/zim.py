@@ -1,4 +1,4 @@
-﻿"""Turn a Kiwix ``.zim`` file into a knowledge pack.
+"""Turn a Kiwix ``.zim`` file into a knowledge pack.
 
 Kiwix (https://library.kiwix.org) publishes offline copies of Wikipedia,
 Stack Exchange sites, iFixit, WikiMed, Project Gutenberg, developer docs and
@@ -50,7 +50,7 @@ def profile(name: str) -> dict:
     if host.endswith(_SE_HOSTS):
         return {"kind": "stackexchange", "pack": host.replace(".com", "").replace(".net", ""),
                 "include": r"^questions/\d+/", "site": f"https://{host}/",
-                "license": "CC BY-SA â€” Stack Exchange contributors"}
+                "license": "CC BY-SA — Stack Exchange contributors"}
     parts = name.lower().split("_")
     if parts[0] in _WIKIMEDIA and len(parts) > 1:
         proj, lang = parts[0], parts[1]
@@ -59,7 +59,7 @@ def profile(name: str) -> dict:
         pack = f"{lang}{proj}" + (f"-{'-'.join(flavour)}" if flavour else "") + "-zim"
         return {"kind": "wikimedia", "pack": pack, "include": None,
                 "site": f"https://{lang}.{proj}.org/wiki/",
-                "license": "CC BY-SA â€” Wikimedia contributors"}
+                "license": "CC BY-SA — Wikimedia contributors"}
     return {"kind": "generic", "pack": re.sub(r"[^a-z0-9.\-]+", "-", host).strip("-") or "zim",
             "include": None, "site": None, "license": ""}
 
@@ -68,7 +68,6 @@ def profile(name: str) -> dict:
 _W: dict = {}
 
 # Documents inside ZIMs (Kiwix "nautilus" collections store PDFs, EPUBs etc. under files/).
-DOC_TYPES = {"application/pdf": "pdf", "application/epub+zip": "epub", "text/plain": "text"}
 DOC_EXT = {".pdf": "pdf", ".epub": "epub", ".txt": "text"}
 
 
@@ -248,8 +247,8 @@ def ingest(
                     break
             if done % 20000 == 0:
                 rate = done / max(1e-9, time.time() - start)
-                print(f"\r  {done:,}/{total:,} entries Â· {writer.n_docs:,} pages kept Â· "
-                      f"{writer.n_chunks:,} chunks Â· {rate:,.0f}/s", end="", file=sys.stderr, flush=True)
+                print(f"\r  {done:,}/{total:,} entries · {writer.n_docs:,} pages kept · "
+                      f"{writer.n_chunks:,} chunks · {rate:,.0f}/s", end="", file=sys.stderr, flush=True)
         if pool:
             pool.terminate()
         print(file=sys.stderr)
