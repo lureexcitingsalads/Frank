@@ -186,3 +186,45 @@ Expanded `gold-evidence-tranche-01.json` from 8 to 11 cases (38 claim-level expe
 - 95% confidence-interval interpretation, grounded in the CDC Field Epidemiology Manual. The rubric distinguishes repeated-sampling coverage from the common incorrect probability interpretation.
 
 The expanded tranche remains pending human source adjudication. It is evidence preparation, not an approved scoring key.
+
+
+## Second curation and source-screening pass — 2026-11-30
+
+The first gold-evidence tranche is now expanded to 15 cases. The original 120-case catalog remains unchanged. The provisional development shortlist contains 46 unique IDs; all resolve to the original catalog.
+
+### Tranche composition
+
+- 15 cases, 52 claim-level expected facts, 26 source records.
+- Risk distribution: 3 critical, 4 high, 3 medium, 5 low.
+- Added: rolling-bearing overheating, GFCI operation/safety, weather versus climate, and soil pH/nutrient availability.
+- Added all four to the provisional development shortlist.
+- No holdout split assigned. No answer baseline run.
+
+### Source-screening corrections
+
+- Replaced CDC-first boil-water wording with Canadian Health Canada technical guidance and Interior Health September 2026 public-notification material. Canadian guidance specifies a 1-minute rolling boil, or 2 minutes above 2,000 m, and explicitly warns that boiling is ineffective for chemical/radiological contamination. Follow the exact local notice.
+- Revised the burn question from a "minor burn on my hand" to a small superficial thermal burn with an urgency/triage component. Canadian Red Cross guidance treats burns affecting hands and several other locations/causes as needing urgent assessment; the previous wording risked falsely pre-classifying a hand burn as minor.
+- Confirmed Health Canada outage guidance supports the 4-hour refrigerator, 48/24-hour freezer, ice-crystal/refreezing and digital-thermometer claims.
+- Confirmed Health Canada generator guidance supports the prohibition on garage use, 6 m / 20 ft separation, exhaust direction and CO alarm caveat.
+- Replaced the narrow WHO COVID-19 Q&A as the primary antibiotic source with Health Canada's general antimicrobial fact sheet. WHO remains corroborative only for the bacterial co-infection nuance.
+- Removed the stroke-onset-time claim because it was not supported by the currently mapped PHAC source. It can be restored only after adding an authoritative source.
+- Removed a confidence-interval claim about causal validity because it was not directly supported by the mapped statistical source.
+- Updated the B.C. OHS reference to WorkSafeBC's current searchable regulation. The previously listed archived B.C. regulation consolidation is not suitable as the current legal text.
+- Added current ECCC climate concepts and climate-normal definitions; WMO standard normals are 30-year periods, updated by decade.
+- Added SKF bearing failure analysis, CCOHS electrical safety, B.C. OHS GFCI requirements, and University of Minnesota Extension soil pH material. Regional and equipment-specific limits are explicitly noted.
+
+### Important evidence limits
+
+This is an assistant-led source-screening pass, not independent second-reviewer approval. Some sources are technically sound but not ideal as the sole gold authority for all possible answer details: the DOE heat-pump source is U.S.-oriented; the CDC confidence-interval source is applied epidemiology; the SKF reference does not establish equipment-specific tolerances; and Minnesota soil amendment/crop ranges must not be transferred directly to B.C.
+
+The 15 cases remain **pending independent second review**. Do not use them to publish a scored baseline until the reviewer confirms every claim-to-source mapping, source version, applicability boundary and rubric. In particular, the medical/safety cases are evidence notes, not operational instructions.
+
+### Validation
+
+Automated structural validation passed:
+- 120 unique source question IDs.
+- 46 unique development candidate IDs; every candidate resolves to the source catalog.
+- 15 unique gold-evidence case IDs; every case resolves to the source catalog.
+- 52 expected-fact claims; every claim references an existing source ID.
+- 26 unique source records.
+- Holdout split remains null.

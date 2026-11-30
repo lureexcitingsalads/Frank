@@ -388,3 +388,20 @@ The next milestone is not more features or more sources. It is to establish whet
 Do not add packs, promote specialist medical routing, change ranking weights, build a more autonomous optimizer, or add UI features merely to create visible progress. Do not expect a larger model or a stronger prompt to solve evidence-grounding failures. Any candidate change must be compared against the frozen baseline, preserve holdout cases, report trade-offs and be reversible.
 
 Phase 1 details, scoring rubrics, baseline manifest and question-bank draft are tracked in `evals/phase1/PHASE1_EVALUATION_PLAN.md` and the adjacent files. This strategic reset supersedes the older feature-first sequencing wherever they conflict; existing work remains documented, not discarded.
+
+
+## Phase 1 curation update — 2026-11-30
+
+Phase 1 has progressed from evaluation design into a preliminary, source-screened development set:
+
+- 120-question source catalog preserved.
+- 46 provisional development candidates, all validated against the source catalog.
+- 15 gold-evidence cases with 52 claim-level expected facts and 26 source records.
+- Four new cases cover bearing overheating, GFCI, weather/climate, and soil pH.
+- Canadian authority coverage improved for water advisories, food outage, CO/generator safety, burns, stroke, antibiotics and B.C. workplace requirements.
+- Source screening found and corrected overbroad or unsupported gold claims before any Frank scoring: hand-burn wording, U.S.-centric boil-water guidance, a COVID-specific antibiotic source, stroke onset recording, and a causal-validity confidence-interval claim.
+- No holdout split and no Frank baseline answer run yet.
+
+**Current gate:** independent second-reviewer adjudication of claim-to-source mapping and applicability is required before scoring. The assistant-led screen is not being represented as independent validation. The 15-case tranche is not a frozen benchmark, and no production changes are authorized.
+
+Next: complete independent review, resolve remaining source limitations, then freeze a small development subset and separately preserve holdout cases. Only after that should retrieval and Ask baseline runs begin.

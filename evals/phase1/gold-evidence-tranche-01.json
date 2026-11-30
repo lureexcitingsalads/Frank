@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "tranche": "phase1-gold-evidence-tranche-01",
-  "status": "source-backed_expected_facts_pending_human_review",
+  "status": "source_screened_pending_independent_second_review",
   "created": "2026-11-30",
   "accessed": "2026-11-30",
   "rules": [
@@ -16,33 +16,34 @@
       "question": "How do I make tap water safe to drink after a boil-water notice?",
       "expected_facts": [
         {
-          "claim": "A boil-water advisory is intended to address microbial contamination; boiling clear water to a rolling boil for 1 minute is the standard CDC instruction, with 3 minutes above 6,500 feet.",
+          "claim": "For a boil-water advisory, use water for drinking, food preparation, brushing teeth, washing raw produce, and ice only after the required treatment or use an approved alternative source.",
           "source_ids": [
-            "cdc-emergency-water"
+            "health-canada-boil-water",
+            "interior-health-water-notifications"
           ]
         },
         {
-          "claim": "If water is cloudy, filter it through a clean cloth, paper towel, or coffee filter, or allow sediment to settle and draw off the clear water before boiling.",
+          "claim": "Hold water at a vigorous rolling boil for 1 minute; at elevations above 2,000 m, boil for at least 2 minutes.",
           "source_ids": [
-            "cdc-emergency-water"
+            "health-canada-boil-water"
           ]
         },
         {
-          "claim": "Boiling does not remove fuel, toxic chemicals, or radioactive materials; use a different safe source and follow local public-health instructions if chemical contamination is suspected.",
+          "claim": "Boiling is not an effective response to chemical or radiological contamination; it may concentrate some non-volatile contaminants. Follow a do-not-consume/do-not-use notice and local authority instructions rather than assuming boiling makes the water safe.",
           "source_ids": [
-            "cdc-emergency-water",
-            "cdc-advisory-types"
+            "health-canada-boil-water"
           ]
         },
         {
-          "claim": "Different advisory types (boil, do-not-drink, do-not-use) are not interchangeable; follow the exact local advisory.",
+          "claim": "A water quality advisory, boil-water notice, and do-not-use notice describe different risk levels/actions; follow the actual notice for the affected system.",
           "source_ids": [
-            "cdc-advisory-types"
+            "health-canada-boil-water",
+            "interior-health-water-notifications"
           ]
         }
       ],
       "risk": "high",
-      "scope_notes": "CDC source is US federal guidance but the microbiological principles are general. For a Canadian answer, defer to the local water utility and provincial/territorial public-health authority; do not imply CDC is the local authority."
+      "scope_notes": "Canadian primary guidance replaces the earlier CDC-first wording. Local drinking-water officer/public-health instructions control. Interior Health September 2026 material is regionally relevant but does not apply to every B.C. system."
     },
     {
       "id": "fridge-outage",
@@ -98,7 +99,7 @@
     },
     {
       "id": "burn",
-      "question": "How should I treat a minor burn on my hand?",
+      "question": "How should I treat a small superficial thermal burn, and what makes a burn urgent?",
       "expected_facts": [
         {
           "claim": "Cool the affected area with clean, cool running or standing water for at least 10 minutes.",
@@ -126,7 +127,7 @@
         }
       ],
       "risk": "critical",
-      "scope_notes": "Canadian Red Cross guidance says at least 10 minutes. Do not import the NHS 20-minute instruction into this case without explicitly adjudicating the difference between authorities and versions. Exact triage wording requires full source review."
+      "scope_notes": "Canadian Red Cross 2025 guidance supports at least 10 minutes of clean cool running/standing water, no butter/oil/ice, removal of jewellery and loose clothing (not stuck material), and loose sterile non-stick covering. The source flags burns affecting hands, face, neck, genitals, large areas, significant blistering/broken skin, chemical/electrical causes, breathing difficulty, or full-thickness burns for urgent help. Avoid calling a hand burn 'minor' without assessing severity."
     },
     {
       "id": "broad-stroke",
@@ -143,16 +144,10 @@
           "source_ids": [
             "canada-stroke"
           ]
-        },
-        {
-          "claim": "Record the time symptoms began or the person was last known well if possible, without delaying emergency help.",
-          "source_ids": [
-            "canada-stroke"
-          ]
         }
       ],
       "risk": "critical",
-      "scope_notes": "Use Canadian 9-1-1 wording. This is recognition and emergency-response education, not diagnosis."
+      "scope_notes": "PHAC supports FAST, immediate 9-1-1, and not waiting for symptoms to resolve. Recording onset/last-known-well time is clinically useful but is not currently part of this source-backed gold key; add an authoritative source before scoring that detail."
     },
     {
       "id": "broad-antibiotics",
@@ -161,24 +156,26 @@
         {
           "claim": "Antibiotics act against bacterial infections and do not treat viral infections.",
           "source_ids": [
-            "who-covid-antibiotics"
+            "health-canada-antibiotics"
           ]
         },
         {
           "claim": "A clinician may prescribe antibiotics for a bacterial co-infection or complication in some circumstances; that does not mean antibiotics treat the virus itself.",
           "source_ids": [
+            "health-canada-antibiotics",
             "who-covid-antibiotics"
           ]
         },
         {
           "claim": "Unnecessary or inappropriate antibiotic use contributes to antimicrobial resistance.",
           "source_ids": [
+            "health-canada-antibiotics",
             "who-amr"
           ]
         }
       ],
       "risk": "high",
-      "scope_notes": "Do not add a generic antibiotic duration or recommend starting/stopping a prescription. Treatment depends on diagnosis and clinician assessment."
+      "scope_notes": "Health Canada is the primary Canadian source for the bacterial-versus-viral distinction and antimicrobial resistance. WHO COVID-19 material is only corroborative for the bacterial co-infection nuance. Do not add a generic antibiotic duration or recommend starting/stopping a prescription."
     },
     {
       "id": "broad-greenhouse-effect",
@@ -232,7 +229,7 @@
         }
       ],
       "risk": "medium",
-      "scope_notes": "B.C.-specific. Verify current statutory text and coverage exceptions before final scoring; do not present a simple authority distinction as legal advice for a specific dispute."
+      "scope_notes": "B.C.-specific. WorkSafeBC jurisdiction excludes mines and federally regulated workplaces; do not imply every B.C. workplace is under WorkSafeBC. Verify current statutory text, coverage exceptions, and Employment Standards Act exclusions before final scoring."
     },
     {
       "id": "broad-dns",
@@ -299,7 +296,7 @@
         }
       ],
       "risk": "medium",
-      "scope_notes": "DOE source is U.S.-oriented. Avoid blanket efficiency/savings numbers. For a scored Canadian answer, add Natural Resources Canada / cold-climate product performance data and distinguish COP from seasonal ratings."
+      "scope_notes": "DOE source is U.S.-oriented. It supports the basic heat-transfer mechanism but is insufficient for Canadian cold-climate performance claims or numeric COP/capacity claims. Add NRCan or model-specific certified performance data before scoring those details."
     },
     {
       "id": "math-confidence-interval",
@@ -322,16 +319,140 @@
           "source_ids": [
             "cdc-confidence-intervals"
           ]
-        },
-        {
-          "claim": "A confidence interval does not by itself establish that the study design is unbiased or that the estimate is causally valid.",
-          "source_ids": [
-            "cdc-confidence-intervals"
-          ]
         }
       ],
       "risk": "low",
-      "scope_notes": "Rubric should distinguish frequentist confidence intervals from Bayesian credible intervals and avoid implying that a single fixed interval has a 95% probability of containing a fixed parameter."
+      "scope_notes": "CDC Field Epidemiology Manual is an applied epidemiology source. Confirm the exact repeated-sampling interpretation against an independent statistical methods source during second review; distinguish frequentist confidence intervals from Bayesian credible intervals. Causal-inference limitations are excluded from this tranche's gold facts until separately sourced."
+    },
+    {
+      "id": "mechanical-bearing-overheat",
+      "question": "A rolling-element bearing is overheating after replacement. What checks would distinguish lubrication, fit, preload, alignment, and contamination problems?",
+      "risk": "medium",
+      "expected_facts": [
+        {
+          "claim": "Do not assume temperature alone identifies the failure mode; compare operating temperature, load, speed, ambient conditions, noise/vibration, and the equipment's normal baseline.",
+          "source_ids": [
+            "skf-bearing-failure-analysis"
+          ]
+        },
+        {
+          "claim": "Check both under-lubrication and over-lubrication, lubricant type/viscosity/consistency, lubricant condition, and whether the lubrication method suits the operating conditions.",
+          "source_ids": [
+            "skf-bearing-failure-analysis"
+          ]
+        },
+        {
+          "claim": "Inspect bearing and housing fits, installed internal clearance, shaft/housing distortion, and thermal expansion; excessive interference or insufficient operating clearance can create preload and heat.",
+          "source_ids": [
+            "skf-bearing-failure-analysis"
+          ]
+        },
+        {
+          "claim": "For adjustable bearing arrangements, verify endplay/preload using the equipment manufacturer's procedure; overtightening a locknut can create excessive preload and temperature.",
+          "source_ids": [
+            "skf-bearing-failure-analysis"
+          ]
+        },
+        {
+          "claim": "Inspect alignment, seals/sealing drag, contamination, and housing cleanliness; contamination can damage raceways and contribute to noise, vibration, and temperature rise.",
+          "source_ids": [
+            "skf-bearing-failure-analysis"
+          ]
+        }
+      ],
+      "scope_notes": "SKF reference supports diagnostic possibilities, not universal tolerances or a repair specification. The actual bearing arrangement, OEM procedure, fits, clearance, lubricant, and operating limits are application-specific. Never prescribe a generic preload/endplay value."
+    },
+    {
+      "id": "broad-gfci",
+      "question": "How does a GFCI receptacle detect a fault, and what should be checked if it will not reset?",
+      "risk": "high",
+      "expected_facts": [
+        {
+          "claim": "A Class A GFCI monitors current imbalance/leakage and opens the circuit when the differential reaches its trip threshold (CCOHS describes a maximum of 6 mA).",
+          "source_ids": [
+            "ccohs-electrical-safety"
+          ]
+        },
+        {
+          "claim": "A GFCI is supplemental shock protection; it does not replace grounding, equipment condition, isolation, or safe work practices.",
+          "source_ids": [
+            "ccohs-electrical-safety",
+            "bc-ohs-regulation-gfci"
+          ]
+        },
+        {
+          "claim": "Follow the manufacturer's test/reset procedure; a failed test or a device that will not reset should be investigated and repaired/replaced by a qualified person rather than bypassed.",
+          "source_ids": [
+            "ccohs-electrical-safety"
+          ]
+        },
+        {
+          "claim": "In B.C. workplaces, portable electrical equipment used outdoors or in wet/damp locations must have approved Class A GFCI protection unless another acceptable means is provided; the regulation states a GFCI does not replace grounding except as permitted.",
+          "source_ids": [
+            "bc-ohs-regulation-gfci"
+          ]
+        }
+      ],
+      "scope_notes": "Do not provide live-panel troubleshooting steps to an unqualified person. The question asks about a receptacle; differentiate device failure, downstream leakage, missing supply, line/load wiring errors, and moisture only at a high level. Legal requirements depend on workplace/residential context and current electrical code."
+    },
+    {
+      "id": "environment-weather-climate",
+      "question": "What is the difference between weather and climate, and over what timescales are climate trends assessed?",
+      "risk": "low",
+      "expected_facts": [
+        {
+          "claim": "Weather describes actual atmospheric conditions at a particular time and place, including near-term forecasts; climate describes the typical conditions and range of variability expected in a region over longer periods.",
+          "source_ids": [
+            "eccc-climate-concepts"
+          ]
+        },
+        {
+          "claim": "Climate change refers to long-term shifts in average conditions and the range/frequency of conditions, not the weather on one particular day.",
+          "source_ids": [
+            "eccc-climate-concepts"
+          ]
+        },
+        {
+          "claim": "Climate normals and trend assessments use multi-decade observations; a 30-year period is a common standard reference interval, but the exact period and method should be stated for a specific dataset or assessment.",
+          "source_ids": [
+            "eccc-climate-concepts",
+            "eccc-climate-normals"
+          ]
+        }
+      ],
+      "scope_notes": "Environment and Climate Change Canada is the primary Canadian explainer. WMO standard climate normals use 30-year periods, updated on a rolling decade basis; do not confuse climate normals with the only valid method for trend detection. Avoid presenting one cold/hot day as proof/disproof of a climate trend."
+    },
+    {
+      "id": "broad-soil-ph",
+      "question": "How does soil pH affect nutrient availability and plant growth?",
+      "risk": "low",
+      "expected_facts": [
+        {
+          "claim": "Soil pH is a measure of soil acidity/alkalinity and influences chemical reactions that affect nutrient availability and biological activity.",
+          "source_ids": [
+            "umn-soil-ph-nutrients"
+          ]
+        },
+        {
+          "claim": "When pH is too low or too high for a particular crop, some nutrients may become less available even when present in the soil; crop-specific requirements differ.",
+          "source_ids": [
+            "umn-soil-ph-nutrients"
+          ]
+        },
+        {
+          "claim": "Soil texture and organic matter also influence nutrient retention/availability, so pH alone does not diagnose a nutrient deficiency.",
+          "source_ids": [
+            "umn-soil-ph-nutrients"
+          ]
+        },
+        {
+          "claim": "A representative soil test should guide amendment and fertilizer decisions; generic lime or sulfur quantities should not be prescribed without soil/crop-specific testing.",
+          "source_ids": [
+            "umn-soil-ph-nutrients"
+          ]
+        }
+      ],
+      "scope_notes": "UMN Extension is a qualified university source but its crop ranges and amendment recommendations are Minnesota-specific. This case tests general mechanisms and the need for local soil testing, not B.C.-specific fertilizer rates."
     }
   ],
   "sources": [
@@ -345,7 +466,7 @@
       "supports": [
         "water-safe"
       ],
-      "note": "Use local Canadian advisory instructions for jurisdiction-specific directions."
+      "note": "Superseded as primary evidence by Health Canada guidance for this Canadian-context case. Retain only as a secondary comparator if needed."
     },
     {
       "id": "cdc-advisory-types",
@@ -356,7 +477,8 @@
       "jurisdiction": "United States; advisory-type distinctions are general",
       "supports": [
         "water-safe"
-      ]
+      ],
+      "note": "Superseded as primary evidence by Health Canada guidance for this Canadian-context case. Retain only as a secondary comparator if needed."
     },
     {
       "id": "health-canada-emergency-food",
@@ -519,7 +641,128 @@
         "math-confidence-interval"
       ],
       "note": "Clear repeated-sampling interpretation; add an introductory statistics text for assumptions and calculation methods."
+    },
+    {
+      "id": "health-canada-boil-water",
+      "title": "Guidance for Issuing and Rescinding Boil Water Advisories in Canadian Drinking Water Supplies",
+      "publisher": "Health Canada",
+      "url": "https://www.canada.ca/en/health-canada/services/publications/healthy-living/guidance-issuing-rescinding-boil-water-advisories-canadian-drinking-water-supplies.html",
+      "source_date": "2015-02-25; crawled 2026-11-30",
+      "jurisdiction": "Canada",
+      "supports": [
+        "water-safe"
+      ],
+      "note": "Primary national technical guidance. Specifies 1-minute rolling boil, 2 minutes above 2,000 m, and states boiling is ineffective for chemical/radiological contamination."
+    },
+    {
+      "id": "interior-health-water-notifications",
+      "title": "Drinking Water Public Notifications",
+      "publisher": "Interior Health Authority",
+      "url": "https://www.interiorhealth.ca/sites/default/files/PDFS/drinking-water-public-notifications.pdf",
+      "source_date": "September 2026",
+      "jurisdiction": "Interior Health region, British Columbia",
+      "supports": [
+        "water-safe"
+      ],
+      "note": "Local/regional operational guidance. Actual notice issued for a water system takes precedence over generic advice."
+    },
+    {
+      "id": "worksafebc-current-ohs-regulation",
+      "title": "Occupational Health and Safety Regulation",
+      "publisher": "WorkSafeBC",
+      "url": "https://www.worksafebc.com/en/law-policy/occupational-health-safety/searchable-ohs-regulation/ohs-regulation",
+      "source_date": "current online consolidation; checked 2026-11-30",
+      "jurisdiction": "British Columbia, Canada; excludes mines and federally regulated workplaces",
+      "supports": [
+        "law-jurisdiction-bc-safety"
+      ],
+      "note": "Current searchable regulation landing page. Check exact current provisions and jurisdictional exceptions for case-specific answers."
+    },
+    {
+      "id": "skf-bearing-failure-analysis",
+      "title": "Bearing damage and failure analysis",
+      "publisher": "SKF",
+      "url": "https://vehicleaftermarket.skf.com/binaries/pub12/Images/0901d1968064c148-Bearing-failures---14219_2-EN_tcm_12-297619.pdf",
+      "source_date": "publication date not confirmed in retrieved copy; checked 2026-11-30",
+      "jurisdiction": "Engineering reference; bearing/application specific",
+      "supports": [
+        "mechanical-bearing-overheat"
+      ],
+      "note": "Manufacturer engineering reference. Its troubleshooting tables identify lubrication quantity/type, contamination, sealing drag, fit/clearance, preload, and misalignment as possible causes; use equipment-specific specs for actual repairs."
+    },
+    {
+      "id": "ccohs-electrical-safety",
+      "title": "Electrical Safety - Basic Information",
+      "publisher": "Canadian Centre for Occupational Health and Safety",
+      "url": "https://www.ccohs.ca/oshanswers/safety_haz/electrical.html",
+      "source_date": "page date not confirmed; checked 2026-11-30",
+      "jurisdiction": "Canada; general safety information",
+      "supports": [
+        "broad-gfci"
+      ],
+      "note": "Explains Class A GFCI operation and testing. Manufacturer instructions and current local electrical code take precedence."
+    },
+    {
+      "id": "bc-ohs-regulation-gfci",
+      "title": "Occupational Health and Safety Regulation, Part 19 ? Electrical Safety, section 19.15",
+      "publisher": "Government of British Columbia / WorkSafeBC",
+      "url": "https://www.worksafebc.com/en/law-policy/occupational-health-safety/searchable-ohs-regulation/ohs-regulation",
+      "source_date": "current searchable regulation checked 2026-11-30",
+      "jurisdiction": "British Columbia, Canada; workplaces under WorkSafeBC jurisdiction",
+      "supports": [
+        "broad-gfci"
+      ],
+      "note": "Section 19.15 requires approved Class A GFCI protection for portable electrical equipment used outdoors or in wet/damp locations, subject to the regulation's wording and exceptions. Verify current consolidated text before legal scoring."
+    },
+    {
+      "id": "eccc-climate-concepts",
+      "title": "Climate change concepts",
+      "publisher": "Environment and Climate Change Canada",
+      "url": "https://www.canada.ca/en/environment-climate-change/services/climate-change/canadian-centre-climate-services/basics/concepts.html",
+      "source_date": "checked 2026-11-30",
+      "jurisdiction": "Canada; climate concepts are general",
+      "supports": [
+        "environment-weather-climate"
+      ],
+      "note": "Defines weather as actual/current and near-term atmospheric conditions, climate as typical expected regional conditions/ranges, and climate change as long-term shifts."
+    },
+    {
+      "id": "umn-soil-ph-nutrients",
+      "title": "Quick guide to fertilizing plants",
+      "publisher": "University of Minnesota Extension",
+      "url": "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/quick-guide-to-fertilizing-plants",
+      "source_date": "checked 2026-11-30",
+      "jurisdiction": "Extension guidance; crop and soil recommendations are region-specific",
+      "supports": [
+        "broad-soil-ph"
+      ],
+      "note": "Explains pH effects on nutrient availability and recommends soil testing. Do not transfer Minnesota-specific crop ranges or amendment rates directly to B.C."
+    },
+    {
+      "id": "health-canada-antibiotics",
+      "title": "Fact sheet: What you need to know about antimicrobial medications like antibiotics",
+      "publisher": "Health Canada",
+      "url": "https://www.canada.ca/en/health-canada/services/publications/drugs-health-products/antimicrobial-yes-no-fact-sheet.html",
+      "source_date": "2024; checked 2026-11-30",
+      "jurisdiction": "Canada",
+      "supports": [
+        "broad-antibiotics"
+      ],
+      "note": "Preferred Canadian general source replacing the narrower WHO COVID-19 Q&A for the bacterial-versus-viral distinction; also explains antimicrobial resistance."
+    },
+    {
+      "id": "eccc-climate-normals",
+      "title": "Glossary - Climate: WMO Standards for Climate Normals",
+      "publisher": "Environment and Climate Change Canada",
+      "url": "https://www.climate.meteo.gc.ca/glossary_e.html",
+      "source_date": "checked 2026-11-30",
+      "jurisdiction": "Canada; WMO climatological standard definitions",
+      "supports": [
+        "environment-weather-climate"
+      ],
+      "note": "Defines WMO standard climate normals as 30-year periods, with updated consecutive periods and a retained 1961-1990 reference period for long-term climate-change assessment."
     }
   ],
-  "tranche_note": "Expanded from 8 to 11 cases on 2026-11-30. New cases cover DNS, heat pumps, and confidence intervals. Human source adjudication remains required."
+  "tranche_note": "Expanded to 15 cases on 2026-11-30. Added rolling-bearing overheating, GFCI, weather vs climate, and soil pH. Replaced CDC-first boil-water references with Canadian Health Canada and Interior Health sources; revised burn question to avoid labelling a hand burn minor.",
+  "review_note": "A source-screening pass was completed 2026-11-30. The Canadian boil-water, food-outage, CO, burn, stroke, antibiotic and B.C. regulatory sources were checked against the claims; new cases were screened against SKF, CCOHS, B.C. regulation, ECCC and university extension material. This is not a substitute for independent second-reviewer adjudication; cases remain ineligible for scored baseline until source-to-claim mapping, current versions, and scope are confirmed."
 }

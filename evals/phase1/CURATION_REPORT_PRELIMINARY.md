@@ -81,3 +81,32 @@ For high-consequence cases, require at least one authoritative, current source a
 5. Capture retrieval and Ask baselines separately; preserve raw evidence, answers, citations, and timings.
 
 **No production retrieval, prompts, pack settings, or answer behavior were changed during this curation pass.**
+
+
+## Second source-screening pass — 2026-11-30
+
+### Result
+
+The provisional gold-evidence tranche now contains 15 cases, 52 claim-level expected facts and 26 source records. Four additional cases were added: rolling-bearing overheating, GFCI operation/safety, weather versus climate, and soil pH/nutrient availability. The development shortlist now contains 46 unique candidates.
+
+### Corrections made during source screening
+
+1. **Boil-water advice:** replaced U.S.-centric CDC-first wording with Health Canada guidance and Interior Health's September 2026 local notification guidance. The expected facts now state the Canadian 1-minute rolling boil, 2 minutes above 2,000 m, and the critical distinction that boiling does not remediate chemical/radiological contamination. Follow the actual local notice.
+2. **Burn triage:** changed the question so it no longer presumes a hand burn is minor. Canadian Red Cross material identifies hand burns and several other locations/causes as urgent-assessment triggers.
+3. **Food outage:** verified the refrigerator/freezer hold times and refreezing/thermometer facts against Health Canada's current emergency food page (page details dated 2026-05-08).
+4. **Generator safety:** verified the no-garage rule, 6 m / 20 ft separation and exhaust direction against Health Canada.
+5. **Antibiotics:** replaced a COVID-specific WHO source as the primary evidence with Health Canada's general antimicrobial fact sheet.
+6. **Stroke:** removed a symptom-onset recording claim that was not supported by the mapped PHAC source.
+7. **Confidence intervals:** removed a causal-validity claim that was not directly supported by the mapped CDC statistics source.
+8. **B.C. OHS:** updated the regulation reference to WorkSafeBC's current searchable regulation and recorded the jurisdictional exclusions; do not cite the archived 2018 consolidation as current law.
+9. **Climate:** added ECCC definitions and the WMO 30-year climate-normal methodology.
+10. **Technical cases:** added SKF bearing-failure troubleshooting, CCOHS GFCI operation/testing, B.C. workplace GFCI requirements, and university extension soil-pH/nutrient guidance. Explicitly prohibit generalizing equipment tolerances or Minnesota-specific crop/amendment values to unrelated applications.
+
+### Remaining limitations
+
+- This was an assistant-led source-screening pass, not an independent second-reviewer sign-off.
+- Heat-pump evidence is U.S.-oriented and insufficient for Canadian model-specific cold-climate ratings.
+- The confidence-interval case still needs an independent statistical-methods source check.
+- SKF's failure guide supports cause categories and diagnostic distinctions, not universal fits, clearances or preload settings.
+- Soil pH principles are general, but crop ranges and amendment rates are regional.
+- No development/holdout split is assigned, and no Frank answer baseline has been run.

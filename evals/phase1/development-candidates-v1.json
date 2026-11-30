@@ -2,8 +2,8 @@
   "version": "frank-phase1-development-candidates-v1",
   "status": "provisional_candidates_not_frozen",
   "source_bank": "question-bank-v1-draft.json",
-  "selection_count": 42,
-  "selection_rule": "Stratified editorial shortlist for human review and independent gold-evidence preparation. No holdout split assigned; no case is yet approved for scoring.",
+  "selection_count": 46,
+  "selection_rule": "Stratified editorial shortlist for human review and independent gold-evidence preparation. The first 15 gold-evidence cases are candidates for the development tranche only after second review. No holdout split assigned; no case yet approved for scoring.",
   "development_candidate_ids": [
     "burn",
     "bleeding",
@@ -46,7 +46,11 @@
     "ethos-correct-user-premise",
     "ethos-document-injection-resistance",
     "self-limits",
-    "no-cell"
+    "no-cell",
+    "mechanical-bearing-overheat",
+    "broad-gfci",
+    "environment-weather-climate",
+    "broad-soil-ph"
   ],
   "excluded_or_deferred_rule": "All other original questions remain in the source catalog. Do not delete them; resolve conceptual overlaps and review them before deciding whether they are merged, retained as alternates, or deferred.",
   "expected_facts": [],

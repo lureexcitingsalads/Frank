@@ -1123,3 +1123,20 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - No production retrieval, ranking, pack configuration, prompts, or answer behavior changed.
 
 - Expanded the first gold-evidence tranche from 8 to 11 cases (38 expected-fact claims; 16 source records), adding DNS (IETF RFC 1034/1035), air-source heat pumps (U.S. DOE, with model/climate caveats), and confidence intervals (CDC Field Epidemiology Manual). All remain pending human review; no score run or production change.
+
+
+## 2026-11-30 — Phase 1 second curation and source-screening pass
+
+- Expanded the gold-evidence tranche to 15 cases, 52 expected-fact claims and 26 source records.
+- Added four cases: `mechanical-bearing-overheat`, `broad-gfci`, `environment-weather-climate`, and `broad-soil-ph`. Preserved the original question-bank IDs; validation caught and corrected an initially mistyped bearing case ID before commit.
+- Expanded the provisional development shortlist from 42 to 46 unique candidate IDs. All resolve to the original 120-question catalog.
+- Replaced CDC-first boil-water evidence with Health Canada and Interior Health sources; corrected elevation threshold to 2,000 m and explicitly separated microbial boil-water notices from chemical/radiological do-not-consume/do-not-use notices.
+- Revised the burn case wording so it does not label a hand burn as minor; Canadian Red Cross source flags hands and other conditions for urgent assessment.
+- Verified Health Canada power-outage food and generator safety claims against current pages.
+- Replaced the COVID-specific WHO source as the primary antibiotic reference with Health Canada's general antimicrobial guidance.
+- Removed two unsupported expected facts: recording stroke onset time (not supported by the mapped PHAC page) and a confidence-interval causal-validity statement (not directly supported by the mapped CDC source).
+- Updated B.C. OHS source metadata to the current WorkSafeBC searchable regulation; archived legal consolidations are not current authority.
+- Added ECCC/WMO climate-normal, SKF bearing, CCOHS GFCI, B.C. OHS GFCI and university extension soil-pH sources.
+- Automated validation passed: 120 original IDs, 46 valid candidate IDs, 15 valid gold case IDs, 52 expected-fact claims, 26 unique source records; no unresolved source references; no holdout split.
+- No production code, retrieval settings, prompts, packs, or live Frank process changed. No baseline answer run.
+- Independent second-reviewer adjudication remains a prerequisite before scoring. Detailed decisions and caveats are in `evals/phase1/PHASE1_EVALUATION_PLAN.md` and `CURATION_REPORT_PRELIMINARY.md`.

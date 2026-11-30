@@ -396,3 +396,22 @@ Three additional prototype Ask answers were generated with Qwen3:8B using the no
 The isolated medical retrieval prototype established a key design constraint for future source curation: source relevance is not source authority, and a fast specialist result set can be less safe if old or context-specific instructions are presented without their intended population, date, jurisdiction or clinical setting. Before source specialization is promoted, Frank needs source-level authority/freshness/applicability metadata, conflict visibility, and claim-level grounding. Preserve conflicting sources with context; do not resolve them by majority vote or silently privilege a specialist pack.
 
 This finding helped trigger the Phase 1 reliability reset. The immediate work is to freeze a baseline and build an independent evaluation framework; the next evidence-intelligence phase will define how authority, revision date, intended population, jurisdiction, supersession and rights are represented and used. No medical routing or deduplication prototype was promoted.
+
+
+## Phase 1 gold-evidence source-screening pass — 2026-11-30
+
+The Phase 1 evaluation bank was source-screened and expanded without changing production retrieval or answer behaviour.
+
+- The original catalog remains 120 questions; the provisional shortlist is 46 valid IDs.
+- The gold-evidence tranche now has 15 cases, 52 claim-level expected facts and 26 source records.
+- Canadian source preference was improved for water advisories, food outage, CO/generator safety, burns, stroke, antibiotics and B.C. workplace law.
+- The water-safe case now uses Health Canada technical guidance and Interior Health's September 2026 notification material. Key distinctions: 1-minute rolling boil (2 minutes above 2,000 m); chemical/radiological contamination is not made safe by boiling; follow the actual local notice.
+- The burn question no longer assumes a hand burn is minor. The Canadian Red Cross source identifies burns involving hands and other specified circumstances as requiring urgent help.
+- Antibiotic facts now use Health Canada's general antimicrobial medication fact sheet as the primary source rather than relying on a COVID-specific WHO Q&A.
+- A stroke onset-time expected fact and a causal-validity confidence-interval expected fact were removed because the mapped sources did not directly support them.
+- The B.C. OHS source now points to WorkSafeBC's current searchable regulation. An archived consolidation was explicitly flagged as unsuitable for current legal claims.
+- New evidence cases use SKF's bearing failure guide, CCOHS electrical safety, B.C. OHS GFCI provisions, ECCC climate concepts/WMO normals, and University of Minnesota Extension soil pH material. Scope restrictions prevent transfer of model-specific fits/preloads or regional crop recommendations.
+- Remaining source-quality limitations are explicit: heat-pump evidence is U.S.-oriented; the confidence-interval case needs an independent statistics source check; SKF does not provide universal repair settings; soil amendment values are regional.
+- This is an assistant-led source-screening pass, not independent second-reviewer approval. The tranche is not yet eligible for scored baseline use.
+
+No production source packs, indexes, router, ranking weights, prompts, settings, or live server process were modified. See `evals/phase1/gold-evidence-tranche-01.json` for the case-level evidence map.
