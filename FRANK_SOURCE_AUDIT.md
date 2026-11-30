@@ -237,3 +237,50 @@ A separate PDF inventory identified the two omissions:
 - `files/Knots (7).pdf` — 76 pages, zero pages with selectable text. It appears image/scanned-only; indexing would require OCR, which Frank currently does not perform.
 
 The remaining nine PDFs have selectable text and are in the candidate. The original archive remains intact.
+
+
+## Retrieval A/B tests: WikiMed, enwiki and starter packs — 2026-11-30
+
+### Test design
+Ran two bounded retrieval comparisons using the installed, currently enabled packs (25 packs):
+- WikiMed pack: `enwikipedia-zim`, 451,779 chunks.
+- General English Wikipedia: `enwiki`, 29,657,211 chunks.
+- Starter packs: `mechanical-starter` (7 chunks) and `programming-starter` (6 chunks), both currently weight 1.5.
+- Three medical questions: thermal-burn first aid, severe dehydration, and antibiotic appropriateness.
+- Three general questions: no cellular coverage in an emergency, home Wi-Fi troubleshooting, and compound interest.
+- Same per-pack candidate cap (30) and result count (6) across conditions.
+
+The first pass used Fast lexical retrieval. The second used Smart's cross-pack lexical scoring without the embedding reranker. These are retrieval comparisons, not full Ask/answer evaluations. Timings are local and cache-sensitive.
+
+### WikiMed versus enwiki
+The medical-only pack consistently returned useful medical material much faster than the full enwiki pack:
+- WikiMed-only searches took approximately 0.08-0.14 seconds for the three questions.
+- enwiki-only searches ranged from approximately 0.88 to 7.54 seconds.
+- Both packs frequently returned the same article and even identical passage text. For dehydration, the same oral-rehydration passage appeared twice at ranks 1 and 2 when both packs were searched.
+- In the Fast burn test, enwiki ranked "Early thermal weapons" above the actual "Thermal burn" article. WikiMed-only returned "Thermal burn" first.
+- In the Smart lexical burn test, searching both packs placed "Thermal burn" at rank 5; WikiMed-only placed it at rank 1. The enwiki-only result set also contained less directly relevant material above the burn article.
+- For dehydration, both packs returned duplicated oral-rehydration passages at ranks 1 and 2. WikiMed alone returned the same core guidance first without duplicating it.
+- The antibiotic query also showed extensive cross-pack repetition. This query was broad and did not establish that either collection is a sufficient clinical authority.
+
+**Interpretation:** WikiMed is a useful, much smaller curated medical retrieval source. For these sampled medical questions it offers a better speed/relevance trade-off than searching both WikiMed and enwiki indiscriminately. The 98.82% normalized-title overlap previously measured is consistent with this result, but neither title overlap nor this small query sample proves that WikiMed contains every useful medical article or passage in enwiki.
+
+**Recommendation:** retain both source packs for now. Do not delete enwiki or disable it globally: it supplies broad non-medical coverage. Keep WikiMed available and prioritize it for medical retrieval; investigate query-aware specialist-first retrieval or duplicate suppression so identical passages from the two packs do not consume multiple result slots. Any fallback must preserve access to enwiki when WikiMed lacks relevant material. No routing or production settings were changed.
+
+### Starter packs
+The Fast comparison showed that the two small starter packs can be over-ranked because their current weight is 1.5: unrelated "Hydraulics Basics" or "Diesel Engine Troubleshooting" passages appeared at rank 1 for unrelated queries. Removing the starter packs improved those Fast result lists.
+
+However, the Smart lexical comparison produced identical top-six results with and without the starter packs for all three sampled general questions. Neither starter pack appeared in the Smart top six, and removing them did not change those rankings.
+
+**Interpretation:** the Fast-mode issue is real in the tested cases, but it did not reproduce in the intended Smart default. The previous inventory note that their weight was 1.2 is stale; installed metadata reports 1.5.
+
+**Recommendation:** retain the starter packs and their source files for now. Do not change their weight or production activation based on this small Fast-only effect. If Fast mode remains a supported user option, add a targeted regression test and consider excluding sample packs from Fast ranking or correcting how small-pack weights are normalized.
+
+### Limits and artifacts
+- Six queries are a small diagnostic sample, not a representative medical or general-knowledge benchmark.
+- The Smart comparison omitted the embedding reranker and did not run the complete Ask pipeline. Results may change after semantic reranking and answer synthesis.
+- No source documents, pack files, database rows, weights, enabled-pack settings, routing rules or production retrieval code were modified.
+- Machine-readable outputs are in the local ignored diagnostics folder:
+  - `diagnostics/autonomous/source-ab-tests-20261130.json` (Fast)
+  - `diagnostics/autonomous/source-ab-tests-smart-20261130.json` (Smart lexical, no embedding)
+  - Reproduction scripts are in `diagnostics/source-audit-20261130/`.
+- Next useful step: add duplicate-passage suppression and query-aware fallback to an isolated prototype, then evaluate it against a broader fixed regression set before considering production changes.

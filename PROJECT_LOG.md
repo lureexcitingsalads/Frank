@@ -1048,3 +1048,12 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 ### Knots skipped-PDF identification (2026-11-30)
 - Identified the two skipped source files with a separate read-only PDF pass: `Knots (11).pdf` fails pypdf with `LimitReachedError: Maximum page tree depth reached: 101 > 100`; `Knots (7).pdf` has 76 pages but zero pages with extractable text (image/scanned PDF). The other nine PDFs have selectable text and were indexed.
 - Do not raise pypdf's recursion/page-tree limit automatically; it is a parser safety bound. Keep `Knots (11).pdf` quarantined pending manual validation with an independent PDF reader or a safe repair workflow. OCR would be required to index `Knots (7).pdf`.
+
+
+### Retrieval source A/B tests — 2026-11-30
+- Compared WikiMed (`enwikipedia-zim`) against full `enwiki` on three medical questions, and starter packs enabled/disabled on three general questions.
+- Fast and Smart lexical-only tests both show repeated WikiMed/enwiki passages. On the burn question, WikiMed-only ranks the directly relevant "Thermal burn" article first; searching both can bury it (rank 5 in Smart lexical) behind less relevant or duplicated passages. WikiMed-only took about 0.08-0.14 s; enwiki-only took about 0.88-7.54 s in this small, cache-sensitive sample.
+- Recommendation: retain both packs, preserve enwiki for broad general coverage, but prioritize WikiMed for medical retrieval and prototype duplicate suppression/specialist-first fallback. Do not globally disable enwiki.
+- Starter packs have 13 chunks combined and weight 1.5 each. They distorted some Fast rankings, but the Smart lexical top six were identical with and without them on all three general queries. Retain them; do not change production weights/settings based on this evidence. Previous 1.2 weight note was stale.
+- Limits: small six-query sample; Smart test omitted embedding reranking and full Ask synthesis. No production code, pack, weight, routing or activation changes.
+- Local outputs/scripts: `diagnostics/autonomous/source-ab-tests-20261130.json`, `diagnostics/autonomous/source-ab-tests-smart-20261130.json`, and `diagnostics/source-audit-20261130/`. Full interpretation and limits are in `FRANK_SOURCE_AUDIT.md`.

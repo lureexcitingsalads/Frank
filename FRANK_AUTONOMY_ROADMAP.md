@@ -340,3 +340,9 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 ### Knots omissions triaged (2026-11-30)
 - `Knots (11).pdf`: pypdf page-tree depth safety limit reached (101 > 100); not confirmed corrupt. Keep quarantined; validate independently rather than weakening parser limits.
 - `Knots (7).pdf`: 76-page image/scanned-only PDF, no selectable text; requires OCR to index.
+
+
+### Source retrieval A/B results — 2026-11-30
+- WikiMed is a faster, curated medical subset in the tested queries; enwiki duplicates many of its medical passages and can push useful results down. Retain both, but prototype medical specialist-first retrieval with enwiki fallback and duplicate-passage suppression. Do not disable enwiki globally.
+- The two sample starter packs (13 chunks total, weight 1.5 each) distorted some Fast-mode results but did not affect the Smart lexical top six in three tested general queries. Retain them; no weight or activation change.
+- These were small lexical retrieval tests, not full Ask evaluations; Smart test omitted embedding reranking. No production changes. See FRANK_SOURCE_AUDIT.md.
