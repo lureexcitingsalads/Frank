@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OffLM</title>
+<title>Frank</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -38,9 +38,6 @@ main { display: flex; flex-direction: column; height: 100vh; min-width: 0; }
 #log { flex: 1; overflow-y: auto; padding: 24px clamp(16px, 5vw, 64px); }
 .empty { max-width: 560px; margin: 12vh auto 0; text-align: center; color: var(--muted); }
 .empty h3 { color: var(--text); font-size: 22px; margin: 0 0 6px; }
-.ideas { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
-.ideas button { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
-.ideas button:hover { border-color: var(--accent); }
 .msg { max-width: 780px; margin: 0 auto 22px; }
 .msg.user .bubble { background: var(--user); border-radius: 14px; padding: 10px 14px; display: inline-block; max-width: 100%; white-space: pre-wrap; }
 .msg.user { text-align: right; }
@@ -153,9 +150,10 @@ a.btn.primary { color: #fff; }
 </head>
 <body>
 <aside id="side">
-  <h1>Off<span>LM</span></h1>
+  <h1>Frank</h1>
   <div class="tag">Offline answers from your own library</div>
   <button type="button" id="browsebtn" class="sidebtn"><span>📖 Browse</span><span class="meta" id="packsummary"></span></button>
+  <button type="button" id="memorybtn" class="sidebtn"><span>🧠 Memory</span><span class="meta">saved context</span></button>
   <button type="button" id="libbtn"><span>📚 Library</span><span class="badge" id="libbadge" hidden>building</span></button>
   <button type="button" id="setupbtn" class="sidebtn"><span>⚙ Setup</span><span class="badge" id="setupbadge" hidden>!</span></button>
 
@@ -165,7 +163,15 @@ a.btn.primary { color: #fff; }
     <button type="button" data-m="search">Search only</button>
   </div>
   <div class="hint" id="modehint">The model answers using your packs and cites them.</div>
-  <label class="hint autopick"><input type="checkbox" id="autopick" checked> Let the model pick which packs to search</label>
+  <label class="hint autopick"><input type="checkbox" id="autopick" checked> Use model pack hints to boost relevance (Smart still searches all enabled packs)</label>
+
+  <h2>Search ranking</h2>
+  <div class="seg" id="rankmode">
+    <button type="button" data-rank="fast">Fast</button>
+    <button type="button" data-rank="automatic">Auto</button>
+    <button type="button" data-rank="smart" class="on">Smart</button>
+  </div>
+  <div class="hint" id="rankhint">Searches every enabled pack with cross-pack relevance scoring and semantic reranking; most thorough.</div>
   <div class="hint" id="smarthint"></div>
 
   <h2>Model</h2>
@@ -176,16 +182,11 @@ a.btn.primary { color: #fff; }
 </aside>
 
 <main>
-  <div id="topbar"><div class="tb"><button id="menu" type="button">☰</button><button id="browsebtn2" type="button">📖 Browse</button><button id="libbtn2" type="button">📚</button><button id="setupbtn2" type="button">⚙</button></div><b>Off<span>LM</span></b></div>
+  <div id="topbar"><div class="tb"><button id="menu" type="button">☰</button><button id="browsebtn2" type="button">📖 Browse</button><button id="libbtn2" type="button">📚</button><button id="setupbtn2" type="button">⚙</button></div><b>Frank</b></div>
   <div id="log">
     <div class="empty" id="empty">
       <h3>What do you want to know?</h3>
       <div>Answers come from the packs ticked on the left, with numbered sources you can check.</div>
-      <div class="ideas">
-        <button type="button">How does a diesel engine work?</button>
-        <button type="button">Why would a hydraulic pump whine?</button>
-        <button type="button">How do I undo a git commit?</button>
-      </div>
     </div>
   </div>
   <div id="libview" hidden></div>
@@ -200,11 +201,11 @@ a.btn.primary { color: #fff; }
 <script>
 const $ = s => document.querySelector(s);
 const log = $("#log"), q = $("#q"), send = $("#send");
-let mode = "ask", history = [], busy = false, msgCount = 0;
+let mode = "ask", searchMode = "smart", history = [], busy = false, msgCount = 0;
 
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("offlm." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("offlm." + k, JSON.stringify(v)); } catch {} },
+  get(k, d) { try { let v = localStorage.getItem("frank." + k); if (v === null) { v = localStorage.getItem("offlm." + k); if (v !== null) localStorage.setItem("frank." + k, v); } return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("frank." + k, JSON.stringify(v)); } catch {} },
 };
 
 function esc(s) { return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -290,8 +291,20 @@ function addMsg(role, html) {
   return m;
 }
 
+// Keep the two most recent exchanges in this browser profile so a refresh does not
+// erase the context Frank can use in the next request. Long-term, cross-device memory is separate.
+const HISTORY_KEY = "conversationHistory";
+const savedHistory = store.get(HISTORY_KEY, []);
+history = (Array.isArray(savedHistory) ? savedHistory : []).filter(m =>
+  m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string"
+).slice(-4);
+for (const item of history) {
+  addMsg(item.role === "user" ? "user" : "bot",
+    item.role === "user" ? esc(item.content) : md(item.content, ++msgCount));
+}
+
 let allPacks = [];
-// "Use in answers" switches live in OffLM itself, shared by the PC, phones and the quality tests.
+// "Use in answers" switches live in Frank itself, shared by the PC, phones and the quality tests.
 const packsOff = () => new Set(allPacks.filter(p => p.on === false).map(p => p.name));
 function selectedPacks() { const off = packsOff(); return allPacks.filter(p => !off.has(p.name)).map(p => p.name); }
 function setPackOn(name, on) {
@@ -337,7 +350,7 @@ async function loadModels() {
 async function doSearch(question) {
   const id = ++msgCount;
   const m = addMsg("bot", '<span class="thinking">Searching…</span>');
-  const hits = await (await fetch(`/api/search?q=${encodeURIComponent(question)}&packs=${encodeURIComponent(selectedPacks().join(","))}`)).json();
+  const hits = await (await fetch(`/api/search?q=${encodeURIComponent(question)}&packs=${encodeURIComponent(selectedPacks().join(","))}&mode=${encodeURIComponent(searchMode)}`)).json();
   m.querySelector(".bubble").innerHTML = hits.length ? `<p>${hits.length} matching passages:</p>` : "<p>No matches in the selected packs.</p>";
   m.appendChild(sourceCards(hits, id));
 }
@@ -349,7 +362,8 @@ async function doAsk(question) {
   let text = "", hits = [], failed = false, routed = null;
   const res = await fetch("/api/ask", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history, auto: $("#autopick").checked }),
+    body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history,
+      auto: $("#autopick").checked, search_mode: searchMode }),
   });
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "";
@@ -378,7 +392,7 @@ async function doAsk(question) {
   if (routed && routed.auto) {
     const r = document.createElement("div"); r.className = "routed";
     const used = (routed.used_titles || []).filter(t => !routed.titles.includes(t));
-    r.innerHTML = routed.self ? `🔎 About OffLM itself`
+    r.innerHTML = routed.self ? `🔎 About Frank itself`
       : (routed.titles.length ? `🔎 Preferred: <b>${routed.titles.map(esc).join("</b>, <b>")}</b>` : `🔎 Searched all packs`)
         + (used.length ? ` · also used: ${used.map(esc).join(", ")}` : "");
     m.appendChild(r);
@@ -400,8 +414,11 @@ async function doAsk(question) {
     fb.children[0].onclick = () => send("up"); fb.children[1].onclick = () => send("down");
     m.appendChild(fb);
   }
-  if (!failed && text) history.push({ role: "user", content: question }, { role: "assistant", content: text });
-  history = history.slice(-8);
+  if (!failed && text) {
+    history.push({ role: "user", content: question }, { role: "assistant", content: text });
+    history = history.slice(-4);
+    store.set(HISTORY_KEY, history);
+  }
 }
 
 $("#f").addEventListener("submit", async e => {
@@ -413,22 +430,42 @@ $("#f").addEventListener("submit", async e => {
   addMsg("user", esc(question));
   q.value = ""; q.style.height = "";
   try { mode === "ask" ? await doAsk(question) : await doSearch(question); }
-  catch (err) { addMsg("bot", `<div class="error">Something went wrong: ${esc(String(err))}\nIs the OffLM window still open?</div>`); }
+  catch (err) { addMsg("bot", `<div class="error">Something went wrong: ${esc(String(err))}\nIs the Frank window still open?</div>`); }
   busy = false; send.disabled = false; q.focus();
 });
 
 q.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#f").requestSubmit(); } });
 q.addEventListener("input", () => { q.style.height = ""; q.style.height = Math.min(q.scrollHeight, 200) + "px"; });
-document.querySelectorAll(".ideas button").forEach(b => b.onclick = () => { q.value = b.textContent; $("#f").requestSubmit(); });
 document.querySelectorAll("#mode button").forEach(b => b.onclick = () => {
   mode = b.dataset.m; store.set("mode", mode);
   document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b));
-  $("#modehint").textContent = mode === "ask" ? "The model answers using your packs and cites them." : "Just show matching passages. Instant, no model needed.";
+  $("#modehint").textContent = mode === "ask" ? "The model answers using your packs and cites them." : "Just show matching passages. No answer model needed.";
 });
-$("#clear").onclick = () => { history = []; log.innerHTML = ""; };
+const rankHints = {
+  fast: "Quick keyword search in likely topic packs. No model or embeddings; unrelated packs may be skipped.",
+  automatic: "Selects likely packs locally, then searches keywords; embeddings only when results look ambiguous.",
+  smart: "Searches every enabled pack with cross-pack relevance scoring and semantic reranking; most thorough, slower."
+};
+document.querySelectorAll("#rankmode button").forEach(b => b.onclick = () => {
+  searchMode = b.dataset.rank; store.set("searchMode", searchMode);
+  document.querySelectorAll("#rankmode button").forEach(x => x.classList.toggle("on", x === b));
+  $("#rankhint").textContent = rankHints[searchMode];
+});
+$("#clear").onclick = () => {
+  history = [];
+  store.set(HISTORY_KEY, history);
+  log.innerHTML = "";
+};
 $("#menu").onclick = () => $("#side").classList.toggle("open");
 
 if (store.get("mode", "ask") === "search") document.querySelector('#mode [data-m="search"]').click();
+// One-time default migration: make comprehensive Smart search the default while preserving future user choices.
+if (!store.get("searchModeDefaultV2", false)) {
+  store.set("searchMode", "smart");
+  store.set("searchModeDefaultV2", true);
+}
+searchMode = store.get("searchMode", "smart");
+document.querySelector(`#rankmode [data-rank="${searchMode}"]`)?.click();
 
 // ---------------- Library ----------------
 const libview = $("#libview");
@@ -477,7 +514,7 @@ function renderLibrary(d) {
       <div class="prog">${esc(cur.progress || "")}</div>
       <details ${logOpen ? "open" : ""} id="logd"><summary class="hint" style="cursor:pointer">Details</summary>
       <div class="logbox">${esc((cur.log || []).join("\n"))}</div></details>
-      <div class="hint">Big builds (full Wikipedia, Stack Overflow) take hours. You can keep chatting, or close this page. The build carries on as long as the OffLM window stays open.</div></div>`;
+      <div class="hint">Big builds (full Wikipedia, Stack Overflow) take hours. You can keep chatting, or close this page. The build carries on as long as the Frank window stays open.</div></div>`;
   }
   if (j.queue.length) {
     h += `<h3>Waiting</h3><div class="list">` + j.queue.map(q => `<div class="row"><div class="grow name">${esc(q.label)}</div>
@@ -533,11 +570,59 @@ async function pollLibrary() {
   libTimer = setTimeout(pollLibrary, view ? 1500 : building ? 4000 : 15000);
 }
 
+
+let memoryItems = [], memoryEditId = null;
+async function renderMemory() {
+  const r = await fetch("/api/memory?limit=500");
+  const d = await r.json();
+  memoryItems = d.items || [];
+  const current = memoryItems.find(x => x.id === memoryEditId) || {};
+  const editing = !!memoryEditId;
+  const opts = ["user_stated","imported_source","runtime_observed","test_confirmed","inference"];
+  let h = `<div class="lib"><div class="libhead"><h2>Persistent memory</h2><div class="field">
+    <button class="btn" data-act="memory-export">Export JSON</button>
+    <button class="btn" data-act="memory-import">Import JSON</button>
+    <input id="memoryImportFile" type="file" accept=".json,application/json" style="display:none">
+    <button class="btn" data-act="close">← Back to chat</button></div></div>
+    <div class="card"><b>Memory is separate from your reference library.</b>
+      <div class="hint">Frank automatically captures durable preferences, project details, decisions and constraints from your messages. It only saves statements supported by your own words, not its own answers. It filters common sensitive-data patterns, but this is not a perfect privacy detector; review memories periodically. Memories remain editable and deletable below.</div>
+      <label class="hint" style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="memoryAutoCapture" type="checkbox" ${d.auto_capture ? "checked" : ""}> Automatically capture useful context from conversations</label>
+      <div class="hint" style="margin-top:8px">${d.count} saved memories · Stored locally in frank-memory.sqlite3.</div></div>
+    <div class="card"><h3>${editing ? "Edit memory" : "Add a memory"}</h3>
+      <form id="memoryForm">
+        <label class="hint">Memory content</label>
+        <textarea name="content" required maxlength="4000" rows="3" style="width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit" placeholder="A durable fact, preference, project decision or constraint…">${esc(current.content || "")}</textarea>
+        <div class="field"><input name="category" value="${esc(current.category || "general")}" placeholder="Category (e.g. project, preference)">
+          <input name="scope" value="${esc(current.scope || "global")}" placeholder="Scope (e.g. steam project, global)"></div>
+        <div class="field"><select name="provenance" style="flex:1;min-width:170px">${opts.map(x => `<option value="${x}" ${(current.provenance || "user_stated") === x ? "selected" : ""}>${x.replaceAll("_"," ")}</option>`).join("")}</select>
+          <input name="confidence" type="number" min="0" max="1" step="0.05" value="${current.confidence ?? 1}" style="max-width:130px" title="Confidence from 0 to 1"></div>
+        <div class="field"><input name="source" value="${esc(current.source || "")}" placeholder="Source or reference (optional)">
+          <input name="tags" value="${esc((current.tags || []).join(", "))}" placeholder="Tags, comma separated"></div>
+        <div class="field"><button class="btn primary" type="submit">${editing ? "Save changes" : "Save memory"}</button>
+          ${editing ? '<button class="btn" type="button" data-act="memory-cancel">Cancel edit</button>' : ""}</div>
+      </form>
+    </div>
+    <h3>Saved memories</h3>`;
+  if (!memoryItems.length) h += `<div class="empty-note">No persistent memories saved yet. As you chat, Frank can automatically capture durable context when it is clearly supported by your words.</div>`;
+  h += memoryItems.map(x => `<div class="card">
+      <div style="white-space:pre-wrap">${esc(x.content)}</div>
+      <div class="hint">${esc(x.category)} · ${esc(x.scope)} · ${esc(x.provenance.replaceAll("_"," "))} · confidence ${x.confidence.toFixed(2)}</div>
+      ${x.tags.includes("possible-conflict") ? `<div class="hint" style="color:var(--warn)">⚠ Possible conflict: compare with related memories before relying on this item.</div>` : ""}
+      ${x.tags.includes("auto-captured") ? `<div class="hint">Automatically captured from conversation</div>` : ""}
+      ${x.source ? `<div class="hint">Source: ${esc(x.source)}</div>` : ""}
+      ${x.tags.length ? `<div class="hint">Tags: ${esc(x.tags.join(", "))}</div>` : ""}
+      <div class="field"><button class="btn" data-act="memory-edit" data-id="${x.id}">Edit</button>
+        <button class="btn danger" data-act="memory-delete" data-id="${x.id}">Delete</button></div>
+    </div>`).join("");
+  libview.innerHTML = h + "</div>";
+}
+
 function showView(name) {
   view = name; libOpen = name === "library";
   libview.hidden = !name; log.hidden = !!name; $("#f").hidden = !!name;
   $("#side").classList.remove("open");
   if (name === "browse") { browsePack = null; browseQ = ""; renderBrowse(); loadPacks(); }
+  else if (name === "memory") { renderMemory(); }
   else if (name === "quality") { loadEval().then(renderQuality); pollLibrary(); }
   else if (name) { libview.innerHTML = '<div class="lib hint">Loading…</div>'; pollLibrary(); }
   else { loadModels(); }
@@ -594,7 +679,7 @@ function healthHtml(lib) {
         <span class="meta">(tested on Windows and Linux)</span>${u.note ? `<div class="hint">${esc(u.note)}</div>` : ""}<ul>`
         + u.changes.slice(0, 12).map(c => `<li>${esc(c.subject)} <span class="meta">${esc(c.date)}</span></li>`).join("")
         + `</ul><button class="btn primary" data-act="fix" data-fix='{"action":"update"}'>Update now</button>
-        <span class="hint"> Your packs, models and settings stay. OffLM restarts by itself.</span></div>`;
+        <span class="hint"> Your packs, models and settings stay. Frank restarts by itself.</span></div>`;
     } else if (updateCheck) h += `<div class="hint" style="margin-top:8px">${esc(u.note || "✓ You have the newest version.")}</div>`;
     if (health.backups) h += `<div style="margin-top:10px"><button class="btn" data-act="fix" data-fix='{"action":"undo_update"}'>Undo last update</button></div>`;
     const lastTask = lib.jobs.recent.find(r => r.id.startsWith("task:") && r.id !== "eval:run");
@@ -619,9 +704,9 @@ function qualityHtml(lib) {
         <div class="meta">${esc(r.time)} · version ${esc(r.version)} · ${r.summary.avg_seconds}s per answer${r.compare ? ` · ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} since the run before` : ""}</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-open="quality">View report</button>
         <button class="btn" data-act="copyreport">Copy report</button></div></div>`
-      : `OffLM asks itself ${e.tests} real-life questions, grades the answers, and shows what's missing from your library.`;
+      : `Frank asks itself ${e.tests} real-life questions, grades the answers, and shows what's missing from your library.`;
     h += `<div class="field"><button class="btn primary" data-act="fix" data-fix='{"action":"run_eval"}'>${r ? "Run again" : "Run tests"}</button>
-      <span class="hint">About half a minute per question. You can keep using OffLM.</span></div>
+      <span class="hint">About half a minute per question. You can keep using Frank.</span></div>
       <label class="hint autopick"><input type="checkbox" id="autotest" ${e.auto_after_update ? "checked" : ""}> Also run them by themselves after each update</label>`;
     h += `<div class="field" style="margin-top:12px"><button class="btn" data-act="compare">Compare search settings</button>
       <span class="hint">Runs the tests three ways (about 3× as long) to see which search setting answers best on this PC.</span></div>
@@ -671,7 +756,7 @@ function renderQuality() {
         ${j.missing ? `<div class="meta">Judge says missing: ${esc(j.missing)}</div>` : ""}</details></div>
       ${x.origin === "yours" ? `<button class="btn danger" data-act="rmtest" data-id="${esc(x.id)}">Remove</button>` : ""}</div>`;
   }).join("") + `</div>`;
-  h += `<h3>Add your own test</h3><div class="card"><div class="field"><input id="newq" placeholder="A question OffLM should be able to answer">
+  h += `<h3>Add your own test</h3><div class="card"><div class="field"><input id="newq" placeholder="A question Frank should be able to answer">
     <input id="newexp" placeholder="Words a good answer must contain, e.g. boil, minute (optional)">
     <button class="btn primary" data-act="addtest">Add</button></div>
     <div class="hint">Answers you mark 👎 are added here too.</div></div>`;
@@ -686,7 +771,7 @@ function copyText(text) {
 }
 function healthText() {
   const v = (health && health.version) || {};
-  return `OffLM health check · version ${v.sha} (${v.date})\n` + (health ? health.checks.map(c =>
+  return `Frank health check · version ${v.sha} (${v.date})\n` + (health ? health.checks.map(c =>
     `[${c.status.toUpperCase()}] ${c.title}: ${c.detail}` + (c.log ? `\n    ${c.log.split("\n").slice(-25).join("\n    ")}` : "")).join("\n") : "");
 }
 function renderSetup(d, lib) {
@@ -698,7 +783,7 @@ function renderSetup(d, lib) {
   h += healthHtml(lib);
   h += `<h3>Answer models</h3>`;
   if (!d.ollama) {
-    h += `<div class="card warn"><b>The model server (Ollama) isn't running.</b> Close OffLM and start it again with <b>Start OffLM</b>.
+    h += `<div class="card warn"><b>The model server (Ollama) isn't running.</b> Close Frank and start it again with <b>Start Frank</b>.
       Search still works without it.</div>`;
   } else {
     if (pulling) {
@@ -728,7 +813,7 @@ function renderSetup(d, lib) {
     h += `<h3>USB drive</h3><div class="card">`;
     if (d.portable) {
       h += `<b>Ready.</b> This folder has its own Python and Ollama. Copy <code>${esc(d.data_root)}</code> to a USB drive
-        (exFAT or NTFS) and double-click <b>Start OffLM.bat</b> on any Windows PC.`;
+        (exFAT or NTFS) and double-click <b>Start Frank.bat</b> on any Windows PC.`;
     } else if (prep) {
       h += `<b>Preparing…</b> running for ${fmtTime(prep.elapsed)}<div class="bar busy"><i></i></div><div class="prog">${esc(prep.progress)}</div>`;
     } else if (d.preparing) {
@@ -743,11 +828,11 @@ function renderSetup(d, lib) {
   h += `<h3>Phone &amp; tablet</h3><div class="card">`;
   const ts = d.tailscale;
   if (d.local_only) {
-    h += `OffLM was started in "this PC only" mode. Restart it with Start OffLM to allow phones.`;
+    h += `Frank was started in "this PC only" mode. Restart it with Start Frank to allow phones.`;
   } else if (!d.local) {
-    h += `✓ This device is connected. Phones are managed on the PC running OffLM.`;
+    h += `✓ This device is connected. Phones are managed on the PC running Frank.`;
   } else {
-    h += `<div class="libhead"><div>${ts ? `✓ Tailscale is on (this PC is <b>${esc(ts.name)}</b>): phones can use OffLM from anywhere.`
+    h += `<div class="libhead"><div>${ts ? `✓ Tailscale is on (this PC is <b>${esc(ts.name)}</b>): phones can use Frank from anywhere.`
           : `Phones on the same Wi-Fi can connect. For use away from home, install the free <b>Tailscale</b> app on this PC and your phone.`}</div>
         <button class="btn primary" data-act="pair">📱 Connect a phone</button></div>`;
     if (pairing) {
@@ -755,7 +840,7 @@ function renderSetup(d, lib) {
       h += main ? `<div class="pairbox"><div id="qr" class="qr"></div><div>
           <ol class="steps"><li>On the phone, ${ts ? "open the <b>Tailscale</b> app and make sure it's on" : "connect to the same Wi-Fi as this PC"}.</li>
           <li>Point the phone's <b>camera</b> at this code and tap the link.</li>
-          <li>OffLM opens, signed in. Tap <b>Add to Home screen</b> to get an app icon.</li></ol>
+          <li>Frank opens, signed in. Tap <b>Add to Home screen</b> to get an app icon.</li></ol>
           <div class="hint">Code works once, for ${pairing.minutes} minutes. ${main.how}.</div>
           <details><summary class="hint" style="cursor:pointer">Can't scan? Type this instead</summary><span class="addr">${esc(main.url)}</span></details>
           </div></div>` : `<div class="hint">No network found on this PC.</div>`;
@@ -788,8 +873,8 @@ function renderSetup(d, lib) {
   }
 }
 async function doFix(fix, b) {
-  if (fix.action === "update" && !confirm("Install the update now? OffLM restarts by itself when it's done.")) return;
-  if (fix.action === "undo_update" && !confirm("Go back to the previous version of OffLM?")) return;
+  if (fix.action === "update" && !confirm("Install the update now? Frank restarts by itself when it's done.")) return;
+  if (fix.action === "undo_update" && !confirm("Go back to the previous version of Frank?")) return;
   if (b) b.disabled = true;
   const r = await fetch("/api/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fix) });
   const d = await r.json().catch(() => ({}));
@@ -805,19 +890,19 @@ async function explainCheck(id) {
       body: JSON.stringify({ action: "explain", id, model: $("#model").value }) });
     const d = await r.json();
     explained[id] = d.text || d.error || "No answer.";
-  } catch { explained[id] = "Couldn't reach OffLM."; }
+  } catch { explained[id] = "Couldn't reach Frank."; }
   pollLibrary();
 }
 let restartWatch = null;
 function watchRestart() {
-  // After an update OffLM restarts: wait until it's gone, then until it's back, then reload.
+  // After an update Frank restarts: wait until it's gone, then until it's back, then reload.
   let sawDown = false;
   clearInterval(restartWatch);
   restartWatch = setInterval(async () => {
     try {
       await fetch("/api/health", { cache: "no-store" });
       if (sawDown) { clearInterval(restartWatch); location.reload(); }
-    } catch { if (!sawDown) { sawDown = true; toast("Restarting OffLM with the new version…"); } }
+    } catch { if (!sawDown) { sawDown = true; toast("Restarting Frank with the new version…"); } }
   }, 2000);
   setTimeout(() => clearInterval(restartWatch), 10 * 60 * 1000);
 }
@@ -834,6 +919,51 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-open]"); if (!a) return;
   e.preventDefault(); showView(a.dataset.open);
 });
+libview.addEventListener("change", async e => {
+  if (e.target.id === "memoryImportFile") {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error("Memory backup is larger than 5 MB.");
+      const backup = JSON.parse(await file.text());
+      if (backup.format !== "frank-memory-v1" || !Array.isArray(backup.memories))
+        throw new Error("This is not a supported Frank memory backup.");
+      if (!confirm(`Import ${backup.memories.length} records? Existing memories will never be overwritten; duplicates will be skipped.`)) return;
+      const r = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "import", items: backup.memories }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || "Couldn't import memory backup");
+      toast(`Imported ${d.imported}; skipped ${d.duplicates} duplicates and ${d.skipped} invalid records`);
+      await renderMemory();
+    } catch (err) { toast(err.message || "Couldn't read memory backup"); }
+    finally { e.target.value = ""; }
+    return;
+  }
+  if (e.target.id !== "memoryAutoCapture") return;
+  const r = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "set_auto_capture", enabled: e.target.checked }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) { e.target.checked = !e.target.checked; return toast("Couldn't update automatic memory setting"); }
+  toast(d.auto_capture ? "Automatic memory capture enabled" : "Automatic memory capture paused");
+});
+libview.addEventListener("submit", async e => {
+  if (e.target.id !== "memoryForm") return;
+  e.preventDefault();
+  const f = e.target, payload = {
+    action: memoryEditId ? "update" : "add",
+    content: f.content.value.trim(), category: f.category.value.trim() || "general",
+    scope: f.scope.value.trim() || "global", provenance: f.provenance.value,
+    source: f.source.value.trim(), confidence: Number(f.confidence.value),
+    tags: f.tags.value.split(",").map(x => x.trim()).filter(Boolean)
+  };
+  if (memoryEditId) payload.id = memoryEditId;
+  const r = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return toast(d.error || "Couldn't save memory");
+  toast(memoryEditId ? "Memory updated" : "Memory saved");
+  memoryEditId = null;
+  await renderMemory();
+});
 libview.addEventListener("keydown", e => {
   if (e.key !== "Enter") return;
   if (e.target.id === "pw") libview.querySelector('[data-act="set_password"]')?.click();
@@ -843,6 +973,17 @@ libview.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
   const act = b.dataset.act;
   if (act === "close") return showView(null);
+  if (act === "memory-export") return fetch("/api/memory?limit=500").then(r => r.json()).then(d =>
+    copyText(JSON.stringify({ format: "frank-memory-v1", exported_at: new Date().toISOString(), memories: d.items }, null, 2)));
+  if (act === "memory-import") return libview.querySelector("#memoryImportFile")?.click();
+  if (act === "memory-edit") { memoryEditId = Number(b.dataset.id); return renderMemory(); }
+  if (act === "memory-cancel") { memoryEditId = null; return renderMemory(); }
+  if (act === "memory-delete") {
+    if (!confirm("Permanently delete this memory?")) return;
+    return fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", id: Number(b.dataset.id) }) })
+      .then(r => r.json()).then(d => { if (!d.ok) toast("Couldn't delete memory"); else toast("Memory deleted"); memoryEditId = null; renderMemory(); });
+  }
   if (act === "copysummary") return fetch("/api/library/summary").then(r => r.text()).then(copyText);
   if (act === "titles") { browsePack = b.dataset.name; browseQ = ""; return renderTitles(); }
   if (act === "packs") { browsePack = null; return renderBrowse(); }
@@ -884,6 +1025,7 @@ libview.addEventListener("click", e => {
   b.disabled = true;
   libAction({ action: act, id: b.dataset.id, name: b.dataset.name });
 });
+$("#memorybtn").onclick = () => showView("memory");
 $("#libbtn").onclick = () => showView("library");
 $("#libbtn2").onclick = () => showView("library");
 $("#setupbtn").onclick = () => showView("setup");
@@ -956,10 +1098,10 @@ $("#autopick").onchange = e => store.set("autopick", e.target.checked);
 if (new URLSearchParams(location.search).get("paired")) {
   window.history.replaceState(null, "", "/");
   const isIOS = /iPhone|iPad/.test(navigator.userAgent);
-  addMsg("bot", `<p><b>✓ This ${isIOS ? "iPhone" : "phone"} is connected to OffLM.</b></p>
+  addMsg("bot", `<p><b>✓ This ${isIOS ? "iPhone" : "phone"} is connected to Frank.</b></p>
     <p>Add it to your home screen so it opens like an app: ${isIOS ? "tap <b>Share</b> → <b>Add to Home Screen</b>"
       : "tap <b>⋮</b> (Chrome menu) → <b>Add to Home screen</b>"}${window.matchMedia("(display-mode: standalone)").matches ? "" : ""}.</p>
-    <p class="hint">Works anywhere while Tailscale is on, as long as the PC is on with OffLM running.</p>`);
+    <p class="hint">Works anywhere while Tailscale is on, as long as the PC is on with Frank running.</p>`);
 }
 loadPacks(); loadModels(); pollLibrary(); loadHealth(); q.focus();
 </script>

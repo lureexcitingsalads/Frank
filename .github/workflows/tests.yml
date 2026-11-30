@@ -1,5 +1,5 @@
-# Runs OffLM's tests on Windows and Linux for every push.
-# OffLM's Update button only offers versions whose tests passed here.
+# Runs Frank's tests on Windows and Linux for every push.
+# Frank's Update button only offers versions whose tests passed here.
 name: tests
 
 on:

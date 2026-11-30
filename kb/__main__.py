@@ -170,7 +170,7 @@ def cmd_chat(args):
 
 
 def cmd_selftest(args):
-    """Quick check that this copy of OffLM works (run by the updater before switching)."""
+    """Quick check that this copy of Frank works (run by the updater before switching)."""
     import tempfile
     from . import ask, chunking, embed, library, mediawiki, packs, router, server, settings, store, updater, wikitext  # noqa: F401
     from . import doctor, htmltext, zimserve  # noqa: F401
@@ -255,7 +255,7 @@ def main(argv=None):
             p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
         p.set_defaults(func=fn)
 
-    p = sub.add_parser("selftest", help="check that this copy of OffLM works")
+    p = sub.add_parser("selftest", help="check that this copy of Frank works")
     p.set_defaults(func=cmd_selftest)
 
     p = sub.add_parser("serve", help="open the browser UI")

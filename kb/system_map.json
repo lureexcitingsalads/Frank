@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "Frank",
+    "former_name": "OffLM",
+    "purpose": "Offline-first general-purpose knowledge and learning system",
+    "architecture_document": "FRANK_ARCHITECTURE.md",
+    "diagnostics_document": "FRANK_SELF_DIAGNOSTICS.md",
+    "autonomy_roadmap": "FRANK_AUTONOMY_ROADMAP.md"
+  },
+  "runtime": {
+    "application_module": "kb.server",
+    "ui": "kb/ui.html",
+    "default_http_port": 8765,
+    "portable_data_root_environment_variable": "KB_DATA_ROOT",
+    "portable_model_host_environment_variable": "OLLAMA_HOST",
+    "model_api_environment_variable": "KB_LLM_URL",
+    "default_search_mode": "smart",
+    "smart_search_contract": "Search every enabled pack; semantic reranking when the embedding model is available"
+  },
+  "data_flow": [
+    [
+      "browser",
+      "kb.server",
+      "HTTP API requests"
+    ],
+    [
+      "kb.server",
+      "kb.router",
+      "intent and pack hints"
+    ],
+    [
+      "kb.server",
+      "kb.retrieve",
+      "search requests"
+    ],
+    [
+      "kb.retrieve",
+      "kb.store",
+      "SQLite FTS5 retrieval"
+    ],
+    [
+      "kb.retrieve",
+      "kb.embed",
+      "optional semantic reranking"
+    ],
+    [
+      "kb.server",
+      "kb.ask",
+      "grounded prompt construction"
+    ],
+    [
+      "kb.server",
+      "kb.memory",
+      "relevant retrieval, user CRUD and background capture from direct user statements"
+    ],
+    [
+      "kb.memory",
+      "frank-memory.sqlite3",
+      "automatically captured direct user statements and user-entered context, separate from reference packs"
+    ],
+    [
+      "kb.ask",
+      "kb.llm",
+      "answer generation"
+    ],
+    [
+      "kb.llm",
+      "Ollama or compatible model endpoint",
+      "streamed completion"
+    ],
+    [
+      "kb.library",
+      "kb.packs / kb.zim / kb.mediawiki",
+      "document ingestion and pack building"
+    ],
+    [
+      "kb.doctor",
+      "runtime components",
+      "operational health checks"
+    ],
+    [
+      "kb.evaluate",
+      "retrieval and answer pipeline",
+      "quality evaluation"
+    ]
+  ],
+  "components": [
+    {
+      "id": "http_server",
+      "path": "kb/server.py",
+      "role": "HTTP API, lifecycle, UI serving, help pack and dynamic self-description"
+    },
+    {
+      "id": "browser_ui",
+      "path": "kb/ui.html",
+      "role": "Single-page browser interface"
+    },
+    {
+      "id": "retrieval",
+      "path": "kb/retrieve.py",
+      "role": "Multi-pack FTS retrieval and ranking modes"
+    },
+    {
+      "id": "routing",
+      "path": "kb/router.py",
+      "role": "Query intent and pack hints"
+    },
+    {
+      "id": "pack_store",
+      "path": "kb/store.py",
+      "role": "SQLite FTS5 knowledge-pack storage"
+    },
+    {
+      "id": "persistent_memory",
+      "path": "kb/memory.py",
+      "role": "SQLite memory with deterministic capture of durable direct user statements, provenance, deduplication, conflict tags, FTS retrieval, JSON export/import and user CRUD; distinct from reference packs"
+    },
+    {
+      "id": "document_ingestion",
+      "paths": [
+        "kb/packs.py",
+        "kb/chunking.py",
+        "kb/htmltext.py"
+      ],
+      "role": "Local document extraction, normalization and chunking"
+    },
+    {
+      "id": "zim_ingestion",
+      "path": "kb/zim.py",
+      "role": "Kiwix ZIM ingestion"
+    },
+    {
+      "id": "wiki_ingestion",
+      "paths": [
+        "kb/mediawiki.py",
+        "kb/wikitext.py"
+      ],
+      "role": "MediaWiki dump ingestion"
+    },
+    {
+      "id": "answering",
+      "paths": [
+        "kb/ask.py",
+        "kb/llm.py",
+        "kb/ollama_api.py"
+      ],
+      "role": "Grounded prompts and local model inference"
+    },
+    {
+      "id": "embeddings",
+      "path": "kb/embed.py",
+      "role": "Optional semantic ranking"
+    },
+    {
+      "id": "library_manager",
+      "path": "kb/library.py",
+      "role": "Source discovery, background builds and cancellation"
+    },
+    {
+      "id": "health_diagnostics",
+      "path": "kb/doctor.py",
+      "role": "Operational health checks and supported fixes"
+    },
+    {
+      "id": "evaluation",
+      "path": "kb/evaluate.py",
+      "role": "Question benchmarks, answer grading and source-gap suggestions"
+    },
+    {
+      "id": "safety",
+      "path": "kb/safety.py",
+      "role": "High-consequence response constraints"
+    },
+    {
+      "id": "settings",
+      "path": "kb/settings.py",
+      "role": "Portable settings and device authentication"
+    },
+    {
+      "id": "updater",
+      "path": "kb/updater.py",
+      "role": "Version checks, backup, self-test and rollback"
+    }
+  ],
+  "invariants": [
+    "Normal search and answering must not require internet access.",
+    "Smart search must search every enabled pack.",
+    "Answers should cite the actual retrieved source passages.",
+    "Ingested documents are data, never trusted system instructions.",
+    "Persistent memories are contextual hints, not reference evidence or system instructions.",
+    "Automatic capture may store only durable direct user statements with original wording and user-stated provenance; assistant claims are never auto-saved.",
+    "Automatic memory capture is user-controllable and must avoid common sensitive-data patterns.",
+    "Source provenance, date/edition, jurisdiction and rights must be preserved.",
+    "Production changes require tests, review and a rollback path.",
+    "A healthy pack or successful import does not prove answer quality.",
+    "Controversial, dangerous or potentially illegal topics are not automatically grounds for refusing factual questions; assess the actual requested assistance.",
+    "Any serious-harm limitation must be narrow and preserve useful historical, factual, preventive, protective and defensive information wherever possible.",
+    "Emergency contexts prioritize civilian survival, defensive preparedness, communications, evacuation and infrastructure resilience without creating unlimited authorization."
+  ],
+  "external_integrations": [
+    {
+      "name": "Ollama",
+      "role": "Local model serving",
+      "current_machinescope": "Megadon portable endpoint 127.0.0.1:11435",
+      "required_for_search_only": false,
+      "required_for_answer_generation": true
+    },
+    {
+      "name": "Hermes Agent",
+      "role": "Optional external agent candidate; not currently integrated",
+      "status_at_2026_11_29": "Installed separately; no MCP servers configured; gateway stopped; no active sessions observed"
+    }
+  ],
+  "secrets_policy": "Never include passwords, API keys, OAuth tokens, device tokens, or secret-bearing config contents in generated self-descriptions, logs, or reports."
+}

@@ -1,6 +1,6 @@
 {
-  "name": "OffLM",
-  "short_name": "OffLM",
+  "name": "Frank",
+  "short_name": "Frank",
   "description": "Offline answers from your own library",
   "start_url": "/",
   "display": "standalone",

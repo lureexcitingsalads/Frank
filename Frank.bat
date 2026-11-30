@@ -1,21 +1,21 @@
 @echo off
-title OffLM
+title Frank
 rem ======================================================================
-rem  Start OffLM. Double-click this (or "Start OffLM" one folder up).
+rem  Start Frank. Double-click this (or "Start Frank" one folder up).
 rem  Works from a USB drive on any Windows PC: it uses the Python and Ollama
 rem  stored on the drive (runtime\), and offers a one-time setup if missing.
-rem  Keep this window open while you use OffLM. Close it to stop.
+rem  Keep this window open while you use Frank. Close it to stop.
 rem ======================================================================
 rem Run from a temporary copy: Windows reads .bat files while running them,
 rem and an update may replace this file. The copy is never touched.
-if not defined OFFLM_APP (
-  set "OFFLM_APP=%~dp0"
-  copy /y "%~f0" "%TEMP%\offlm-launcher.bat" >nul
-  "%TEMP%\offlm-launcher.bat" %*
+if not defined FRANK_APP (
+  set "FRANK_APP=%~dp0"
+  copy /y "%~f0" "%TEMP%\frank-launcher.bat" >nul
+  "%TEMP%\frank-launcher.bat" %*
 )
 setlocal
-cd /d "%OFFLM_APP%"
-for %%I in ("%OFFLM_APP%..") do set "ROOT=%%~fI"
+cd /d "%FRANK_APP%"
+for %%I in ("%FRANK_APP%..") do set "ROOT=%%~fI"
 set "KB_DATA_ROOT=%ROOT%"
 set "ASKED="
 
@@ -33,20 +33,20 @@ if defined PY if defined OLL goto run
 if defined ASKED goto missing
 set "ASKED=1"
 echo.
-echo   OffLM needs a one-time setup on this drive.
+echo   Frank needs a one-time setup on this drive.
 echo   It downloads Python and Ollama (about 2 GB) into:
 echo       %ROOT%\runtime
 echo   After that, this folder runs on any Windows PC with nothing to install.
 echo.
 choice /c YN /m "  Download now (needs internet)"
 if errorlevel 2 goto missing
-powershell -NoProfile -ExecutionPolicy Bypass -File "%OFFLM_APP%Make-Portable.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%FRANK_APP%Make-Portable.ps1"
 goto detect
 
 :missing
 if not defined PY (
   echo.
-  echo   OffLM can't start without Python. Run this again and choose Y to set it up.
+  echo   Frank can't start without Python. Run this again and choose Y to set it up.
   pause
   exit /b 1
 )
@@ -73,10 +73,10 @@ if "%OLL%"=="pc" (
 echo.
 :serve
 "%PY%" -m kb serve %*
-rem Exit code 3 = OffLM updated itself: start the new version.
+rem Exit code 3 = Frank updated itself: start the new version.
 if %errorlevel%==3 (
   echo.
-  echo   Restarting OffLM with the new version...
+  echo   Restarting Frank with the new version...
   echo.
   goto serve
 )

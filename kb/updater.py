@@ -1,4 +1,4 @@
-"""Check for and install new versions of OffLM, safely.
+"""Check for and install new versions of Frank, safely.
 
 - With Git (the folder is a clone and git is installed): fetch, show what's
   new, fast-forward (or reset to GitHub's version if local files only differ
@@ -30,12 +30,12 @@ from pathlib import Path
 from . import settings
 
 APP_DIR = Path(__file__).resolve().parent.parent
-REPO = os.environ.get("OFFLM_REPO", "lureexcitingsalads/OffLM")
+REPO = os.environ.get("FRANK_REPO", os.environ.get("OFFLM_REPO", "lureexcitingsalads/Frank"))
 BRANCH = "main"
-VERSION_FILE = APP_DIR / ".offlm-version"
+VERSION_FILE = APP_DIR / ".frank-version"
 BACKUPS = settings.DATA_ROOT / "runtime" / "backups"
 # Never copied from an update, never backed up: user data lives here.
-KEEP = {"packs", ".git", "__pycache__", ".offlm-version"}
+KEEP = {"packs", ".git", "__pycache__", ".frank-version"}
 
 _opener = urllib.request.build_opener()  # updates go to the internet: honour system proxies
 
@@ -70,7 +70,7 @@ def current_version() -> dict:
 
 def _api(path: str):
     req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/{path}",
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "OffLM-updater"})
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "Frank-updater"})
     with _opener.open(req, timeout=20) as r:
         return json.load(r)
 
@@ -157,7 +157,7 @@ def check() -> dict:
     except Exception as e:  # offline, private repo, rate limit...
         msg = str(e)
         if "404" in msg:
-            msg = "GitHub said 'not found'. Without Git, updating needs the OffLM repository to be public."
+            msg = "GitHub said 'not found'. Without Git, updating needs the Frank repository to be public."
         return {"available": False, "changes": [], "error": f"Couldn't check for updates: {msg}"}
 
 
@@ -186,7 +186,7 @@ def _backup(tag: str) -> Path:
     if uses_git():
         (dest / ".git-head").write_text(_git("rev-parse", "HEAD").stdout.strip(), encoding="utf-8")
     if VERSION_FILE.exists():
-        shutil.copy2(VERSION_FILE, dest / ".offlm-version")
+        shutil.copy2(VERSION_FILE, dest / ".frank-version")
     return dest
 
 
@@ -200,8 +200,8 @@ def _restore(backup: Path) -> None:
             continue
         (APP_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(backup / rel, APP_DIR / rel)
-    if (backup / ".offlm-version").exists():
-        shutil.copy2(backup / ".offlm-version", VERSION_FILE)
+    if (backup / ".frank-version").exists():
+        shutil.copy2(backup / ".frank-version", VERSION_FILE)
 
 
 def apply(log=print) -> tuple[bool, str]:
@@ -229,7 +229,7 @@ def apply(log=print) -> tuple[bool, str]:
         else:
             log("Downloading the new version from GitHub...")
             url = f"https://github.com/{REPO}/archive/{target}.zip"
-            with _opener.open(urllib.request.Request(url, headers={"User-Agent": "OffLM-updater"}), timeout=120) as r:
+            with _opener.open(urllib.request.Request(url, headers={"User-Agent": "Frank-updater"}), timeout=120) as r:
                 data = r.read()
             zf = zipfile.ZipFile(io.BytesIO(data))
             sha = (zf.comment or b"").decode(errors="replace").strip()[:7] or target[:7]
@@ -248,7 +248,7 @@ def apply(log=print) -> tuple[bool, str]:
         if not ok:
             raise RuntimeError("the new version failed its self-test:\n" + out)
         after = current_version()
-        log(f"Updated to {after['sha']} ({after['date']}). Restarting OffLM...")
+        log(f"Updated to {after['sha']} ({after['date']}). Restarting Frank...")
         for old in backups()[3:]:  # keep the last 3 versions for "Undo"
             shutil.rmtree(old, ignore_errors=True)
         return True, f"Updated to {after['sha']}"
@@ -274,4 +274,4 @@ def undo(log=print) -> tuple[bool, str]:
     if not ok:
         return False, "The earlier version failed its self-test:\n" + out
     shutil.rmtree(found[0], ignore_errors=True)
-    return True, f"Back to {current_version()['sha']}. Restarting OffLM..."
+    return True, f"Back to {current_version()['sha']}. Restarting Frank..."

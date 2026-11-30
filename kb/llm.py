@@ -25,6 +25,12 @@ def chat_stream(
     temperature: float = 0.2, timeout: float = 600, seed: int | None = None,
 ) -> Iterator[str]:
     payload = {"model": model, "messages": messages, "stream": True, "temperature": temperature}
+    # Qwen3 enables hidden reasoning by default in Ollama. Frank deliberately
+    # exposes concise, auditable rationale in its answer rather than private
+    # chain-of-thought; disabling the hidden channel also avoids delaying the
+    # first visible token while that internal trace is generated.
+    if model.split(":", 1)[0].lower() == "qwen3":
+        payload["think"] = False
     if seed is not None:
         payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)
     body = json.dumps(payload).encode()

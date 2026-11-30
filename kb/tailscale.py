@@ -1,4 +1,4 @@
-"""Find this computer's Tailscale name and address, so phones can reach OffLM
+"""Find this computer's Tailscale name and address, so phones can reach Frank
 from anywhere (Wi-Fi or mobile data) without typing an IP address.
 
 Uses the Tailscale command-line tool that comes with the Tailscale app.

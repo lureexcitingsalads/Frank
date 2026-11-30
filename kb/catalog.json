@@ -1,5 +1,5 @@
 {
- "_about": "Known free sources OffLM can suggest when tests show missing knowledge. 'installed' is a regex matched against installed pack names; 'kiwix' is a search term for library.kiwix.org; 'get' says where to download other sources. Keep in sync with CATALOG.md.",
+ "_about": "Known free sources Frank can suggest when tests show missing knowledge. 'installed' is a regex matched against installed pack names; 'kiwix' is a search term for library.kiwix.org; 'get' says where to download other sources. Keep in sync with CATALOG.md.",
  "sources": [
   {
    "id": "enwiki",

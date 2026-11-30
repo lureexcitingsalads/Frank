@@ -6,7 +6,7 @@ button serves those pages at /zim/<pack>/<path>, like the Kiwix reader does,
 so relative links (images, next chapter, other articles) just work.
 
 The ZIM must still be on disk (in the library folders). If it was deleted,
-OffLM falls back to the plain-text reader.
+Frank falls back to the plain-text reader.
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 rem Double-click to turn every download into a knowledge pack:
 rem   ..\zims\*.zim            (Kiwix: Stack Exchange, iFixit, ...)
 rem   ..\dumps\*.xml.bz2       (Wikipedia / Wikibooks dumps)
-rem Packs that are already built are skipped. Refresh the OffLM page afterwards.
+rem Packs that are already built are skipped. Refresh the Frank page afterwards.
 setlocal
 cd /d "%~dp0"
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"

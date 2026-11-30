@@ -1,4 +1,4 @@
-"""Quality tests: ask OffLM real questions, grade the answers, find knowledge gaps.
+"""Quality tests: ask Frank real questions, grade the answers, find knowledge gaps.
 
 For each test question the full pipeline runs (pack picking, search, answer).
 Then:
@@ -25,10 +25,10 @@ from . import ask, llm, router, settings
 
 APP_DIR = Path(__file__).resolve().parent.parent
 BUILTIN = APP_DIR / "evals" / "questions.json"
-USER_TESTS = settings.DATA_ROOT / "offlm-tests.json"
+USER_TESTS = settings.DATA_ROOT / "frank-tests.json"
 RESULTS = settings.DATA_ROOT / "evals"
 CATALOG = Path(__file__).with_name("catalog.json")
-FEEDBACK = settings.DATA_ROOT / "offlm-feedback.jsonl"
+FEEDBACK = settings.DATA_ROOT / "frank-feedback.jsonl"
 AFTER_UPDATE_MARKER = settings.DATA_ROOT / "runtime" / "eval-after-update.json"
 
 # Rule for questions.json: an expected fact may only be added or changed with an authority
@@ -181,7 +181,7 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         if t.get("expect_pack"):
             pack_ok = any(re.search(t["expect_pack"], h.pack) for h in hits)
         if t.get("expect_installed_packs"):  # must name packs that are really installed
-            titles = [p.meta.get("title", p.name) for p in app.packs if p.name != "offlm-help"]
+            titles = [p.meta.get("title", p.name) for p in app.packs if p.name != "frank-help"]
             words = {w for t_ in titles for w in re.findall(r"[A-Za-z][A-Za-z]{3,}", t_)} - {"pack", "dump", "sample", "MediaWiki", "Stack", "Exchange"}
             ok_facts = ok_facts and any(w.lower() in answer.lower() for w in words)
             if not ok_facts:
@@ -269,7 +269,7 @@ def latest_compare() -> dict | None:
 
 
 def compare_markdown(c: dict) -> str:
-    lines = [f"# OffLM settings comparison {c['time']} (model {c['model']})",
+    lines = [f"# Frank settings comparison {c['time']} (model {c['model']})",
              "| setting | passed | pass rate | seconds per answer | of which search |", "|---|---|---|---|---|"]
     for r in c["rows"]:
         lines.append(f"| {r['variant']['name']} | {r['passed']}/{r['tests']} | {r['pass_rate']}% | "
@@ -297,7 +297,7 @@ def latest() -> dict | None:
 def to_markdown(r: dict) -> str:
     """A compact report to paste into a chat or an issue."""
     s = r["summary"]
-    lines = [f"# OffLM quality report {r['time']}",
+    lines = [f"# Frank quality report {r['time']}",
              f"Version {r['version']} · model {r['model']} · packs: {', '.join(r['packs'])}",
              f"**{s['passed']}/{s['tests']} passed ({s['pass_rate']}%)** · judge: grounded {s['grounded']}, "
              f"helpful {s['helpful']}, sources relevant {s['sources_relevant']} (of 5) · {s['avg_seconds']}s per answer"]

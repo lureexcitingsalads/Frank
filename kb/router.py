@@ -19,9 +19,9 @@ ROUTER_PROMPT = """You choose which knowledge sources to search to answer a ques
 Pick the 1 to 4 most relevant sources from the list, best first.
 Include the general encyclopedia when the question is general knowledge, about a
 definition, history, science or a famous thing, or when you are unsure.
-If the question is about you, the assistant, or OffLM itself (its packs/repositories/
+If the question is about you, the assistant, or Frank itself (its packs/repositories/
 library, models, settings, health, updates, what it can or can't do, how to use it),
-pick ONLY offlm-help.
+pick ONLY frank-help.
 Reply with JSON only, like {"packs": ["name1", "name2"]}."""
 
 # Descriptions for packs whose manifest has none (packs built before this existed).
@@ -69,13 +69,22 @@ _SELF = [
     re.compile(r"\b(what|which|how many|list)\b.{0,40}\b(packs?|repositor\w*|librar\w*|databases?|knowledge|models?)\b"
                r".{0,40}\b(have|got|installed|downloaded|built|available|using)\b", re.I),
     re.compile(r"\b(what|which)\b.{0,30}\b(installed|downloaded)\b", re.I),
+    # Architecture and implementation questions can be phrased as instructions.
+    re.compile(r"\b(explain|describe|show|outline|map|inspect|review)\b.{0,60}\b(your|frank'?s|the)\b.{0,60}\b(architecture|implementation|components|system|code|configuration|documentation|capabilities|limitations)\b", re.I),
+    re.compile(r"\b(where|what|which)\b.{0,40}\b(your|frank'?s)\b.{0,50}\b(architecture|implementation|components|system|code|source|documentation|docs|configuration)\b", re.I),
 ]
 
 
 def is_self_question(question: str) -> bool:
     """Questions about the assistant itself, recognised without asking the model."""
     q = question.strip()
-    return len(q) < 160 and any(p.search(q) for p in _SELF)
+    if not q or len(q) >= 400:
+        return False
+    # Users commonly ask a self-question and then add a second sentence explaining
+    # what they want. Classify each sentence so the follow-up does not hide the
+    # self-reference in the opening question.
+    parts = [q, *re.split(r"(?<=[.!?])\s+", q)]
+    return any(p.search(part) for part in parts for p in _SELF)
 
 
 def describe(pack) -> str:
@@ -106,6 +115,24 @@ def _chat_json(messages: list[dict], model: str, url: str) -> str:
             continue
     # Not Ollama (e.g. llama.cpp): the OpenAI-compatible endpoint
     return "".join(llm.chat_stream(messages, model=model, base_url=url, temperature=0, timeout=60))
+
+
+def civilian_preparedness_terms(question: str) -> list[str]:
+    """Expand civilian occupation/continuity questions toward household emergency sources.
+
+    Military survival material is common in the corpus and can dominate broad
+    occupation queries. These bounded synonyms deliberately surface civilian
+    continuity topics without applying to historical resistance questions.
+    """
+    q = question.lower()
+    if not re.search(r"\b(occupation|civilian|mutual aid)\b", q):
+        return []
+    if not re.search(r"\b(prepar\w*|surviv\w*|continuity|community|resilien\w*|evacuat\w*)\b", q):
+        return []
+    return [
+        "power outage", "emergency kit", "evacuation", "food water safety",
+        "medication", "first aid", "sanitation", "communications", "vulnerable people",
+    ]
 
 
 TERMS_PROMPT = """Also list 4 to 8 extra search words a good source would use for this question:
@@ -151,6 +178,98 @@ def plan(question: str, packs: list, model: str, url: str, history: list[dict] |
     terms = [str(t).strip() for t in (data.get("terms") or []) if isinstance(data.get("terms"), list) and str(t).strip()][:8] \
         if expand else []
     return (chosen[:max_packs] or None), terms
+
+
+
+
+# Small, deterministic aliases let Search-only mode narrow the library without
+# calling the answer model. They are intentionally broad and easy to maintain.
+_PACK_HINTS = {
+    "mechanics.stackexchange": "diesel engine fuel injection rail pressure crank start truck heavy duty equipment automotive hydraulics hydraulic pump excavator loader transmission brakes",
+    "mechanical-starter": "diesel engine fuel injection rail pressure crank start truck heavy duty equipment automotive hydraulics hydraulic pump excavator loader transmission brakes",
+    "outdoors.stackexchange": "camping hiking fire tinder kindling survival wilderness navigation knots shelter outdoors",
+    "electronics.stackexchange": "electronics electrical circuit voltage current resistance sensor wiring solder microcontroller embedded",
+    "money.stackexchange": "finance investing stocks portfolio tax budgeting mortgage debt retirement banking money",
+    "quant.stackexchange": "finance investing quantitative stocks trading portfolio options statistics probability",
+    "superuser": "computer windows pc laptop software hardware networking storage boot operating system troubleshooting",
+    "ifixit": "repair phone computer appliance vehicle tools battery screen laptop electronics teardown",
+    "enwikipedia-zim": "medical medicine health anatomy disease symptoms first aid clinical",
+    "enwiki": "general encyclopedia facts science history geography people places definitions",
+    "simplewiki": "general encyclopedia facts science history geography people places definitions",
+    "enwikibooks-zim": "textbooks learning lessons programming science repair cooking",
+    "wikispecies": "animals plants species biology taxonomy wildlife organisms",
+    "enwikisource-zim": "literature books historical texts documents public domain",
+    "zimgit-food-preparation": "cooking food recipes kitchen preparation preservation meals",
+    "zimgit-knots": "knots rope lashings rigging climbing tying",
+    "zimgit-medicine": "medical medicine first aid emergency trauma field health",
+    "zimgit-post-disaster": "disaster emergency preparedness survival shelter water power recovery",
+    "wikiciv": "civilization building infrastructure agriculture energy society",
+    "restarters": "repair electronics appliances fixing reuse troubleshooting",
+}
+
+_QUERY_EXPANSIONS = {
+    "diesel": "engine fuel injection truck mechanic",
+    "hydraulic": "pump cylinder excavator loader heavy equipment fluid power",
+    "engine": "diesel combustion motor vehicle mechanic",
+    "brake": "brakes air pneumatic truck vehicle",
+    "fire": "camping survival tinder kindling outdoors ignition",
+    "laptop": "computer windows hardware repair",
+    "phone": "mobile smartphone screen battery repair",
+    "circuit": "electronics electrical voltage current wiring",
+    "stock": "investing finance portfolio trading",
+    "tax": "finance income revenue filing",
+    "recipe": "cooking food kitchen",
+    "knot": "rope tying climbing outdoors",
+}
+
+_ROUTE_STOP = set("a an and are as at be but by can could did do does for from how i in into is it of on or that the this to was what when where which who why with would you your".split())
+
+
+def fast_select(question: str, packs: list, max_packs: int = 4) -> list:
+    """Pick likely packs using only local names/descriptions; no model call.
+
+    Specialist matches win over the general encyclopaedia. If nothing matches,
+    fall back to Wikipedia rather than scanning every multi-gigabyte index.
+    """
+    if len(packs) <= 1:
+        return packs
+    if is_self_question(question):
+        help_pack = next((p for p in packs if p.name == "frank-help"), None)
+        return [help_pack] if help_pack else packs[:1]
+
+    q = question.lower()
+    terms = {w for w in re.findall(r"[a-z0-9]+", q) if len(w) > 1 and w not in _ROUTE_STOP}
+    for trigger, expansion in _QUERY_EXPANSIONS.items():
+        if trigger in terms or trigger in q:
+            terms.update(expansion.split())
+
+    ranked = []
+    for p in packs:
+        profile = " ".join((p.name, friendly_title(p), describe(p), _PACK_HINTS.get(p.name, ""))).lower()
+        words = set(re.findall(r"[a-z0-9]+", profile))
+        overlap = terms & words
+        score = len(overlap)
+        # A small bonus for an exact pack-name/topic match.
+        if p.name.lower() in q:
+            score += 3
+        if score:
+            ranked.append((score, p))
+
+    if ranked:
+        ranked.sort(key=lambda x: (-x[0], x[1].name))
+        # "-starter" packs are tiny examples, not full reference libraries.
+        # Prefer a real matching source whenever one is installed.
+        full_sources = [(score, p) for score, p in ranked if not p.name.endswith("-starter")]
+        if full_sources:
+            ranked = full_sources
+        best = ranked[0][0]
+        return [p for score, p in ranked if score >= max(1, best * 0.45)][:max_packs]
+
+    # No specialist clue: use the broadest general reference pack available.
+    general = [p for p in packs if p.name in ("enwiki", "simplewiki")]
+    if general:
+        return general[:2]
+    return packs[:min(2, max_packs)]
 
 
 def choose(question: str, packs: list, model: str, url: str, history: list[dict] | None = None,

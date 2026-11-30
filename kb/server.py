@@ -1,4 +1,4 @@
-"""A small local web UI:  py -m kb serve   (or double-click OffLM.bat)
+"""A small local web UI:  py -m kb serve   (or double-click Frank.bat)
 
 Standard library only. Serves one page plus a JSON/streaming API:
 
@@ -7,6 +7,8 @@ Standard library only. Serves one page plus a JSON/streaming API:
   GET  /api/models       models available in Ollama (best effort)
   GET  /api/search?q=..  retrieval only
   POST /api/ask          {"question", "packs", "model", "history"} -> SSE stream
+  GET  /api/memory       persistent memories and automatic-capture setting
+  POST /api/memory       {action: add|update|delete|import|set_auto_capture, ...}
   GET  /api/setup        models, phone access status
   POST /api/setup        {"action": set_password|disable_phone|pull_model|delete_model, ...}
   GET  /api/library      downloads, packs, build progress
@@ -35,7 +37,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import doctor, embed, evaluate, library, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import doctor, embed, evaluate, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -43,7 +45,8 @@ UI_FILE = Path(__file__).with_name("ui.html")
 STATIC_DIR = Path(__file__).with_name("static")
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".png": "image/png",
                 ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
-COOKIE = "offlm_device"
+COOKIE = "frank_device"
+LEGACY_COOKIE = "offlm_device"
 APP_DIR_FOR_SUMMARY = Path(__file__).resolve().parent.parent
 
 
@@ -82,6 +85,7 @@ class App:
         self.model = model
         self.url = url
         self.embedder = embed.Embedder(base_url=url)
+        self.memory = memory_mod.MemoryStore(settings.DATA_ROOT / "frank-memory.sqlite3")
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
         self._seen: dict = {}
@@ -106,8 +110,8 @@ class App:
                 except OSError:
                     pass
 
-    # -- built-in help pack: OffLM's own manual, so the model can answer "how do I..." --
-    HELP_FILES = ("README.md", "CATALOG.md", "CHECKLIST.md")
+    # -- built-in help pack: Frank's own manual, so the model can answer "how do I..." --
+    HELP_FILES = ("README.md", "CATALOG.md", "CHECKLIST.md", "FRANK_ARCHITECTURE.md", "FRANK_SELF_DIAGNOSTICS.md", "FRANK_AUTONOMY_ROADMAP.md")
 
     def _ensure_help_pack(self) -> None:
         import hashlib
@@ -117,8 +121,8 @@ class App:
         if not files:
             return
         digest = hashlib.sha1(b"".join(f.read_bytes() for f in files)).hexdigest()[:12]
-        out = Path(self.packs_dir) / "offlm-help.kbpack"
-        current = self.pack("offlm-help")
+        out = Path(self.packs_dir) / "frank-help.kbpack"
+        current = self.pack("frank-help")
         if current is not None and current.meta.get("version") == digest:
             return
         try:
@@ -126,20 +130,20 @@ class App:
                 for f in files:
                     shutil.copy2(f, Path(d) / f.name)
                 (Path(d) / "pack.json").write_text(json.dumps({
-                    "name": "offlm-help", "title": "OffLM help (built in)", "version": digest,
-                    "description": "How to use, set up and fix OffLM itself: packs, Library, models, "
+                    "name": "frank-help", "title": "Frank help (built in)", "version": digest,
+                    "description": "How to use, set up and fix Frank itself: packs, Library, models, "
                                    "phone access, USB drive, updates, errors, where to download knowledge",
-                    "license": "OffLM documentation", "weight": "1.0"}), encoding="utf-8")
+                    "license": "Frank documentation", "weight": "1.0"}), encoding="utf-8")
                 if current is not None:
-                    self._release("offlm-help")
+                    self._release("frank-help")
                 packs_mod.build(d, str(out), overwrite=True)
-        except Exception as e:  # never stop OffLM starting over its manual
+        except Exception as e:  # never stop Frank starting over its manual
             print(f"  (couldn't build the help pack: {e})", file=sys.stderr)
         finally:
-            self.hold.discard("offlm-help")
+            self.hold.discard("frank-help")
             self.refresh(force=True)
 
-    # -- self-knowledge: what OffLM tells the model about itself --------------------------
+    # -- self-knowledge: what Frank tells the model about itself --------------------------
     _about_cache: tuple = (0.0, None, "")
 
     def self_description(self, enabled: list[str] | None = None, model: str | None = None) -> str:
@@ -150,9 +154,12 @@ class App:
         model = model or self.model
         v = updater.current_version()
         on = set(enabled) if enabled else {p.name for p in self.packs}
-        lines = [f"I am OffLM version {v.get('sha', '?')} ({v.get('date', '')}), running fully offline on this "
+        lines = [f"I am Frank version {v.get('sha', '?')} ({v.get('date', '')}), running fully offline on this "
                  f"computer. For each question I pick the relevant knowledge packs, search them and answer from what "
                  f"I find, citing the sources. The model writing this answer is {model}."]
+        lines.append(f"Application source: {APP_DIR_FOR_SUMMARY}; portable data root: {settings.DATA_ROOT}.")
+        lines.append("Architecture references: FRANK_ARCHITECTURE.md, FRANK_SELF_DIAGNOSTICS.md, FRANK_AUTONOMY_ROADMAP.md, and kb/system_map.json.")
+        lines.append("Core components: server/UI, router, retrieval, SQLite FTS5 pack store, document ingesters, local model adapter, health diagnostics, and evaluation engine.")
         packs = sorted(self.packs, key=lambda p: -int(p.meta.get("doc_count") or 0))
         lines.append(f"\nKnowledge packs installed: {len(packs)} ({len([p for p in packs if p.name in on])} switched on for answers):")
         for p in packs[:40]:
@@ -195,13 +202,17 @@ class App:
         lines.append(f"Phone access: {'on' if settings.phone_enabled() else 'off'}. Library folder: {settings.DATA_ROOT}.")
         lines.append(
             "\nWhat I can't do: I have no internet, so no news, prices, weather or anything newer than my packs; I can't "
-            "see pictures (but 'Open page' shows original pages with pictures); I don't learn from conversations and "
-            "can't change my own program."
+            "see pictures (but 'Open page' shows original pages with pictures); I keep only the two most recent "
+            "question/answer exchanges in this browser's local storage for follow-up context. That browser-local "
+            "transcript is not durable or shared across devices. Separately, I have a user-controlled SQLite memory "
+            "store for saved context, which is shared by paired devices and kept distinct from reference packs. "
+            "Relevant saved items may be supplied as context across conversations. I never save a memory "
+            "automatically, and saved memories are not reference sources. I can't change my own program."
             "\nHow I get better: add knowledge packs (📚 Library: put Kiwix .zim files or Wikipedia dumps in the zims or "
             "dumps folder and click Build, or put your own documents in a packs-src folder); mark bad answers 👎 (they "
             "become quality tests); run ⚙ Setup → Quality tests to find gaps; ⚙ Setup → Updates for new versions."
             "\nWhere things are: 📖 Browse (packs, titles, open pages), 📚 Library (build, rebuild, delete packs), "
-            "⚙ Setup (health check, updates, quality tests, models, phone access, USB drive).")
+            "⚙ Setup (health check, updates, quality tests, models, phone access, USB drive); 🧠 Memory (review, add, edit, delete saved context).")
         text = "\n".join(lines)
         self._about_cache = (time.time(), key, text)
         return text
@@ -279,7 +290,7 @@ class App:
         return any(not j["id"].startswith("pull:") for j in ([st["current"]] if st["current"] else []) + st["queue"])
 
     def request_restart(self) -> None:
-        """Exit with code 3; OffLM.bat starts OffLM again (picking up new code)."""
+        """Exit with code 3; Frank.bat starts Frank again (picking up new code)."""
         threading.Timer(1.5, lambda: os._exit(3)).start()
 
     def doctor_fix(self, fix: dict) -> tuple[dict, int]:
@@ -333,7 +344,7 @@ class App:
             if self._builds_running():
                 return {"error": "Wait for the current build to finish, then update."}, 409
             fn = updater.apply if action == "update" else updater.undo
-            label = "Update OffLM" if action == "update" else "Undo the last update"
+            label = "Update Frank" if action == "update" else "Undo the last update"
             def after():
                 self._mark_eval_after_update()  # test the new version once it has restarted
                 self.request_restart()
@@ -347,19 +358,19 @@ class App:
         return {"error": "unknown fix"}, 400
 
     def explain(self, check: dict, model: str) -> str:
-        """Ask the local model what a problem means, using OffLM's own manual."""
-        help_pack = self.pack("offlm-help")
+        """Ask the local model what a problem means, using Frank's own manual."""
+        help_pack = self.pack("frank-help")
         hits = self.search(f"{check['title']} {check['detail']}", None, k=4,
                            packs=[help_pack] if help_pack else []) if help_pack else []
         manual = ask_mod.format_sources(hits, max_words=220) if hits else "(manual not available)"
-        prompt = (f"OffLM (an offline question-answering app) reported this problem:\n"
+        prompt = (f"Frank (an offline question-answering app) reported this problem:\n"
                   f"CHECK: {check['title']}\nSTATUS: {check['status']}\nDETAILS: {check['detail']}\n"
                   f"LOG (last lines):\n{check.get('log') or '(none)'}\n\n"
-                  f"RELEVANT PARTS OF THE OFFLM MANUAL:\n{manual}\n\n"
+                  f"RELEVANT PARTS OF THE FRANK MANUAL:\n{manual}\n\n"
                   "Explain in plain words, for a non-programmer, what most likely went wrong and give "
-                  "numbered steps to fix it in the OffLM app (Library, Setup, Browse) where possible. "
+                  "numbered steps to fix it in the Frank app (Library, Setup, Browse) where possible. "
                   "Be brief. If the log doesn't say enough, say what to check.")
-        messages = [{"role": "system", "content": "You are OffLM's built-in troubleshooter."},
+        messages = [{"role": "system", "content": "You are Frank's built-in troubleshooter."},
                     {"role": "user", "content": prompt}]
         try:
             return "".join(ask_mod.strip_thinking(llm.chat_stream(messages, model=model, base_url=self.url)))
@@ -491,7 +502,7 @@ class App:
     def setup_action(self, req: dict, local: bool) -> tuple[dict, int]:
         action = req.get("action")
         if action in ("pair", "remove_device") and not local:
-            return {"error": "Connect phones from the PC running OffLM."}, 403
+            return {"error": "Connect phones from the PC running Frank."}, 403
         if action == "pair":
             code = settings.new_pairing_code()
             ts = tailscale.status() or {}
@@ -508,7 +519,7 @@ class App:
             return {"ok": settings.remove_device(str(req.get("id", "")))}, 200
         if action in ("set_password", "disable_phone"):
             if not local:
-                return {"error": "Phone access can only be changed on the PC running OffLM."}, 403
+                return {"error": "Phone access can only be changed on the PC running Frank."}, 403
             if action == "disable_phone":
                 settings.set_password(None)
                 settings.clear_devices()
@@ -554,7 +565,7 @@ class App:
         """Plain-text inventory of the library, to paste when asking which packs are worth keeping."""
         logs = Path(self.packs_dir) / ".logs"
         names = {p.name for p in self.packs}
-        lines = [f"OffLM library · version {updater.current_version().get('sha', '?')} · folder {settings.DATA_ROOT}"]
+        lines = [f"Frank library · version {updater.current_version().get('sha', '?')} · folder {settings.DATA_ROOT}"]
         try:
             free = shutil.disk_usage(self.packs_dir).free / 1e9
             lines.append(f"Free disk space: {free:.0f} GB")
@@ -567,7 +578,7 @@ class App:
             flags = []
             if p.name.endswith("-starter"):
                 flags.append("sample pack")
-            if p.name == "offlm-help":
+            if p.name == "frank-help":
                 flags.append("built in, keep")
             if p.name == "simplewiki" and names & {"enwiki", "enwikipedia-zim"}:
                 flags.append("overlaps with full English Wikipedia")
@@ -580,7 +591,7 @@ class App:
                 found = [l.strip() for l in text.splitlines() if l.strip().startswith(("indexed:", "note:"))]
                 stats = " | ".join(found[-6:])
             src = next((x for x in (m.get("source", ""), m.get("version", "")) if x.endswith((".zim", ".bz2"))),
-                       "your own files" if (APP_DIR_FOR_SUMMARY / "packs-src").exists() and p.name != "offlm-help"
+                       "your own files" if (APP_DIR_FOR_SUMMARY / "packs-src").exists() and p.name != "frank-help"
                        and not zim_file else "")
             src_size = ""
             if zim_file and self.zims.find_file(zim_file):
@@ -679,45 +690,74 @@ class App:
         return [p for p in self.packs if p.name in wanted]
 
     def search(self, question: str, names: list[str] | None, k: int = 6, packs=None,
-               boost: dict[str, float] | None = None, extra_terms: list[str] | None = None) -> list[Hit]:
+               boost: dict[str, float] | None = None, extra_terms: list[str] | None = None,
+               search_mode: str = "smart") -> list[Hit]:
         with self.lock:
             chosen = packs if packs is not None else self.select(names)
+            if packs is None and search_mode in ("fast", "automatic"):
+                chosen = router.fast_select(question, chosen)
             return retrieve.search(chosen, question, k=k, embedder=self.embedder, boost=boost,
-                                   extra_terms=extra_terms)
+                                   extra_terms=extra_terms, mode=search_mode)
 
     PICK_BOOST = 1.35  # how strongly the model's picks are preferred
 
     def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
                       history: list[dict] | None = None, k: int = 6,
-                      expand: bool | None = None) -> tuple[list[Hit], dict]:
+                      expand: bool | None = None, search_mode: str = "smart") -> tuple[list[Hit], dict]:
         """Search every enabled pack, preferring the ones the model picks.
 
         Picks are a preference, not a filter: a wrong pick (a generator question
         sent to car Q&A) must never hide the pack that has the answer (Wikipedia's
-        carbon monoxide article). Questions about OffLM itself search only its
+        carbon monoxide article). Questions about Frank itself search only its
         built-in help and are answered from its self-knowledge."""
         enabled = self.select(names)
-        info = {"auto": auto, "packs": [], "fallback": False, "self": False}
-        help_pack = next((p for p in enabled if p.name == "offlm-help"), None) or self.pack("offlm-help")
+        info = {"auto": auto, "packs": [], "fallback": False, "self": False,
+                "search_mode": search_mode}
+        help_pack = next((p for p in enabled if p.name == "frank-help"), None) or self.pack("frank-help")
         if router.is_self_question(question):
-            info.update(self=True, packs=["offlm-help"])
-            hits = self.search(question, None, k=k, packs=[help_pack]) if help_pack else []
+            info.update(self=True, packs=["frank-help"])
+            hits = self.search(question, None, k=k, packs=[help_pack],
+                               search_mode=search_mode) if help_pack else []
             return hits, info
         boost = {}
         if expand is None:
             expand = bool(settings.load().get("query_expansion"))
         chosen, terms = (router.plan(question, enabled, model, self.url, history, pick=auto, expand=expand)
                          if enabled else (None, []))
+        civilian_terms = router.civilian_preparedness_terms(question)
+        terms = list(dict.fromkeys([*civilian_terms, *terms]))
         info["terms"] = terms
-        if chosen and [p.name for p in chosen] == ["offlm-help"]:
-            info.update(self=True, packs=["offlm-help"])
-            return self.search(question, None, k=k, packs=[help_pack]), info
+        if chosen and [p.name for p in chosen] == ["frank-help"]:
+            # The help pack is reserved for deterministic self-question detection.
+            # A model may select it for an unrelated query (for example, a safety
+            # question mentioning Frank). Do not turn that routing mistake into
+            # self-question mode or inject ABOUT YOU as if the user asked about Frank.
+            chosen = None
         if chosen:
             info["packs"] = [p.name for p in chosen]
             boost = {p.name: self.PICK_BOOST for p in chosen}
-        # OffLM's own manual only answers questions about OffLM (or when the model picks it).
-        searched = [p for p in enabled if p.name != "offlm-help" or p.name in boost]
-        hits = self.search(question, None, k=k, packs=searched or enabled, boost=boost, extra_terms=terms)
+        # Frank's own manual is excluded from ordinary questions; deterministic self-question detection handles it above.
+        searched = [p for p in enabled if p.name != "frank-help" or p.name in boost]
+        if not auto and search_mode in ("fast", "automatic"):
+            searched = router.fast_select(question, searched or enabled)
+        hits = self.search(question, None, k=k, packs=searched or enabled, boost=boost,
+                           extra_terms=terms, search_mode=search_mode)
+        if civilian_terms:
+            # Guarantee a small number of directly relevant civilian emergency
+            # references when military survival manuals dominate broad occupation
+            # queries. The general cross-pack results remain in the answer too.
+            core = next((p for p in searched if p.name == "emergency-core"), None)
+            if core is not None:
+                focused = self.search(question, None, k=2, packs=[core],
+                                      extra_terms=civilian_terms, search_mode=search_mode)
+                seen = set()
+                merged = []
+                for hit in [*focused, *hits]:
+                    key = (hit.pack, hit.title, hit.section, hit.source)
+                    if key not in seen:
+                        seen.add(key)
+                        merged.append(hit)
+                hits = merged[:k]
         info["used"] = list(dict.fromkeys(h.pack for h in hits))
         return hits, info
 
@@ -762,13 +802,26 @@ def lan_addresses() -> list[str]:
 
 
 PHONE_OFF_PAGE = """<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
-<title>OffLM</title><body style="font:16px system-ui;max-width:420px;margin:15vh auto;padding:0 16px">
-<h2>Phone access is off</h2><p>On the PC running OffLM, open <b>⚙ Setup</b> and turn on
+<title>Frank</title><body style="font:16px system-ui;max-width:420px;margin:15vh auto;padding:0 16px">
+<h2>Phone access is off</h2><p>On the PC running Frank, open <b>⚙ Setup</b> and turn on
 <b>Phone access</b> by choosing a password. Then reload this page.</p></body>""".encode()
 
 
 def _is_local(addr: str) -> bool:
     return addr in ("::1", "localhost") or addr.startswith(("127.", "::ffff:127."))
+
+
+def _auto_capture_memory(app: App, user_text: str):
+    """Capture explicit durable user statements without another model inference."""
+    try:
+        if not settings.load().get("memory_auto_capture", True):
+            return
+        saved = memory_mod.capture_from_message(app.memory, user_text)
+        if saved:
+            print(f"Frank automatically saved {len(saved)} durable memory item(s).")
+    except Exception as exc:
+        # Memory capture must never interfere with the user's answer or server.
+        print(f"Frank automatic memory capture skipped: {type(exc).__name__}: {exc}")
 
 
 def make_handler(app: App, password: str | None = None):
@@ -803,7 +856,7 @@ def make_handler(app: App, password: str | None = None):
             turned on (a password set in Setup) and must give that password."""
             if self._local():
                 return True
-            if settings.check_device(self._cookie(COOKIE)):
+            if settings.check_device(self._cookie(COOKIE) or self._cookie(LEGACY_COOKIE)):
                 return True
             if not (password or settings.phone_enabled()):
                 self.send_response(403)
@@ -817,7 +870,7 @@ def make_handler(app: App, password: str | None = None):
                 return True
             body = b"Password required"
             self.send_response(401)
-            self.send_header("WWW-Authenticate", 'Basic realm="OffLM", charset="UTF-8"')
+            self.send_header("WWW-Authenticate", 'Basic realm="Frank", charset="UTF-8"')
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -953,10 +1006,20 @@ def make_handler(app: App, password: str | None = None):
                 self._json(app.library_state())
             elif u.path == "/api/setup":
                 self._json(app.setup_state(local=self._local()))
+            elif u.path == "/api/memory":
+                q = (qs.get("q") or [""])[0]
+                try:
+                    limit = int((qs.get("limit") or ["200"])[0])
+                except ValueError:
+                    limit = 200
+                self._json({"items": app.memory.list(q, limit=limit), "count": app.memory.count(),
+                            "auto_capture": settings.load().get("memory_auto_capture", True)})
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]
-                self._json([_hit_json(h, app) for h in app.search(q, names, k=10)])
+                search_mode = (qs.get("mode") or ["smart"])[0]
+                self._json([_hit_json(h, app) for h in
+                            app.search(q, names, k=10, search_mode=search_mode)])
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -964,7 +1027,7 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
-            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback"):
+            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback", "/api/memory"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -976,6 +1039,34 @@ def make_handler(app: App, password: str | None = None):
             if path == "/api/setup":
                 body, status = app.setup_action(req, local=self._local())
                 return self._json(body, status)
+            if path == "/api/memory":
+                action = str(req.get("action", ""))
+                try:
+                    if action == "set_auto_capture":
+                        data = settings.load()
+                        data["memory_auto_capture"] = bool(req.get("enabled"))
+                        settings.save(data)
+                        return self._json({"ok": True, "auto_capture": data["memory_auto_capture"]})
+                    if action == "import":
+                        items = req.get("items", req.get("memories"))
+                        result = app.memory.import_items(items)
+                        return self._json({"ok": True, **result})
+                    if action == "add":
+                        item = app.memory.add(req.get("content"), req.get("category", "general"),
+                            req.get("scope", "global"), req.get("provenance", "user_stated"),
+                            req.get("source", ""), req.get("confidence", 1.0), req.get("tags", []))
+                        return self._json({"ok": True, "item": item})
+                    if action == "update":
+                        item = app.memory.update(int(req.get("id", 0)),
+                            content=req.get("content"), category=req.get("category"),
+                            scope=req.get("scope"), provenance=req.get("provenance"),
+                            source=req.get("source"), confidence=req.get("confidence"), tags=req.get("tags"))
+                        return self._json({"ok": bool(item), "item": item}, 200 if item else 404)
+                    if action == "delete":
+                        return self._json({"ok": app.memory.delete(int(req.get("id", 0)))})
+                    return self._json({"error": "unknown memory action"}, 400)
+                except (ValueError, TypeError) as e:
+                    return self._json({"error": str(e)}, 400)
             if path == "/api/feedback":
                 evaluate.record_feedback(str(req.get("question", ""))[:1000], str(req.get("answer", "")),
                                          "down" if req.get("rating") == "down" else "up",
@@ -1014,7 +1105,7 @@ def make_handler(app: App, password: str | None = None):
                         return self._json({"error": "That problem is gone. Run the check again."}, 404)
                     return self._json({"text": app.explain(check, req.get("model") or app.model)})
                 if req.get("action") in ("update", "undo_update", "start_ollama") and not self._local():
-                    return self._json({"error": "Do this on the PC running OffLM."}, 403)
+                    return self._json({"error": "Do this on the PC running Frank."}, 403)
                 body, status = app.doctor_fix(req)
                 return self._json(body, status)
             question = str(req.get("question", "")).strip()
@@ -1035,21 +1126,30 @@ def make_handler(app: App, password: str | None = None):
             try:
                 model = req.get("model") or app.model
                 hits, info = app.routed_search(question, req.get("packs") or None, model,
-                                               auto=req.get("auto", True) is not False, history=history)
+                                               auto=req.get("auto", True) is not False, history=history,
+                                               search_mode=req.get("search_mode", "smart"))
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
+                memories = app.memory.relevant(question)
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
-                                                  urgent=info.get("urgent", False))
+                                                  urgent=info.get("urgent", False),
+                                                  memories=memories)
                 stream = llm.chat_stream(messages, model=model, base_url=app.url)
+                answer_parts = []
                 for piece in ask_mod.strip_thinking(stream):
+                    answer_parts.append(piece)
                     send("token", piece)
                 send("done", {})
+                if answer_parts and not info.get("self", False) and not info.get("urgent", False):
+                    threading.Thread(target=_auto_capture_memory,
+                                     args=(app, question), daemon=True,
+                                     name="frank-memory-capture").start()
             except llm.LLMUnavailable as e:
                 send("error", str(e))
             except (BrokenPipeError, ConnectionResetError):
@@ -1067,11 +1167,11 @@ def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: 
     try:
         httpd = ThreadingHTTPServer((host, port), make_handler(app, password))
     except OSError:
-        raise SystemExit(f"Port {port} is busy. Is OffLM already running? Close the other OffLM window, "
+        raise SystemExit(f"Port {port} is busy. Is Frank already running? Close the other Frank window, "
                          f"or open http://localhost:{port}/ in your browser.")
     link = f"http://localhost:{port}/"
-    print(f"OffLM is running at {link}  ({len(app.packs)} packs)")
-    print("  Keep this window open while you use OffLM (and while packs build). Close it to stop.")
+    print(f"Frank is running at {link}  ({len(app.packs)} packs)")
+    print("  Keep this window open while you use Frank (and while packs build). Close it to stop.")
     if host != "127.0.0.1":
         if password or settings.phone_enabled():
             print("  Phone access is ON. On your phone open one of:")

@@ -73,14 +73,57 @@ def _md_sections(text: str) -> tuple[str | None, list[tuple[str, str]]]:
     return title, out
 
 
-def _read_pdf(path: Path) -> str:
+def _read_pdf(path: Path) -> list[tuple[str, str]]:
+    """Extract selectable PDF text as page-scoped sections.
+
+    Page boundaries are retrieval metadata: never merge adjacent pages into one
+    anonymous text stream. Image-only pages remain unindexed and are reported so
+    the build log does not imply OCR took place.
+    """
     try:
         from pypdf import PdfReader  # optional dependency
     except ImportError:
-        print(f"  skipping {path.name}: `pip install pypdf` to index PDFs", file=sys.stderr)
-        return ""
-    reader = PdfReader(str(path))
-    return "\n\n".join((page.extract_text() or "") for page in reader.pages)
+        print(f"  skipping {path.name}: install pypdf to index PDFs", file=sys.stderr)
+        return []
+    try:
+        reader = PdfReader(str(path), strict=False)
+    except Exception as exc:
+        print(f"  warning: could not open {path.name}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return []
+
+    sections: list[tuple[str, str]] = []
+    empty_pages: list[int] = []
+    failed_pages: list[tuple[int, str]] = []
+    for number, page in enumerate(reader.pages, 1):
+        try:
+            text = page.extract_text() or ""
+        except Exception as exc:
+            failed_pages.append((number, type(exc).__name__))
+            continue
+        text = re.sub(r"[ \t]+", " ", text).strip()
+        if text:
+            sections.append((f"Page {number}", text))
+        else:
+            empty_pages.append(number)
+
+    if empty_pages:
+        print(
+            f"  note: {path.name}: {len(empty_pages)} page(s) had no selectable text "
+            f"(possibly scanned/image-only); OCR was not performed. Pages: "
+            + ", ".join(map(str, empty_pages[:20]))
+            + (" ..." if len(empty_pages) > 20 else ""),
+            file=sys.stderr,
+        )
+    if failed_pages:
+        print(
+            f"  warning: {path.name}: text extraction failed on "
+            + ", ".join(f"{n} ({kind})" for n, kind in failed_pages[:20]),
+            file=sys.stderr,
+        )
+    if not sections:
+        print(f"  warning: {path.name}: no searchable text extracted; this PDF contributes no indexed content.",
+              file=sys.stderr)
+    return sections
 
 
 def load_document(path: Path) -> tuple[str, list[tuple[str, str]]]:
@@ -97,7 +140,7 @@ def load_document(path: Path) -> tuple[str, list[tuple[str, str]]]:
         title, secs = htmltext.extract(path.read_text(encoding="utf-8-sig", errors="replace"))
         return title or fallback, secs
     if ext == ".pdf":
-        return fallback, [("", _read_pdf(path))]
+        return fallback, _read_pdf(path)
     return fallback, [("", path.read_text(encoding="utf-8-sig", errors="replace"))]
 
 

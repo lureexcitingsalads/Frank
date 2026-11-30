@@ -1,4 +1,4 @@
-# OffLM: offline LLM with Wikipedia and knowledge packs
+# Frank: offline LLM with Wikipedia and knowledge packs
 
 A fully offline question-answering assistant: a free open-weight model runs on
 your own machine and answers from a local library of **knowledge packs**,
@@ -37,21 +37,21 @@ on top of the same packs.
 
 ## Quick start (any Windows PC, nothing to install)
 
-1. **Put OffLM in its own folder** inside a "library" folder, for example
-   `S:\OLLM\OffLM` or `E:\OLLM\OffLM` on a USB drive. Download it from GitHub
+1. **Put Frank in its own folder** inside a "library" folder, for example
+   `S:\OLLM\Frank` or `E:\OLLM\Frank` on a USB drive. Download it from GitHub
    (**Code → Download ZIP**) or `git clone` it there. The outer folder (`S:\OLLM`)
    is where models, downloads, packs and settings live.
-2. **Double-click `OffLM.bat`.** The first time, it offers a one-time setup.
+2. **Double-click `Frank.bat`.** The first time, it offers a one-time setup.
    Press **Y** and it downloads Python and Ollama (about 2 GB) onto the drive.
-   It also creates **`Start OffLM.bat`** in the outer folder; use that from then on.
-   OffLM opens in your browser.
+   It also creates **`Start Frank.bat`** in the outer folder; use that from then on.
+   Frank opens in your browser.
 3. **⚙ Setup**: click **Download** on `qwen3:8b` (the answer model) and
    `nomic-embed-text` (smart ranking).
 4. **📚 Library**: put Kiwix `.zim` files or Wikipedia `.xml.bz2` dumps in
    `S:\OLLM\zims` / `S:\OLLM\dumps` (or just `S:\OLLM`), then click **Build all new**.
 5. **Optional, phone access**: ⚙ Setup → **Phone & tablet access** → choose a password.
 
-Keep the black OffLM window open while you use it; closing it stops OffLM.
+Keep the black Frank window open while you use it; closing it stops Frank.
 
 After big updates, [CHECKLIST.md](CHECKLIST.md) lists 16 quick checks that only a real PC
 can confirm (graphics card, pictures, phone over mobile data, USB drive).
@@ -60,23 +60,23 @@ can confirm (graphics card, pictures, phone over mobile data, USB drive).
 
 ```
 S:\OLLM\                     <- copy this whole folder to move everything
-   Start OffLM.bat            <- double-click this
-   OffLM\                     code, packs\, packs-src\
+   Start Frank.bat            <- double-click this
+   Frank\                     code, packs\, packs-src\
    models\                    answer models (downloaded in Setup)
    zims\   dumps\             downloads to build packs from
    runtime\python, ollama     no-install Python and Ollama (from the setup)
-   offlm-settings.json        phone-access password (hashed) and settings
+   frank-settings.json        phone-access password (hashed) and settings
 ```
 
 ### Moving to a USB drive or another PC
 
 Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
-`Start OffLM.bat` on any Windows 10/11 PC. Nothing is installed on that PC.
+`Start Frank.bat` on any Windows 10/11 PC. Nothing is installed on that PC.
 
 - **Format the drive as exFAT or NTFS.** FAT32 can't hold files over 4 GB.
 - **Use a USB SSD**, not a thumb drive. Models load very slowly from slow sticks.
 - **Graphics card:** with an NVIDIA card (and its normal drivers) answers are fast;
-  without one OffLM runs on the CPU, which works but is slower. Pick `qwen3:4b` in Setup there.
+  without one Frank runs on the CPU, which works but is slower. Pick `qwen3:4b` in Setup there.
 - The drive's Ollama runs on its own port (11435), so it never clashes with an
   Ollama already installed on that PC.
 - The first time on a new PC, Windows may ask about the firewall (allow it if you
@@ -85,11 +85,13 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
 
 ## Using it
 
-- **Ask** mode: the model first **picks which packs fit your question** (shown as
-  "🔎 Looked in: …" under the answer), searches them, then answers and cites them.
-  If the picked packs find nothing it searches all of them. Untick "Let the model
-  pick" in the sidebar to always search every pack. Click a
-  `[1]` to open that source. **Search only**: matching passages, instantly, no model needed.
+- **Ask** mode defaults to **Smart**: it searches every enabled knowledge pack,
+  applies cross-pack ranking and semantic reranking, then answers and cites the sources.
+  Model pack hints may boost relevance but do not exclude packs from a Smart search.
+  **Fast** is the speed-first option; **Automatic** is the compromise. Click a
+  `[1]` to open that source. **Search only** returns matching passages without
+  generating an answer. See [PROJECT_LOG.md](PROJECT_LOG.md) for the reasons behind
+  these defaults and the ongoing emergency-coverage strategy.
 - Every source has **📄 Full text** (the whole article or chapter, with links to the
   other chapters of a book) and, for packs built from Kiwix ZIMs, **🖼 Open page**:
   the original page with its **pictures**, layout and links, read straight from the
@@ -99,7 +101,7 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
   downloads. Builds run in the background one at a time with a live progress
   bar; new packs appear in the sidebar when done. Big builds (full Wikipedia,
-  Stack Overflow) take hours, so keep the OffLM window open and the PC awake.
+  Stack Overflow) take hours, so keep the Frank window open and the PC awake.
 - **📖 Browse**: every pack, with **🖼 Open** (a Kiwix pack's own home page, with
   pictures), **Titles** (A–Z list with a find box; on huge packs like Wikipedia, type
   to find), and a switch for whether the pack is used for answers at all.
@@ -113,16 +115,16 @@ models, graphics card use, disk space, packs, pictures, ZIM reader, half-finishe
 builds, failed builds) and explains each problem in plain words. Where it can,
 it offers a **Fix it** button (start Ollama, download a missing model, install the
 ZIM reader, clean up, try a failed build again). **Explain** asks your local model
-what went wrong, using the build log and OffLM's own manual.
+what went wrong, using the build log and Frank's own manual.
 
-OffLM's manual (this README and CATALOG.md) is also built in as the **OffLM help**
-pack, so you can just ask things like "how do I use OffLM from my phone?".
+Frank's manual (this README and CATALOG.md) is also built in as the **Frank help**
+pack, so you can just ask things like "how do I use Frank from my phone?".
 
 **⚙ Setup → Updates → Check for updates** shows what's new and installs it with one
-click: OffLM saves the current version, installs the new one, **tests it, and puts
+click: Frank saves the current version, installs the new one, **tests it, and puts
 the old one back by itself if the test fails**, then restarts. **Undo last update**
 goes back a version. Packs, models, downloads and settings are never touched.
-Updates use Git when it's installed; otherwise OffLM downloads the new version from
+Updates use Git when it's installed; otherwise Frank downloads the new version from
 GitHub directly (this needs the repository to be public).
 
 Every change is tested automatically on **Windows and Linux** on GitHub
@@ -132,7 +134,7 @@ and you get the newest version that passed.
 
 ### Quality tests: does it actually know what you'll need?
 
-**⚙ Setup → Quality tests → Run tests** asks OffLM about 27 everyday questions you'd
+**⚙ Setup → Quality tests → Run tests** asks Frank about 27 everyday questions you'd
 need answered with the internet down (safe water, food in a power outage, first aid,
 heat without power, burst pipes, car trouble, radio, phones, money, general facts).
 Each answer is checked for key facts and citations, then graded by your local model
@@ -153,13 +155,13 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
 ### Phone and tablet
 
 1. On the PC: **⚙ Setup → Phone & tablet → 📱 Connect a phone**. A QR code appears.
-2. On the phone: point the **camera** at the code and tap the link. OffLM opens, already
+2. On the phone: point the **camera** at the code and tap the link. Frank opens, already
    signed in (no address or password to type).
 3. Tap **Add to Home screen** (Chrome menu ⋮, or Share on iPhone). From then on it's an app icon.
 
 Each phone gets its own key; Setup lists connected phones with **Remove**. The PC itself
 never needs signing in. **Away from home:** install the free **Tailscale** app on the PC and
-the phone (same account). OffLM finds it by itself and puts the PC's Tailscale name in the
+the phone (same account). Frank finds it by itself and puts the PC's Tailscale name in the
 QR code, so the phone works on Wi-Fi or mobile data. Don't forward a port on your router.
 
 If a phone can't connect at all, Windows Firewall is blocking it: Windows Security →
@@ -171,17 +173,17 @@ typed at the address shown) is under "Other options".
 Questions that look urgent (bleeding, CPR, chest pain, burns, poisoning, carbon
 monoxide, gas leaks, drowning and similar) get a banner to call the local emergency
 number first, an answer limited to the steps the sources give, and the top sources
-opened. OffLM is a reference, not a doctor: in an emergency, call for help.
+opened. Frank is a reference, not a doctor: in an emergency, call for help.
 
 ### Smart ranking
 
 Keyword search alone can be fooled: "how to start a fire" matches the song *We
-Didn't Start the Fire*. With `nomic-embed-text` downloaded (⚙ Setup), OffLM
+Didn't Start the Fire*. With `nomic-embed-text` downloaded (⚙ Setup), Frank
 re-orders results by meaning. The sidebar shows "Smart ranking on".
 
 ## Command line (optional)
 
-Everything above can also be done from a terminal in the `OffLM` folder
+Everything above can also be done from a terminal in the `Frank` folder
 (`py` on Windows, `python3` elsewhere):
 
 ```bash
@@ -189,7 +191,7 @@ py -m kb list                                     # installed packs
 py -m kb search "pump whining and foamy oil"      # retrieval only
 py -m kb ask "why is my diesel blowing black smoke?"
 py -m kb chat                                     # interactive
-py -m kb serve                                    # the browser UI (what OffLM.bat runs)
+py -m kb serve                                    # the browser UI (what Frank.bat runs)
 py -m kb serve --local-only                       # never accept other devices
 ```
 
@@ -338,3 +340,13 @@ Tests: `python3 -m unittest discover -s tests`
 3. **Infobox facts**: keep key/value data (engine specs, populations, dates) that the cleaner currently drops.
 4. **Pack registry**: version numbers and a `kb install` command for sharing packs.
 5. **Optional LoRA fine-tune** for shop vocabulary and answer style.
+
+
+## Frank architecture and self-maintenance
+
+- System architecture: FRANK_ARCHITECTURE.md
+- Self-diagnostics runbook: FRANK_SELF_DIAGNOSTICS.md
+- Autonomy roadmap: FRANK_AUTONOMY_ROADMAP.md
+- Machine-readable component map: kb/system_map.json
+
+These references are included in Frank's built-in help library so Frank can consult its own architecture when answering questions about its implementation.

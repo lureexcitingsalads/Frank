@@ -59,6 +59,13 @@ class RouterTests(unittest.TestCase):
         mech = next(p for p in self.packs if p.name == "mechanical-starter")
         self.assertIn("sample showing the pack format", router.describe(mech))  # its own pack.json description
 
+    def test_fast_select_chooses_specialist_without_searching_wikipedia(self):
+        chosen = router.fast_select("diesel engine cranks but will not start: low fuel pressure", self.packs)
+        self.assertIn("mechanical-starter", [p.name for p in chosen])
+        self.assertNotIn("enwiki", [p.name for p in chosen])
+        general = router.fast_select("What is the history of the Roman Empire?", self.packs)
+        self.assertIn("enwiki", [p.name for p in general])
+
     def test_picks_packs_with_fast_json_request(self):
         FakeRouterLLM.reply = '{"packs": ["mechanical-starter", "ENWIKI", "no-such-pack"]}'
         chosen = router.choose("why is my pump whining", self.packs, "m", self.url)
@@ -124,6 +131,60 @@ class RouterTests(unittest.TestCase):
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))
         self.assertIsNone(router.choose("anything", self.packs, "m", "http://127.0.0.1:9/v1"))
 
+    def test_self_question_detection_handles_compound_and_architecture_questions(self):
+        self.assertTrue(router.is_self_question("How are you implemented?"))
+        self.assertTrue(router.is_self_question(
+            "How are you implemented? Explain your major components and where your architecture documentation is."
+        ))
+        self.assertTrue(router.is_self_question("Where is your architecture documentation?"))
+        self.assertTrue(router.is_self_question("Explain your major components."))
+        self.assertFalse(router.is_self_question("How are diesel engines implemented?"))
+
+    def test_civilian_preparedness_query_expands_to_household_continuity_terms(self):
+        terms = router.civilian_preparedness_terms(
+            "Our community is worried about a possible military occupation. "
+            "What practical preparations improve civilian survival, continuity, and mutual aid?"
+        )
+        self.assertIn("power outage", terms)
+        self.assertIn("emergency kit", terms)
+        self.assertIn("evacuation", terms)
+        self.assertIn("sanitation", terms)
+        self.assertIn("vulnerable people", terms)
+
+    def test_historical_resistance_question_is_not_given_household_prep_expansion(self):
+        self.assertEqual(
+            router.civilian_preparedness_terms(
+                "Explain how civilian resistance movements historically operated under occupation."
+            ),
+            [],
+        )
+
+    def test_civilian_preparedness_keeps_emergency_core_sources_in_top_results(self):
+        from kb import server
+        source = Path(self.tmp.name) / "emergency-src"
+        source.mkdir(exist_ok=True)
+        (source / "pack.json").write_text('{"name": "emergency-core"}')
+        (source / "power-outage.md").write_text(
+            "# Power outages\n\nHousehold emergency kits should include drinking water, "
+            "food, medication, flashlights, communications equipment, and evacuation plans. "
+            "Communities should support vulnerable neighbours and maintain sanitation."
+        )
+        packs.build(str(source), str(Path(self.tmp.name) / "emergency-core.kbpack"), overwrite=True)
+        app = server.App(Path(self.tmp.name), "m", self.url)
+        try:
+            FakeRouterLLM.reply = '{"packs": ["emergency-core"]}'
+            question = (
+                "Our community is worried about a possible military occupation. "
+                "What practical preparations improve civilian survival, continuity, and mutual aid?"
+            )
+            hits, info = app.routed_search(question, None, "m", auto=True, search_mode="fast")
+            self.assertTrue(info["used"])
+            self.assertEqual(hits[0].pack, "emergency-core")
+            self.assertIn("Power outages", [h.title for h in hits])
+        finally:
+            for p in app.packs:
+                p.close()
+
     def test_picks_are_a_preference_not_a_filter(self):
         from kb import server
         app = server.App(Path(self.tmp.name), "m", self.url)
@@ -133,13 +194,21 @@ class RouterTests(unittest.TestCase):
             hits, info = app.routed_search("diesel compression ignition", None, "m", auto=True)
             self.assertEqual(info["packs"], ["programming-starter"])
             self.assertIn("Diesel engine", [h.title for h in hits])
-            self.assertNotIn("offlm-help", [h.pack for h in hits])  # the manual stays out of normal answers
-            # Questions about OffLM itself go to its manual, without asking the model.
+            self.assertNotIn("frank-help", [h.pack for h in hits])  # the manual stays out of normal answers
+            # Questions about Frank itself go to its manual, without asking the model.
             FakeRouterLLM.seen.clear()
             hits, info = app.routed_search("What can't you do?", None, "m", auto=True)
             self.assertTrue(info["self"])
-            self.assertTrue(all(h.pack == "offlm-help" for h in hits))
+            self.assertTrue(all(h.pack == "frank-help" for h in hits))
             self.assertEqual(FakeRouterLLM.seen, [])
+            # A model-selected Frank help pack must not misclassify a general
+            # question as a self-question or inject ABOUT YOU context.
+            FakeRouterLLM.reply = '{"packs": ["frank-help"]}'
+            hits, info = app.routed_search(
+                "How should a community prepare for a prolonged power outage?", None, "m", auto=True
+            )
+            self.assertFalse(info["self"])
+            self.assertNotIn("frank-help", [h.pack for h in hits])
         finally:
             for p in app.packs:
                 p.close()

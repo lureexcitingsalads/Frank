@@ -70,7 +70,7 @@ class PackWriter:
             except PermissionError:
                 raise SystemExit(
                     f"error: {self.tmp.name} is still open in another program: most likely an earlier build of this "
-                    "pack that kept running after OffLM was closed. Restart the PC (or end leftover 'python' "
+                    "pack that kept running after Frank was closed. Restart the PC (or end leftover 'python' "
                     "processes in Task Manager), then build again.")
         self.manifest = dict(manifest)
         # Keep SQLite's scratch files next to the pack instead of the system
@@ -121,7 +121,16 @@ class PackWriter:
             self.conn.execute("INSERT INTO chunks(chunks) VALUES ('optimize')")
             self.conn.commit()
         self.conn.close()
-        os.replace(self.tmp, self.out)
+        # Windows Defender, search indexing, or another short-lived reader can
+        # briefly hold a just-built pack. Retry atomic replacement before failing.
+        for attempt in range(8):
+            try:
+                os.replace(self.tmp, self.out)
+                break
+            except PermissionError:
+                if attempt == 7:
+                    raise
+                time.sleep(0.25 * (attempt + 1))
         return self.out
 
     def abort(self) -> None:
@@ -175,10 +184,14 @@ class Pack:
             f"SELECT rowid FROM chunks WHERE chunks MATCH ? AND rowid IN ({marks})", (q, *rowids))}
 
     def search(self, fts_query: str, k: int = 8) -> list[Hit]:
+        # FTS5's hidden rank column is optimized for ORDER BY rank LIMIT.
+        # Supplying the BM25 weights through rank MATCH preserves our title/section
+        # weighting while allowing FTS5 to stop early instead of sorting every match.
         rows = self.conn.execute(
-            f"""SELECT c.title, c.section, c.body, d.source, {_BM25} AS s, c.rowid
+            """SELECT c.title, c.section, c.body, d.source, rank AS s, c.rowid
                 FROM chunks c JOIN docs d ON d.id = c.doc_id
-                WHERE chunks MATCH ? ORDER BY s LIMIT ?""",
+                WHERE chunks MATCH ? AND rank MATCH 'bm25(3.0,1.5,1.0)'
+                ORDER BY rank LIMIT ?""",
             (fts_query, k),
         ).fetchall()
         return [Hit(self.name, t, sec, b, src, s, r) for t, sec, b, src, s, r in rows]

@@ -1,7 +1,7 @@
 """Settings that travel with the drive (no Windows environment variables needed).
 
-Stored as JSON in the data root, the folder that holds the OffLM folder,
-e.g. S:\\OLLM\\offlm-settings.json. The phone-access password is stored only as
+Stored as JSON in the data root, the folder that holds the Frank folder,
+e.g. S:\\OLLM\\frank-settings.json. The phone-access password is stored only as
 a salted PBKDF2 hash.
 """
 
@@ -19,17 +19,20 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_ROOT = Path(os.environ.get("KB_DATA_ROOT") or APP_DIR.parent)
-FILE = DATA_ROOT / "offlm-settings.json"
+FILE = DATA_ROOT / "frank-settings.json"
+LEGACY_FILE = DATA_ROOT / "offlm-settings.json"
 
 _lock = threading.Lock()
 _ok_cache: set[str] = set()  # Authorization headers already verified (hashing is slow on purpose)
 
 
 def load() -> dict:
-    try:
-        return json.loads(FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    for path in (FILE, LEGACY_FILE):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return {}
 
 
 def save(data: dict) -> None:

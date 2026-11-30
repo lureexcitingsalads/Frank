@@ -18,13 +18,13 @@ class ZipUpdate(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
-        self.app = base / "OffLM"
+        self.app = base / "Frank"
         shutil.copytree(ROOT, self.app, ignore=shutil.ignore_patterns(".git", "__pycache__", "packs"))
         (self.app / "packs").mkdir()
         (self.app / "packs" / "mine.kbpack").write_bytes(b"user data")
         (self.app / "packs-src" / "my-notes").mkdir()
         (self.app / "packs-src" / "my-notes" / "a.md").write_text("# My notes")
-        # A GitHub-style archive: everything under "OffLM-main/", commit SHA as the zip comment.
+        # A GitHub-style archive: everything under "Frank-main/", commit SHA as the zip comment.
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
             for f in self.app.rglob("*"):
@@ -33,8 +33,8 @@ class ZipUpdate(unittest.TestCase):
                     data = f.read_bytes()
                     if rel.as_posix() == "README.md":
                         data += b"\nNEW IN THIS VERSION\n"
-                    z.writestr(f"OffLM-main/{rel.as_posix()}", data)
-            z.writestr("OffLM-main/packs/evil.kbpack", b"must never be copied")
+                    z.writestr(f"Frank-main/{rel.as_posix()}", data)
+            z.writestr("Frank-main/packs/evil.kbpack", b"must never be copied")
             z.comment = b"abc1234def5678"
         self.zip = buf.getvalue()
 
@@ -47,9 +47,12 @@ class ZipUpdate(unittest.TestCase):
         resp.__exit__ = lambda *a: False
         return resp
 
+    def test_default_repository_uses_frank(self):
+        self.assertEqual(updater.REPO, "lureexcitingsalads/Frank")
+
     def test_zip_update_keeps_user_data_and_records_version(self):
         with mock.patch.object(updater, "APP_DIR", self.app), \
-             mock.patch.object(updater, "VERSION_FILE", self.app / ".offlm-version"), \
+             mock.patch.object(updater, "VERSION_FILE", self.app / ".frank-version"), \
              mock.patch.object(updater, "BACKUPS", Path(self.tmp.name) / "backups"), \
              mock.patch.object(updater, "uses_git", lambda: False), \
              mock.patch.object(updater._opener, "open", self._fake_open), \
@@ -58,7 +61,7 @@ class ZipUpdate(unittest.TestCase):
             ok, msg = updater.apply(log=lambda *_: None)
             self.assertTrue(ok, msg)
             self.assertIn("NEW IN THIS VERSION", (self.app / "README.md").read_text(encoding="utf-8"))
-            self.assertEqual(json.loads((self.app / ".offlm-version").read_text(encoding="utf-8"))["sha"], "abc1234")
+            self.assertEqual(json.loads((self.app / ".frank-version").read_text(encoding="utf-8"))["sha"], "abc1234")
             self.assertEqual((self.app / "packs" / "mine.kbpack").read_bytes(), b"user data")
             self.assertFalse((self.app / "packs" / "evil.kbpack").exists())
             self.assertTrue((self.app / "packs-src" / "my-notes" / "a.md").exists())

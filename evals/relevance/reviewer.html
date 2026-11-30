@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frank Retrieval Relevance Reviewer</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,Segoe UI,sans-serif;background:#10151c;color:#e8edf4}
+body{margin:0 auto;max-width:1100px;padding:24px}
+h1{font-size:1.45rem;margin:0 0 6px}p{color:#aeb9c7;line-height:1.45}
+.panel{background:#19222d;border:1px solid #344253;border-radius:10px;padding:16px;margin:14px 0}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:flex;flex-direction:column;gap:5px;color:#aeb9c7;font-size:.86rem}
+input,select,textarea,button{font:inherit;color:inherit;background:#111923;border:1px solid #45566b;border-radius:7px;padding:9px}
+input[type=file]{max-width:100%}input[type=checkbox]{width:auto}
+button{cursor:pointer}button:hover{background:#26384c}button:disabled{opacity:.4;cursor:not-allowed}
+#grade button{min-width:52px;font-weight:700;font-size:1rem}
+#grade button.active{outline:2px solid #70b7ff;background:#24496a}
+#status{font-variant-numeric:tabular-nums;color:#c5d6e8}
+#excerpt{white-space:pre-wrap;line-height:1.55;background:#101923;border-radius:8px;padding:14px;max-height:360px;overflow:auto}
+.meta{color:#aeb9c7;font-size:.9rem;line-height:1.6;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spread{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+#note{width:100%;box-sizing:border-box;min-height:65px}
+.small{font-size:.82rem;color:#9baabd}
+</style>
+</head>
+<body>
+<h1>Frank retrieval relevance reviewer</h1>
+<p>Load a generated <code>review-candidates*.json</code> file. Judge each passage against the question, not against keyword overlap. This page works locally and sends no data anywhere. Export your progress regularly.</p>
+<div class="panel">
+  <div class="controls">
+    <label>Candidate JSON file<input id="file" type="file" accept=".json,application/json"></label>
+    <button id="export" disabled>Export reviewed JSON</button>
+    <span id="status">No file loaded</span>
+  </div>
+  <p class="small">Labels: 3 direct · 2 partial · 1 tangential · 0 irrelevant / misleading. Leave blank if unsure.</p>
+</div>
+<div class="panel">
+  <div class="controls">
+    <label>Split<select id="split"><option value="all">All</option><option value="development">Development</option><option value="holdout">Holdout</option></select></label>
+    <label>Topic<select id="topic"><option value="all">All topics</option></select></label>
+    <label style="min-width:220px;flex:1">Find question<input id="search" type="search" placeholder="Search questions"></label>
+    <label><span>Questions with unreviewed passages</span><input id="unreviewed" type="checkbox"></label>
+    <label style="min-width:260px;flex:2">Question<select id="question"></select></label>
+  </div>
+  <div class="spread" style="margin-top:14px">
+    <div id="qmeta" class="meta">Load a file to begin.</div>
+    <div class="row"><button id="prev" disabled>← Previous</button><button id="next" disabled>Next →</button></div>
+  </div>
+</div>
+<div class="panel">
+  <div class="spread">
+    <strong id="candidate-title">Candidate</strong>
+    <span id="candidate-position" class="small"></span>
+  </div>
+  <div id="candidate-meta" class="meta"></div>
+  <h3 style="font-size:1rem;margin-bottom:8px">Passage excerpt</h3>
+  <div id="excerpt">Load a review file to display candidates.</div>
+  <h3 style="font-size:1rem;margin-bottom:8px">Relevance</h3>
+  <div id="grade" class="row">
+    <button data-grade="0" disabled>0 · No</button>
+    <button data-grade="1" disabled>1 · Tangent</button>
+    <button data-grade="2" disabled>2 · Partial</button>
+    <button data-grade="3" disabled>3 · Direct</button>
+    <button id="clear" disabled>Clear</button>
+  </div>
+  <label style="margin-top:14px">Review note (optional)<textarea id="note" placeholder="Wrong subject, weak authority, outdated, incomplete, unsafe context..."></textarea></label>
+  <div class="spread" style="margin-top:14px">
+    <div class="row"><button id="prevCandidate" disabled>← Passage</button><button id="nextCandidate" disabled>Passage →</button></div>
+    <span class="small">Keyboard: 0–3 to label, ← / → to move between passages.</span>
+  </div>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let data = null, questionIndex = 0, candidateIndex = 0, visibleQuestions = [], loadedName = "review-candidates";
+  function allCandidates(){return data.questions.reduce((n,q)=>n+q.candidates.length,0)}
+  function reviewed(){return data.questions.reduce((n,q)=>n+q.candidates.filter(c=>c.relevance!==null&&c.relevance!==undefined).length,0)}
+  function currentQuestion(){return visibleQuestions[questionIndex] || null}
+  function currentCandidate(){const q=currentQuestion();return q?.candidates[candidateIndex] || null}
+  function updateStatus(){
+    if(!data){$("status").textContent="No file loaded";return}
+    const n=allCandidates(), r=reviewed();
+    $("status").textContent=r+"/"+n+" passages reviewed ("+(n?Math.round(100*r/n):0)+"%)";
+  }
+  function rebuildQuestions(keepId){
+    const split=$("split").value, topic=$("topic").value, search=$("search").value.toLowerCase();
+    visibleQuestions=data.questions.filter(q=>(split==="all"||q.split===split)&&(topic==="all"||q.topic===topic)&&
+      (!search||(q.question+" "+q.question_id).toLowerCase().includes(search))&&
+      (!$("unreviewed").checked||q.candidates.some(c=>c.relevance===null||c.relevance===undefined)));
+    const sel=$("question");sel.replaceChildren();
+    visibleQuestions.forEach((q,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=q.question_id+" — "+q.question;sel.append(o)});
+    let found=visibleQuestions.findIndex(q=>q.question_id===keepId);
+    questionIndex=found>=0?found:0;sel.value=String(questionIndex);candidateIndex=0;if($("unreviewed").checked&&visibleQuestions[questionIndex]){const first=visibleQuestions[questionIndex].candidates.findIndex(c=>c.relevance===null||c.relevance===undefined);if(first>=0)candidateIndex=first;}render();
+  }
+  function render(){
+    const q=currentQuestion(), c=currentCandidate();
+    $("question").disabled=!q;$("prev").disabled=!q||questionIndex<=0;$("next").disabled=!q||questionIndex>=visibleQuestions.length-1;
+    if(!q){$("qmeta").textContent="No questions match these filters.";$("candidate-title").textContent="No candidate";$("candidate-meta").textContent="";$("excerpt").textContent="";$("candidate-position").textContent="";setGradeEnabled(false);return}
+    const n=q.candidates.length, done=q.candidates.filter(x=>x.relevance!==null&&x.relevance!==undefined).length;
+    $("qmeta").textContent=(q.split||"unassigned")+" · "+q.topic+" · "+done+"/"+n+" reviewed";
+    $("candidate-position").textContent="Passage "+(n?candidateIndex+1:0)+" of "+n;
+    $("candidate-title").textContent=c?(c.title||"(untitled)"):"No candidates";
+    $("candidate-meta").textContent=c?c.pack+" · baseline rank: "+(c.baseline_rank??"not returned")+" · all-pack rank: "+(c.all_packs_rank??"not returned")+"\nSection: "+(c.section||"(none)")+"\nSource: "+(c.source||"(not recorded)"):"";
+    $("excerpt").textContent=c?(c.excerpt||"(empty excerpt)"):"No candidate passages were returned.";
+    $("note").value=c?(c.review_note||""):"";
+    $("prevCandidate").disabled=!c||candidateIndex<=0;$("nextCandidate").disabled=!c||candidateIndex>=n-1;
+    setGradeEnabled(!!c);
+    document.querySelectorAll("#grade button[data-grade]").forEach(b=>b.classList.toggle("active",!!c&&String(c.relevance)===b.dataset.grade));
+    updateStatus();
+  }
+  function setGradeEnabled(on){document.querySelectorAll("#grade button[data-grade]").forEach(b=>b.disabled=!on);$("clear").disabled=!on;$("note").disabled=!on}
+  function moveCandidate(delta){
+    const q=currentQuestion();if(!q)return;
+    candidateIndex=Math.max(0,Math.min(q.candidates.length-1,candidateIndex+delta));render();
+  }
+  function setGrade(value){
+    const q=currentQuestion(),c=currentCandidate();if(!q||!c)return;
+    c.relevance=value;
+    if($("unreviewed").checked&&value!==null){
+      const next=q.candidates.findIndex((x,i)=>i>candidateIndex&&(x.relevance===null||x.relevance===undefined));
+      const any=q.candidates.findIndex(x=>x.relevance===null||x.relevance===undefined);
+      if(next>=0)candidateIndex=next;
+      else if(any>=0)candidateIndex=any;
+      else{rebuildQuestions(q.question_id);return;}
+    }
+    render();
+  }
+  $("file").addEventListener("change",async e=>{
+    const f=e.target.files?.[0];if(!f)return;
+    try{
+      const parsed=JSON.parse(await f.text());
+      if(!Array.isArray(parsed.questions))throw new Error("The JSON has no questions array.");
+      data=parsed;loadedName=f.name.replace(/\.json$/i,"")||"review-candidates";data.questions.forEach(q=>q.candidates.forEach(c=>{if(c.relevance===undefined)c.relevance=null;if(c.review_note===undefined)c.review_note=""}));
+      const topics=[...new Set(data.questions.map(q=>q.topic).filter(Boolean))].sort();
+      $("topic").replaceChildren(new Option("All topics","all"),...topics.map(t=>new Option(t,t)));
+      $("export").disabled=false;rebuildQuestions(null);
+    }catch(err){alert("Could not load review file: "+err.message)}
+  });
+  $("split").addEventListener("change",()=>rebuildQuestions(currentQuestion()?.question_id));
+  $("topic").addEventListener("change",()=>rebuildQuestions(currentQuestion()?.question_id));
+  $("search").addEventListener("input",()=>rebuildQuestions(currentQuestion()?.question_id));
+  $("unreviewed").addEventListener("change",()=>rebuildQuestions(currentQuestion()?.question_id));
+  $("question").addEventListener("change",()=>{questionIndex=Number($("question").value);candidateIndex=0;const q=currentQuestion();if($("unreviewed").checked&&q){const first=q.candidates.findIndex(c=>c.relevance===null||c.relevance===undefined);if(first>=0)candidateIndex=first;}render()});
+  $("prev").addEventListener("click",()=>{questionIndex--;candidateIndex=0;render();$("question").value=String(questionIndex)});
+  $("next").addEventListener("click",()=>{questionIndex++;candidateIndex=0;render();$("question").value=String(questionIndex)});
+  $("prevCandidate").addEventListener("click",()=>moveCandidate(-1));
+  $("nextCandidate").addEventListener("click",()=>moveCandidate(1));
+  document.querySelectorAll("#grade button[data-grade]").forEach(b=>b.addEventListener("click",()=>setGrade(Number(b.dataset.grade))));
+  $("clear").addEventListener("click",()=>setGrade(null));
+  $("note").addEventListener("input",()=>{const c=currentCandidate();if(c)c.review_note=$("note").value});
+  $("export").addEventListener("click",()=>{
+    if(!data)return;
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=loadedName+"-reviewed.json";a.click();URL.revokeObjectURL(url);
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.target.matches("input,textarea,select"))return;
+    if(["0","1","2","3"].includes(e.key)){setGrade(Number(e.key));}
+    if(e.key==="ArrowLeft")moveCandidate(-1);
+    if(e.key==="ArrowRight")moveCandidate(1);
+  });
+})();
+</script>
+</body>
+</html>

@@ -104,6 +104,51 @@ class SmartRanking(unittest.TestCase):
         self.assertTrue(hits)
         self.assertFalse(e.available())  # backs off instead of retrying every query
 
+    def test_fast_mode_never_calls_embeddings(self):
+        class NeverEmbed:
+            def similarities(self, *args, **kwargs):
+                raise AssertionError("Fast mode must not invoke embeddings")
+        hits = retrieve.search(self.packs, "How to start a fire",
+                               embedder=NeverEmbed(), mode="fast")
+        self.assertTrue(hits)
+        self.assertEqual(retrieve.last_ranking, "keyword")
+
+    def test_automatic_uses_semantics_for_misleading_negation(self):
+        e = embed.Embedder(base_url=self.url)
+        hits = retrieve.search(self.packs, "How to start a fire",
+                               embedder=e, mode="automatic")
+        self.assertEqual(retrieve.last_ranking, "smart")
+        self.assertEqual(hits[0].title, "Fire making")
+
+    def test_automatic_skips_embeddings_when_title_is_clear(self):
+        before = FakeOllama.calls
+        e = embed.Embedder(base_url=self.url)
+        hits = retrieve.search(self.packs, "What is the song We Didn't Start the Fire about?",
+                               embedder=e, mode="automatic")
+        self.assertTrue(hits)
+        # The query itself contains the negation, so it is not a mismatch.
+        self.assertEqual(FakeOllama.calls, before)
+
+    def test_automatic_does_not_mistake_question_negation_for_mismatch(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "src"
+            src.mkdir()
+            (src / "engine.md").write_text(
+                "# Diesel engine will not start\n\nA diesel engine will not start when fuel pressure is low.")
+            (src / "pack.json").write_text('{"name": "mechanics-test"}')
+            packs.build(str(src), str(Path(d) / "mechanics-test.kbpack"))
+            local_packs = retrieve.load_packs(d)
+            try:
+                before = FakeOllama.calls
+                e = embed.Embedder(base_url=self.url)
+                hits = retrieve.search(local_packs, "diesel engine will not start",
+                                       embedder=e, mode="automatic")
+                self.assertTrue(hits)
+                self.assertEqual(FakeOllama.calls, before)
+            finally:
+                for p in local_packs:
+                    p.close()
+
 
 if __name__ == "__main__":
     unittest.main()

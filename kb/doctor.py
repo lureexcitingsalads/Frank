@@ -1,4 +1,4 @@
-"""Health check: find what's wrong with this OffLM and how to fix it.
+"""Health check: find what's wrong with this Frank and how to fix it.
 
 Each check returns a dict:
     {"id", "title", "status": "ok"|"warn"|"fail"|"info", "detail",
@@ -196,7 +196,7 @@ def run(app) -> list[dict]:
     last = evaluate.latest()
     if last is None:
         checks.append(_check("quality", "Quality tests", "info",
-                             "Not run yet. They ask OffLM real questions and show what's missing from your library.",
+                             "Not run yet. They ask Frank real questions and show what's missing from your library.",
                              fix={"action": "run_eval", "label": "Run tests"}))
     else:
         s = last["summary"]
@@ -217,5 +217,5 @@ def run(app) -> list[dict]:
 
     # -- Phone access ---------------------------------------------------------------------
     checks.append(_check("phone", "Phone access", "info", "On." if settings.phone_enabled() else
-                         "Off. Turn it on below if you want to use OffLM from your phone."))
+                         "Off. Turn it on below if you want to use Frank from your phone."))
     return checks

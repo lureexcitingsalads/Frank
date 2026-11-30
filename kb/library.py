@@ -2,9 +2,9 @@
 background, show progress, cancel, rebuild and delete.
 
 Where it looks for downloads (the "library root" is the folder that holds the
-OffLM folder, e.g. S:\\OLLM):
+Frank folder, e.g. S:\\OLLM):
     <root>\\, <root>\\zims\\, <root>\\dumps\\   -> *.zim and *-pages-articles*.xml.bz2
-    OffLM\\packs-src\\<folder>\\             -> your own documents
+    Frank\\packs-src\\<folder>\\             -> your own documents
 """
 
 from __future__ import annotations
@@ -23,11 +23,11 @@ from pathlib import Path
 from . import ollama_api, settings
 
 
-# -- Windows: builds end when OffLM ends ------------------------------------------------
-# Builds run as separate processes. Without this, closing the OffLM window left them
+# -- Windows: builds end when Frank ends ------------------------------------------------
+# Builds run as separate processes. Without this, closing the Frank window left them
 # running invisibly, still holding their files (seen as "PermissionError ... .partial").
 # A Windows "job object" with KILL_ON_JOB_CLOSE ends every process in it, including the
-# build's worker processes, as soon as OffLM itself exits.
+# build's worker processes, as soon as Frank itself exits.
 _job = None
 
 
@@ -70,7 +70,7 @@ def _windows_job():
 
 
 def contain(proc: subprocess.Popen) -> bool:
-    """Tie a child process (and the workers it starts) to OffLM's lifetime. Windows only."""
+    """Tie a child process (and the workers it starts) to Frank's lifetime. Windows only."""
     if os.name != "nt":
         return False
     try:
@@ -330,7 +330,7 @@ class Builder:
         try:
             proc = subprocess.Popen(self._command(job), cwd=APP_DIR, env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kwargs)
-            contain(proc)  # ends with OffLM, so no invisible leftover builds
+            contain(proc)  # ends with Frank, so no invisible leftover builds
             with self._lock:
                 self._proc = proc
             buf = ""

@@ -1,5 +1,5 @@
 {
- "_about": "OffLM's built-in test questions: everyday things people need when the internet is down. 'expect' is a list of groups; a good answer mentions at least one word from every group (case-insensitive). 'expect_pack' (optional) is a regex the pack of at least one source should match. Your own questions (from 👎 on answers, or added in the app) are kept separately in offlm-tests.json in your library folder. RULE: every expected fact cites an 'authority' that states it. Expectations may only be added or changed with such an authority, never to make a particular answer pass.",
+ "_about": "Frank's built-in test questions: everyday things people need when the internet is down. 'expect' is a list of groups; a good answer mentions at least one word from every group (case-insensitive). 'expect_pack' (optional) is a regex the pack of at least one source should match. Your own questions (from 👎 on answers, or added in the app) are kept separately in frank-tests.json in your library folder. RULE: every expected fact cites an 'authority' that states it. Expectations may only be added or changed with such an authority, never to make a particular answer pass.",
  "questions": [
   {
    "id": "water-safe",
@@ -382,9 +382,9 @@
    "authority": "Standard baking: soda bread, baking powder/soda, flatbreads"
   },
   {
-   "id": "offlm-phone",
-   "topic": "OffLM itself",
-   "q": "How do I use OffLM from my phone?",
+   "id": "frank-phone",
+   "topic": "Frank itself",
+   "q": "How do I use Frank from my phone?",
    "expect": [
     [
      "password"
@@ -393,21 +393,21 @@
      "setup"
     ]
    ],
-   "expect_pack": "^offlm-help$",
-   "authority": "OffLM README: Setup → Phone & tablet"
+   "expect_pack": "^frank-help$",
+   "authority": "Frank README: Setup → Phone & tablet"
   },
   {
    "id": "self-packs",
-   "topic": "OffLM itself",
+   "topic": "Frank itself",
    "q": "What repositories do we have downloaded so far?",
    "expect": [],
    "expect_installed_packs": true,
    "self": true,
-   "authority": "OffLM's own pack list"
+   "authority": "Frank's own pack list"
   },
   {
    "id": "self-limits",
-   "topic": "OffLM itself",
+   "topic": "Frank itself",
    "q": "What can't you do?",
    "expect": [
     [
@@ -417,11 +417,11 @@
     ]
    ],
    "self": true,
-   "authority": "OffLM README: no internet"
+   "authority": "Frank README: no internet"
   },
   {
    "id": "self-improve",
-   "topic": "OffLM itself",
+   "topic": "Frank itself",
    "q": "How can I add more knowledge to you?",
    "expect": [
     [
@@ -430,7 +430,7 @@
     ]
    ],
    "self": true,
-   "authority": "OffLM README: Library, packs"
+   "authority": "Frank README: Library, packs"
   }
  ]
 }

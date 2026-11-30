@@ -284,5 +284,71 @@ class DocumentCollectionZim(unittest.TestCase):
             self.assertTrue(out.exists())
 
 
+class PackWriterWindowsTests(unittest.TestCase):
+    def test_replace_retries_transient_permission_error(self):
+        from unittest.mock import patch
+        from kb import store
+
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "retry.kbpack"
+            writer = store.PackWriter(out, {"name": "retry", "title": "Retry test"})
+            writer.add_doc("Test document", None, [("", "searchable body")])
+            original = store.os.replace
+            attempts = 0
+
+            def flaky_replace(src, dst):
+                nonlocal attempts
+                attempts += 1
+                if attempts < 3:
+                    raise PermissionError("temporary Windows file lock")
+                return original(src, dst)
+
+            with patch.object(store.os, "replace", side_effect=flaky_replace):
+                result = writer.close()
+            self.assertEqual(attempts, 3)
+            self.assertTrue(result.exists())
+
+
+@unittest.skipIf(Creator is None, "libzim not installed")
+class EmptyZimImportTests(unittest.TestCase):
+    def test_empty_import_is_rejected_and_partial_removed(self):
+        from kb import zim
+
+        class Image(Item):
+            def __init__(self):
+                super().__init__()
+
+            def get_path(self):
+                return "image.png"
+
+            def get_title(self):
+                return "Image"
+
+            def get_mimetype(self):
+                return "image/png"
+
+            def get_contentprovider(self):
+                return StringProvider("not an image")
+
+            def get_hints(self):
+                return {}
+
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            source = d / "empty_en_all_2026-11.zim"
+            with Creator(str(source)).config_indexing(False, "eng") as c:
+                c.set_mainpath("image.png")
+                c.add_metadata("Name", "empty_en_all")
+                c.add_metadata("Title", "Empty test")
+                c.add_metadata("Language", "eng")
+                c.add_metadata("Date", "2026-11-01")
+                c.add_item(Image())
+            out = d / "empty.kbpack"
+            with self.assertRaisesRegex(RuntimeError, "No searchable documents"):
+                zim.ingest(str(source), out=str(out), name="empty", workers=1)
+            self.assertFalse(out.exists())
+            self.assertFalse(out.with_suffix(".kbpack.partial").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

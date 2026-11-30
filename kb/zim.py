@@ -262,7 +262,9 @@ def ingest(
             if n:
                 print(f"  note: {n:,} {explain.get(k, k)}", file=sys.stderr)
         if writer.n_docs == 0:
-            print("  warning: no pages kept. Try --include '' to keep every HTML page.", file=sys.stderr)
+            message = f"No searchable documents were extracted from {Path(path).name}; refusing to create an empty pack."
+            print(f"  error: {message}", file=sys.stderr)
+            raise RuntimeError(message)
         print("  finishing index...", file=sys.stderr)
         return writer.close()
     except BaseException:

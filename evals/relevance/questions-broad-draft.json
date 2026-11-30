@@ -1,0 +1,280 @@
+{
+  "_about": "Draft retrieval-only questions to broaden Frank's evaluation beyond the existing preparedness-heavy 30-question set. No expected facts are asserted here; add authoritative expected facts only after checking suitable sources. These questions are candidates for human relevance review, not yet part of the production evaluation.",
+  "questions": [
+    {
+      "id": "broad-diesel-power",
+      "topic": "mechanical engineering",
+      "q": "A diesel engine starts and idles normally but has very little power under load. What should I investigate?"
+    },
+    {
+      "id": "broad-hydraulic-pressure",
+      "topic": "mechanical engineering",
+      "q": "How do I diagnose a hydraulic system that is slow in every function?"
+    },
+    {
+      "id": "broad-bearing-heat",
+      "topic": "mechanical engineering",
+      "q": "What causes a rolling-element bearing to run hot, and how can I distinguish the causes?"
+    },
+    {
+      "id": "broad-fastener-torque",
+      "topic": "mechanical engineering",
+      "q": "How does bolt torque relate to clamp load, and what affects the relationship?"
+    },
+    {
+      "id": "broad-thermal-expansion",
+      "topic": "mechanical engineering",
+      "q": "How do engineers account for thermal expansion in long steel structures?"
+    },
+    {
+      "id": "broad-dns",
+      "topic": "computing",
+      "q": "What happens when I type a website address into a browser, from DNS lookup to page loading?"
+    },
+    {
+      "id": "broad-ssd-health",
+      "topic": "computing",
+      "q": "How can I assess the health and remaining life of an SSD?"
+    },
+    {
+      "id": "broad-git-branch",
+      "topic": "computing",
+      "q": "What is the difference between a Git branch, a commit, a merge, and a rebase?"
+    },
+    {
+      "id": "broad-lan-debug",
+      "topic": "computing",
+      "q": "A computer can reach the router but not the internet. How should I troubleshoot the network layer by layer?"
+    },
+    {
+      "id": "broad-local-llm",
+      "topic": "computing",
+      "q": "What hardware resources most strongly affect running a language model locally?"
+    },
+    {
+      "id": "broad-greenhouse-effect",
+      "topic": "science",
+      "q": "How does the greenhouse effect warm Earth's surface and atmosphere?"
+    },
+    {
+      "id": "broad-ph",
+      "topic": "science",
+      "q": "What does pH measure, and why is the pH scale logarithmic?"
+    },
+    {
+      "id": "broad-electricity",
+      "topic": "science",
+      "q": "What is the physical difference between voltage, current, resistance, and power?"
+    },
+    {
+      "id": "broad-evolution",
+      "topic": "science",
+      "q": "How does evolution by natural selection work, and what evidence supports it?"
+    },
+    {
+      "id": "broad-probability",
+      "topic": "science",
+      "q": "How do conditional probability and Bayes' theorem relate to diagnostic testing?"
+    },
+    {
+      "id": "broad-stroke",
+      "topic": "health and medicine",
+      "q": "What are the warning signs of a stroke, and what should a bystander do?"
+    },
+    {
+      "id": "broad-antibiotics",
+      "topic": "health and medicine",
+      "q": "Why do antibiotics work against some infections but not viral infections?"
+    },
+    {
+      "id": "broad-heat-illness",
+      "topic": "health and medicine",
+      "q": "How can heat exhaustion be distinguished from heat stroke, and what actions are appropriate?"
+    },
+    {
+      "id": "broad-sleep",
+      "topic": "health and medicine",
+      "q": "What is known about how sleep affects memory and learning?"
+    },
+    {
+      "id": "broad-first-aid-sources",
+      "topic": "health and medicine",
+      "q": "How should I evaluate conflicting first-aid recommendations from different organizations?"
+    },
+    {
+      "id": "broad-soil-ph",
+      "topic": "agriculture and food",
+      "q": "How does soil pH affect nutrient availability and plant growth?"
+    },
+    {
+      "id": "broad-compost",
+      "topic": "agriculture and food",
+      "q": "What conditions make a compost pile decompose efficiently without becoming anaerobic?"
+    },
+    {
+      "id": "broad-home-canning",
+      "topic": "agriculture and food",
+      "q": "What determines whether a food can be safely preserved by water-bath canning or requires pressure canning?"
+    },
+    {
+      "id": "broad-drought-garden",
+      "topic": "agriculture and food",
+      "q": "How can a small garden reduce water use during a drought?"
+    },
+    {
+      "id": "broad-food-temp",
+      "topic": "agriculture and food",
+      "q": "How do time and temperature affect bacterial growth in cooked food?"
+    },
+    {
+      "id": "broad-ww1",
+      "topic": "history and civics",
+      "q": "What were the major long-term and immediate causes of the First World War?"
+    },
+    {
+      "id": "broad-canada-confed",
+      "topic": "history and civics",
+      "q": "What political and economic factors led to Canadian Confederation in 1867?"
+    },
+    {
+      "id": "broad-government-systems",
+      "topic": "history and civics",
+      "q": "How does a parliamentary system differ from a presidential system?"
+    },
+    {
+      "id": "broad-roman-concrete",
+      "topic": "history and civics",
+      "q": "What made Roman concrete durable, and what do researchers still debate about it?"
+    },
+    {
+      "id": "broad-source-history",
+      "topic": "history and civics",
+      "q": "How do historians evaluate the reliability and bias of a primary source?"
+    },
+    {
+      "id": "broad-retrieval-practice",
+      "topic": "education",
+      "q": "What is retrieval practice, and how is it different from rereading notes?"
+    },
+    {
+      "id": "broad-scaffolding",
+      "topic": "education",
+      "q": "What does scaffolding mean in educational theory, and how should support be faded?"
+    },
+    {
+      "id": "broad-formative",
+      "topic": "education",
+      "q": "How can formative assessment reveal misconceptions before a final exam?"
+    },
+    {
+      "id": "broad-adult-learning",
+      "topic": "education",
+      "q": "What factors influence how adults learn practical technical skills?"
+    },
+    {
+      "id": "broad-transfer",
+      "topic": "education",
+      "q": "How can instruction help learners transfer a skill from a classroom exercise to an unfamiliar real-world problem?"
+    },
+    {
+      "id": "broad-heat-pump",
+      "topic": "climate and environment",
+      "q": "How does an air-source heat pump move heat, and how does its efficiency change in cold weather?"
+    },
+    {
+      "id": "broad-ev-lifecycle",
+      "topic": "climate and environment",
+      "q": "How should the lifecycle greenhouse-gas emissions of an electric vehicle be compared with a gasoline vehicle?"
+    },
+    {
+      "id": "broad-carbon-cycle",
+      "topic": "climate and environment",
+      "q": "How does carbon move between the atmosphere, oceans, soils, vegetation, and rocks?"
+    },
+    {
+      "id": "broad-wildfire-smoke",
+      "topic": "climate and environment",
+      "q": "What are the main health risks from wildfire smoke, and how can indoor exposure be reduced?"
+    },
+    {
+      "id": "broad-biodiversity",
+      "topic": "climate and environment",
+      "q": "Why does biodiversity matter for ecosystem stability and human food systems?"
+    },
+    {
+      "id": "broad-water-hammer",
+      "topic": "home and infrastructure",
+      "q": "What causes water hammer in plumbing, and how is it diagnosed and corrected?"
+    },
+    {
+      "id": "broad-well-pump",
+      "topic": "home and infrastructure",
+      "q": "A residential well pump runs but produces little or no water. What should be checked?"
+    },
+    {
+      "id": "broad-gfci",
+      "topic": "home and infrastructure",
+      "q": "How does a GFCI receptacle detect a fault, and what should be checked if it will not reset?"
+    },
+    {
+      "id": "broad-sump-pump",
+      "topic": "home and infrastructure",
+      "q": "How should a sump-pump system be inspected and maintained before the wet season?"
+    },
+    {
+      "id": "broad-bridge-load",
+      "topic": "home and infrastructure",
+      "q": "What are the basic ways engineers estimate loads and safety margins for a simple beam?"
+    },
+    {
+      "id": "broad-declination",
+      "topic": "outdoors and navigation",
+      "q": "What is magnetic declination, and how do I account for it when navigating with a map and compass?"
+    },
+    {
+      "id": "broad-cold-exposure",
+      "topic": "outdoors and navigation",
+      "q": "How can a person recognize and respond to early hypothermia in the field?"
+    },
+    {
+      "id": "broad-wet-fire",
+      "topic": "outdoors and navigation",
+      "q": "What practical methods help start a fire when the available wood and ground are wet?"
+    },
+    {
+      "id": "broad-rope-knot",
+      "topic": "outdoors and navigation",
+      "q": "How do I choose a suitable knot for joining two ropes of different diameters?"
+    },
+    {
+      "id": "broad-map-contours",
+      "topic": "outdoors and navigation",
+      "q": "How can contour lines on a topographic map be used to understand terrain and plan a route?"
+    },
+    {
+      "id": "broad-compound-interest",
+      "topic": "economics and finance",
+      "q": "How does compound interest affect savings and debt over long periods?"
+    },
+    {
+      "id": "broad-inflation",
+      "topic": "economics and finance",
+      "q": "What causes inflation, and how do central banks try to influence it?"
+    },
+    {
+      "id": "broad-diversification",
+      "topic": "economics and finance",
+      "q": "What does diversification reduce in an investment portfolio, and what risks remain?"
+    },
+    {
+      "id": "broad-mortgage",
+      "topic": "economics and finance",
+      "q": "How do mortgage amortization, interest rate, and payment frequency affect total interest paid?"
+    },
+    {
+      "id": "broad-opportunity-cost",
+      "topic": "economics and finance",
+      "q": "What is opportunity cost, and how is it used in practical decision-making?"
+    }
+  ]
+}

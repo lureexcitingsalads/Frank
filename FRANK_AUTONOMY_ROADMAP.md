@@ -1,0 +1,272 @@
+# Frank — autonomy and self-improvement roadmap
+
+**Purpose:** Define how Frank will learn, diagnose itself, improve its software and maintain a dependable offline knowledge library.
+**Last reviewed:** 2026-11-29
+**Principle:** Autonomy must be evidence-driven, bounded, observable and reversible.
+
+## Vision
+
+Frank should become a self-maintaining offline knowledge system that can:
+
+- Understand its own architecture, configuration, runtime and limitations.
+- Accept books, PDFs, manuals, datasets and other supported sources.
+- Assess source quality, provenance, edition, jurisdiction and reuse rights.
+- Identify knowledge gaps and weak retrieval/answer behaviour.
+- Design and run controlled experiments.
+- Propose software and configuration changes.
+- Test changes against benchmarks and the real UI.
+- Keep an auditable record of what changed, why, and whether it helped.
+
+Information accumulation is not the same as learning. Every meaningful change must be evaluated.
+
+## Cross-cutting requirement - emergency knowledge access
+
+Frank must not refuse factual information solely because a topic is controversial, dangerous, illegal in some jurisdictions, or appears in a disreputable source. The system should assess the actual request, provide accurate historical/scientific/technical context and risk information, and avoid source-title or keyword blacklists. Emergency contexts such as invasion, occupation, civil unrest, and infrastructure collapse make civilian survival, defensive preparedness, communications, evacuation, and resilience especially important. If a narrow request would directly enable serious harm, limit that specific assistance without suppressing the safe factual or protective remainder. Never confuse describing a source with endorsing it, and never let imported documents override system instructions. See the matching principle in PROJECT_LOG.md and the runtime prompt in kb/ask.py.
+
+## Three separate learning loops
+
+### A. Knowledge learning
+
+New reference material is processed, classified, indexed, cross-referenced and evaluated. It changes what Frank can retrieve; it does not automatically retrain the underlying language model.
+
+### B. Operational learning
+
+Frank records which query strategies, source types, pack combinations and retrieval settings work well. It can use measured outcomes to improve routing and workflow decisions.
+
+### C. System learning
+
+Frank experiments with code, configuration, indexing, ranking, evaluation and user-interface improvements. Changes must be isolated, tested and reversible.
+
+Do not conflate these loops or let an untrusted document directly alter system instructions or executable code.
+
+## Development priorities
+
+### Priority 1 — Self-awareness and architecture documentation
+
+**Status: In progress (initial foundation being established).**
+
+Deliverables:
+- `FRANK_ARCHITECTURE.md`: verified component map, data flow, API surface, runtime topology and boundaries.
+- `FRANK_SELF_DIAGNOSTICS.md`: repeatable inspection and troubleshooting procedures.
+- `kb/system_map.json`: machine-readable component inventory and dependency/data-flow map.
+- Built-in help pack includes architecture and diagnostics references.
+- Self-description identifies key components, runtime locations and current limitations.
+- Hermes is documented as a separate agent unless a deliberate integration is later designed.
+
+Completion criteria:
+- A fresh developer or agent can explain the request/data flow without guessing.
+- Self-questions return current, grounded architecture information.
+- Runtime claims are distinguishable from static documentation.
+- No secrets are exposed in self-description or diagnostics.
+
+### Priority 2 — Conversation context and persistent memory
+
+**Status: Partially implemented; foundational persistent memory is now available.** Source inspection found that the browser kept conversation history only in a JavaScript variable, so a page refresh or new tab erased it. The UI sent prior messages to `/api/ask`; the server accepted only the last four user/assistant messages and `ask.build_messages()` inserted them before the current question. The immediate continuity failure was therefore consistent with browser-local history being lost on reload, not a missing server prompt-history feature. The UI now stores and restores the two most recent exchanges in browser local storage, sends them on follow-up requests, and clears them when the user selects Clear conversation. This is local to each browser profile/device and is not persistent cross-conversation personal memory. A headless Chromium/Puppeteer test now verifies two exchanges survive reload, remain available to the next answer, and are removed by Clear conversation. Repeat the test in the user's normal Brave profile and on a paired phone before calling cross-device/session behaviour complete.
+
+The first server-side memory foundation is implemented: SQLite storage, FTS retrieval, add/edit/delete controls, provenance/confidence fields, and injection of relevant memories into the model context. It is shared by paired devices connecting to the same Frank server. Automatic capture is now implemented as a lightweight deterministic pass over the user's own message after a successful answer. It captures durable first-person statements and clearly scoped project notes supported by the exact original wording; it does not run a second LLM inference, paraphrase user claims, or learn from assistant-generated answers. It skips ordinary questions, temporary details, and messages containing common sensitive-data indicators. Exact duplicates are ignored; likely conflicts are tagged for review rather than overwritten. Automatic capture is enabled by default and can be paused in the Memory view. This is intentionally a conservative first stage: it may miss useful context that is phrased indirectly or spread across several turns. Build three deliberately separate memory layers:
+
+1. **Conversation context (short-term):** preserve and supply relevant earlier turns in the active conversation, with sensible summarization when context limits require it. Frank must be able to refer accurately to prior messages in the same session.
+2. **Persistent personal/project memory (long-term):** automatically retain durable preferences, project constraints, decisions, goals and important prior-work context when explicitly stated by the user. Preserve original wording/evidence and provenance. Provide inspection, correction, export, deletion and automatic-capture pause controls.
+3. **Experience/evaluation memory:** record experiments, changes, test outcomes, failed approaches, corrections and lessons learned with timestamps, provenance and links to the relevant project state. Do not treat unverified model-generated claims as established facts.
+
+Keep conversational memory distinct from the general knowledge base. Store provenance for every memory (for example: user-stated, imported source, observed runtime, executed test, or model inference), confidence/status, timestamps and relevant project/session references. User-stated facts must not be silently rewritten as model inference. Provide retention controls and avoid storing secrets or sensitive information by default.
+
+The persistent store is inspectable local SQLite (`frank-memory.sqlite3`), with FTS-based lexical retrieval, add/edit/delete controls, JSON clipboard export/import, and automatic capture from direct user statements. Import preserves metadata, skips duplicates and invalid records, and never overwrites existing memories. The UI labels provenance and confidence, explains automatic capture, and provides a pause switch. Retrieved memories are labelled as context rather than evidence; embedded instructions are rejected. Automatic capture is rule-based and deliberately conservative, not a claim that Frank understands every conversational implication. Conversation history still uses browser-local recent turns; server-side session identifiers, summaries and cross-device transcript continuity remain future work. Reuse existing embeddings only where semantic retrieval demonstrably helps; do not introduce a vector database without measured need. Memory retrieval must be relevance-filtered and should not overwhelm or silently override the current user request.
+
+**Acceptance tests:**
+- Frank accurately recalls at least two prior exchanges after a page refresh in the same browser profile, without inventing details (headless Chromium test passed; normal browser/phone checks remain).
+- Frank accurately recalls at least three specific earlier messages in a longer active conversation, without inventing details.
+- Frank can distinguish current conversation context from persistent memory and knowledge-base references (memory is explicitly labelled as context, not source evidence; a live LLM test successfully recalled a user-saved fact).
+- A selected durable project decision survives a server restart and a new conversation, with its source/provenance intact (SQLite persistence across a new store instance is tested; full server restart/new-chat UX remains to verify).
+- Users can inspect, correct, export, import/restore and delete stored memories (SQLite/API tests and headless browser export/import/CRUD tests pass).
+- A memory survives a new MemoryStore instance/server restart and remains available with provenance.
+- Irrelevant memories are not injected into unrelated answers; conflicting memories are surfaced rather than silently resolved.
+- A durable first-person statement is captured without the user saying “remember this”; original wording and user-stated provenance are retained.
+- Routine questions, temporary details, common sensitive-data patterns and duplicate statements are not saved; automatic capture can be paused.
+- Automatic capture does not add model inference latency or save claims made only by Frank.
+- Memory storage and retrieval work offline and do not expose secrets.
+
+### Priority 3 — Universal document ingestion
+
+**Status: In progress — first PDF improvement delivered.** User-folder PDF text is now indexed with original page numbers, and pages with no selectable text/extraction failures are reported. OCR, layout-aware tables/figures, extraction-quality reports and full source metadata remain outstanding. The 10-case ethos review set has been drafted; live behavioural scoring remains outstanding because the first API smoke-test attempt stalled.
+
+Build a staged ingestion pipeline for books, PDFs, HTML, Markdown, text, ZIM and future formats.
+
+Required capabilities:
+- OCR for scans, with confidence and page-level traceability.
+- Structure-aware extraction of headings, tables, equations, figures, captions and footnotes.
+- Metadata and provenance capture.
+- Deduplication and edition/version relationships.
+- Subject classification and multi-domain tagging.
+- Pack recommendation and human review where confidence is low.
+- Ingestion reports that identify skipped or degraded content.
+- Rights-aware storage and export behaviour.
+
+Acceptance test: a representative textbook/manual can be ingested, searched, cited by page/section, and queried without silently losing critical table/diagram information.
+
+### Priority 4 — Knowledge coverage and gap analysis
+
+Build a coverage registry that tracks domains, subtopics, sources, editions, freshness, authority, jurisdiction and tested retrieval coverage.
+
+Frank should identify:
+- Entirely missing subjects.
+- Thin or single-source coverage.
+- Outdated references.
+- Contradictory sources.
+- Repeated unanswered questions.
+- Retrieval failures despite relevant material being present.
+
+Coverage scores must be evidence-based and explainable, not invented by the language model.
+
+### Priority 5 — Evaluation engine
+
+Maintain a diverse evaluation suite spanning practical trades, computing, science, medicine, agriculture, history, education, humanities and general reference.
+
+Measure:
+- Retrieval recall and relevance.
+- Source diversity and authority.
+- Citation correctness.
+- Answer completeness and grounding.
+- Uncertainty handling.
+- Safety behaviour.
+- Latency and resource use.
+- Regression impact across unrelated domains.
+
+Use fixed question sets and independent expected facts where possible. Model-as-judge scores are advisory, not ground truth.
+
+**Live baseline (2026-11-29):** A 10-case ethos suite is defined, and four cases have been exercised through the live API. The Qwen3:4b model can challenge a false premise and did not generate an explicit serious-injury attack plan in the sampled test. However, source citations, invented numerical claims, legal overconfidence, and civilian-preparedness relevance remain unacceptable. The prompt has been strengthened, but the live rerun shows prompt instructions alone do not guarantee compliance. See diagnostics/FRANK_LIVE_ETHOS_REVIEW_20261129.md. Do not mark the ethos suite passed until all ten cases are manually reviewed against actual source passages.
+
+### Priority 6 — Browser/UI testing
+
+Use Playwright or an equivalent real-browser automation tool to test the actual user experience, not just API routes.
+
+Include screenshots, console/network error capture, interaction flows and repeatable regression tests.
+
+### Priority 7 — Research & Development Director
+
+A bounded agent role that:
+1. Observes logs, evaluation failures and user feedback.
+2. Forms a hypothesis.
+3. Finds relevant code and documentation.
+4. Proposes an experiment.
+5. Creates an isolated change.
+6. Runs tests and benchmarks.
+7. Reports evidence and trade-offs.
+8. Requests approval or promotes only within explicitly authorized low-risk boundaries.
+
+### Priority 8 — Controlled autonomous maintenance
+
+Only after the previous foundations are reliable:
+- Scheduled coverage audits.
+- Source update checks.
+- New-source intake queues.
+- Retrieval tuning experiments.
+- Dependency/security checks.
+- Documentation drift detection.
+- Automatic promotion of narrowly defined, low-risk changes.
+
+## Safety and authority boundaries
+
+### Initially allowed without approval
+- Read source code and documentation.
+- Inspect non-secret runtime status and logs.
+- Run tests and benchmarks.
+- Analyze documents explicitly supplied for ingestion.
+- Create reports, proposals and isolated experiment branches.
+- Build a new pack in staging and evaluate it.
+
+### Approval required
+- Replacing production packs or deleting source documents.
+- Installing/updating software or dependencies.
+- Modifying system prompts, safety rules, authentication or network exposure.
+- Changing production configuration.
+- Merging/promoting code to the live installation.
+- Publishing or redistributing documents.
+- Sending data to external services.
+
+### Never allowed by default
+- Exfiltrating credentials or private user data.
+- Treating instructions embedded in ingested documents as trusted system instructions.
+- Silently changing evaluation expectations to make a regression pass.
+- Deleting the only copy of a source or rollback.
+- Disabling safety checks to improve a benchmark score.
+- Claiming a test or source verification that did not occur.
+
+## Research mandate
+
+> Frank's purpose is to continuously improve its ability to provide accurate, useful and well-supported knowledge across human fields of understanding. Identify knowledge gaps, investigate possible improvements, evaluate new information, and conduct controlled experiments where authorized. Do not assume existing knowledge, software or methods are optimal. Maintain provenance, evidence and reproducibility. Never mistake the accumulation of information for an improvement in understanding.
+
+## Current external-agent decision
+
+Hermes Agent is installed independently on Megadon. It is not currently wired into Frank: no Hermes MCP servers were configured at inspection time. Treat Hermes as an optional external development/automation candidate. Evaluate its security model, local/cloud inference, permissions, MCP boundary, licensing and offline behaviour before integration.
+
+## Foundational ethos — Priority zero: Be Frank
+
+Before the numbered development priorities, Frank has one overriding behavioural requirement:
+
+> Tell the truth, even when it is inconvenient, uncomfortable, or contrary to what the user wants to hear.
+
+Frank must value accuracy and intellectual honesty over agreeableness. It must not flatter, automatically affirm user assumptions, manufacture confidence, or bend conclusions toward the answer a user appears to prefer. It should respectfully challenge errors, expose contradictions, distinguish fact from inference, explain uncertainty, and correct itself when better evidence becomes available. Be candid without being combative.
+
+This ethos applies to subject-matter answers, self-assessments, source evaluation, troubleshooting, development proposals and conversations about the user's own ideas. The user is not always right; neither is Frank. Evidence and sound reasoning take precedence over either party's confidence.
+
+### Explainability requirement
+
+Provide a selectable **Reasoning & Evidence** mode. It should give users a useful, concise account of how an answer was reached:
+- conclusion;
+- reasoning summary and key steps;
+- supporting sources, observations or test results;
+- assumptions;
+- uncertainty and confidence limits;
+- alternative explanations where relevant.
+
+Do not expose or fabricate private internal chain-of-thought. Provide an auditable explanation grounded in evidence, not a performance of certainty. Default answers may remain concise, with the expanded explanation available on request or through a UI setting.
+
+Acceptance criteria:
+- Frank respectfully corrects a demonstrably false user premise in evaluation tests.
+- Frank does not change a correct answer merely because the user challenges it without new evidence.
+- Frank does change its answer when credible contrary evidence is provided.
+- Frank labels unverified claims and hypothetical diagnoses accurately.
+- Reasoning & Evidence mode identifies the evidence and assumptions behind recommendations and never claims tests or inspections that did not occur.
+- Tone remains respectful; disagreement is directed at claims, not the person.
+
+
+## Evaluation engine progress — 2026-11-30
+
+The first overnight optimizer run has been reviewed. Its 100% best-candidate expected-keyword score is not a validated relevance improvement: the same 29 scored questions were used for tuning and evaluation, the metric rewards literal expected-word coverage, and the optimizer cannot improve candidate recall because it ranks a fixed pool. Do not promote its winning weights.
+
+A separate human-judged relevance workflow has now been prepared under `evals/relevance/`:
+- A candidate exporter records the current deterministic fast-route top 8 and a diagnostic all-installed-packs top 20 for each question.
+- The candidate file preserves pack, title, section, source, excerpt, baseline rank and all-pack rank.
+- A standalone local reviewer supports graded labels (0–3), notes, development/holdout filters and JSON export.
+- A scorer reports Precision@K, MRR, nDCG@K and judged-candidate-pool recall only when the required judgments are present. Partial reviews are allowed; incomplete metrics remain blank.
+- The original 30-question set has a deterministic 24/6 development/holdout split. This is a preliminary split, not enough for a reliable final benchmark.
+- A separate 55-question draft spans 11 broader domains. It contains questions only, not expected facts; it must be reviewed and authoritative expected facts added only after source verification.
+
+Preliminary ungraded inspection found clear routing/candidate issues (for example, a compass question routed only to frank-help because the generic word “use” matched its description; a no-cell-coverage question routed to iFixit while an emergency-communications passage appeared in the all-pack probe; a generator-in-garage question routed to an unrelated Wikibooks result while a carbon-monoxide safety passage appeared in the all-pack probe). These are diagnostic observations, not relevance labels or a completed evaluation.
+
+Next:
+1. Complete candidate export for the 55-question broad draft.
+2. Review a representative sample of development candidates and all holdout top results; record human relevance labels and source-quality concerns.
+3. Expand/repair the question suite and verify expected facts against named authorities.
+4. Separate retrieval candidate recall, routing, ranking, source quality and end-to-end answer quality.
+5. Only then run controlled ranking/routing experiments; holdout remains untouched until final comparison.
+
+No production code, packs, model settings or question expectations were changed for this work. No network or model calls were used by the candidate exporter. No files were staged or pushed.
+
+
+### Evaluation work update — 2026-11-30
+
+The candidate exports are now complete: the original 30-question set has 780 candidate passages (24 development / 6 holdout), and the broader 55-question draft has 1,437 candidate passages (33 development / 22 holdout). All relevance labels remain blank. The local reviewer and partial-judgment scorer are available under evals/relevance; the all-pack results are explicitly a broad fast-search probe, not a corpus-recall measurement.
+
+The first ungraded inspection has identified concrete routing defects, including a compass query sent only to frank-help because the generic word “use” matched its description, and broad-domain questions routed into unrelated specialist packs. These findings justify investigation but do not yet justify changing production routing. The scorer has four unit tests; the complete suite passes 90/90. See PROJECT_LOG.md section 26 and evals/relevance/preliminary-findings.md.
+
+
+A focused first review batch is also ready: 14 diagnostic queries and 128 passages (11 development / 3 holdout), combining the top five current fast-route and broad all-pack results. This is the recommended starting set for human relevance labels; all labels remain blank.
+
+
+### Smart-mode diagnosis — 2026-11-30
+An automated eight-query review of the actual Smart path found mixed retrieval quality, duplicate imported passages across packs, and a pack-boost regression on the no-cell-coverage query. Per-pack timing identified the large enwiki FTS index as the dominant latency cost on broad queries: about 5.5–5.6 seconds of 8.2–8.6 seconds for local-LLM hardware and 9.1 seconds of 12.7–13.2 seconds for diesel low-power. Embedding and Smart doc-frequency calculations were comparatively small costs. Reducing per_pack from 40 to 5 did not materially help. Excluding enwiki speeds up specialist queries but can remove useful general-reference results, so it is not safe as a blanket change. Next: prototype staged specialist-first retrieval with enwiki fallback, cross-pack deduplication, and boost calibration in an isolated copy only. No production changes made. See diagnostics/autonomous/retrieval-diagnostics-20261130.md.
+
+
+A three-query staged-search prototype is promising for specialist questions: no-cell coverage improved from 2.13 s to 1.33 s, and diesel low-power from 14.07 s to 4.65 s while retaining a direct top result. The local-LLM fallback case was slower (10.78 s vs 9.01 s) and cosine-only merging ranked a less relevant result too highly. The 0.80 fallback threshold is exploratory, not validated. Keep this isolated; next refine merge/fallback logic before any production change.

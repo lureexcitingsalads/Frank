@@ -1,7 +1,7 @@
 """Safety mode for urgent medical and emergency questions.
 
 An 8B model answering 'how do I stop heavy bleeding' offline, with nobody to
-double-check, is the riskiest thing OffLM does. For such questions OffLM:
+double-check, is the riskiest thing Frank does. For such questions Frank:
   * shows "call your local emergency number" first,
   * tells the model to give only the steps the sources give, short and numbered,
   * opens the top sources so people read them, not just the summary.

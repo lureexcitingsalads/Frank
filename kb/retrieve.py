@@ -67,56 +67,105 @@ def _junk_section(section: str) -> bool:
 
 def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
            embedder=None, rerank_pool: int = 48, boost: dict[str, float] | None = None,
-           extra_terms: list[str] | None = None) -> list[Hit]:
-    """Search every pack, then rank all candidates on one common scale.
+           extra_terms: list[str] | None = None, mode: str = "smart") -> list[Hit]:
+    """Search packs in Fast, Smart, or Automatic mode.
 
-    1. Keyword stage: each pack returns its best BM25 candidates. Raw BM25
-       isn't comparable across packs (6 million Wikipedia chunks vs. a 40-file
-       manual), so every candidate is scored by how much of the question it
-       covers, each keyword weighted by its rarity across *all* packs
-       ("diesel" counts far more than "work").
-    2. Smart stage (if an ``embedder`` is given and Ollama has the embedding
-       model): the top candidates are re-ranked by meaning, so "how to start
-       a fire" prefers fire-lighting over the song "We Didn't Start the Fire".
+    Fast uses only each pack's FTS5/BM25 index and a lightweight reciprocal-rank
+    merge. It deliberately avoids cross-pack statistics, per-term follow-up SQL
+    queries, and embeddings.
 
-    A pack's ``weight`` gives it a modest edge in both stages; ``boost`` multiplies
-    it for this question only (the packs the model picked as most relevant).
+    Smart retains rarity-weighted cross-pack scoring and embedding reranking.
+    Candidate term coverage is measured from the already-fetched passage text,
+    avoiding hundreds of extra SQLite MATCH queries across a large library.
+
+    Automatic starts with Fast and invokes semantic reranking only when the
+    leading titles/sections have weak overlap with the query.
     """
     boost = boost or {}
-    weight = lambda p: p.weight * boost.get(p.name, 1.0)
+    mode = mode if mode in ("fast", "smart", "automatic") else "smart"
+    weight = lambda p: max(0.01, p.weight * boost.get(p.name, 1.0))
     global last_ranking
     last_ranking = "keyword"
+
     terms = keywords(question)
-    # Query expansion: extra words (synonyms, technical names) widen what keyword search can
-    # find; they count half as much as the question's own words, and smart ranking still
-    # judges candidates against the original question.
     extra = []
     for phrase in extra_terms or []:
         for w in keywords(phrase):
             if w not in terms and w not in extra:
                 extra.append(w)
     extra = extra[:12]
-    if not terms and not extra:
+    all_terms = terms + extra
+    if not all_terms:
         return []
-    q = " OR ".join('"' + t.replace('"', "") + '"' for t in terms + extra)
+    q = " OR ".join('"' + t.replace('"', "") + '"' for t in all_terms)
 
+    # Fast and Automatic: one FTS query per pack, no cross-pack COUNT/MATCH work.
+    if mode in ("fast", "automatic"):
+        scored: list[tuple[float, Hit, Pack]] = []
+        for pack in packs:
+            hits = [h for h in pack.search(q, per_pack) if not _junk_section(h.section)]
+            for rank, hit in enumerate(hits):
+                # Rank is local to each pack (BM25 scores aren't comparable between DBs).
+                score = weight(pack) / (1.0 + rank)
+                scored.append((score, hit, pack))
+        scored.sort(key=lambda x: -x[0])
+        should_embed = mode == "automatic" and embedder is not None and bool(scored)
+        if should_embed:
+            title_terms = set(terms)
+            question_words = set(_WORD.findall(question.lower()))
+            title_overlap = 0.0
+            context_mismatch = False
+            negation = {"not", "no", "never", "without", "didnt", "didn't", "cannot", "cant", "can't"}
+            for _, hit, _ in scored[:min(8, len(scored))]:
+                words = set(_WORD.findall((hit.title + " " + hit.section).lower()))
+                overlap = len(title_terms & words) / max(1, len(title_terms))
+                title_overlap = max(title_overlap, overlap)
+                if (words & negation) - question_words:
+                    context_mismatch = True
+            # A strong lexical match can still be misleading (e.g. a song titled
+            # "We Didn't Start the Fire"). Treat unexpected negation/context as
+            # ambiguous even when query words appear in the title.
+            should_embed = title_overlap < 0.25 or context_mismatch
+        if mode == "fast" or not should_embed:
+            return _diverse(scored, k)
+        pool = scored[:rerank_pool]
+        sims = embedder.similarities(
+            question,
+            [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}"
+             for _, h, _ in pool],
+            keys=[(p.path.name, h.rowid) for _, h, p in pool],
+        )
+        if sims is not None:
+            last_ranking = "smart"
+            scored = [(sim + 0.01 * score, h, p)
+                      for sim, (score, h, p) in zip(sims, pool)]
+            scored.sort(key=lambda x: -x[0])
+        return _diverse(scored, k)
+
+    # Smart: compute rarity once per pack/term (Pack.doc_freq caches it in memory).
     total = sum(p.n_chunks for p in packs) or 1
     idf = {}
-    for t in terms + extra:
+    for t in all_terms:
         df = sum(p.doc_freq(t) for p in packs)
         idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5)) * (0.5 if t in extra else 1.0)
-    all_terms = terms + extra
     idf_sum = sum(idf.values()) or 1.0
 
-    scored: list[tuple[float, Hit, Pack]] = []
+    scored = []
     for pack in packs:
         hits = [h for h in pack.search(q, per_pack) if not _junk_section(h.section)]
-        ids = [h.rowid for h in hits]
-        in_text = {t: pack.rows_matching(t, ids, "section body") for t in all_terms}
-        in_title = {t: pack.rows_matching(t, ids, "title") for t in all_terms}
         for rank, h in enumerate(hits):
-            text_cov = sum(idf[t] for t in all_terms if h.rowid in in_text[t]) / idf_sum
-            title_cov = sum(idf[t] for t in all_terms if h.rowid in in_title[t]) / idf_sum
+            # Tokenize each already-retrieved passage once instead of issuing
+            # two additional SQLite MATCH queries per term and per pack.
+            body_words = set(_WORD.findall((h.section + " " + h.body).lower()))
+            title_words = set(_WORD.findall(h.title.lower()))
+            def present(term, words):
+                if term in words:
+                    return True
+                # Small plural accommodation; FTS5's porter tokenizer handles
+                # richer morphology during candidate retrieval.
+                return (term.endswith("s") and term[:-1] in words) or (term + "s" in words)
+            text_cov = sum(idf[t] for t in all_terms if present(t, body_words)) / idf_sum
+            title_cov = sum(idf[t] for t in all_terms if present(t, title_words)) / idf_sum
             score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * weight(pack)
             scored.append((score, h, pack))
     scored.sort(key=lambda x: -x[0])
@@ -125,22 +174,26 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
         pool = scored[:rerank_pool]
         sims = embedder.similarities(
             question,
-            [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}" for _, h, _ in pool],
+            [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}"
+             for _, h, _ in pool],
             keys=[(p.path.name, h.rowid) for _, h, p in pool],
         )
         if sims is not None:
             last_ranking = "smart"
-            # Meaning decides; keyword coverage and pack weight break near-ties.
             pool = [(sim + 0.08 * kw / max(weight(p), 1e-9) + 0.12 * (weight(p) - 1), h, p)
                     for sim, (kw, h, p) in zip(sims, pool)]
             pool.sort(key=lambda x: -x[0])
             scored = pool
+    return _diverse(scored, k)
 
+
+def _diverse(scored: list[tuple[float, Hit, Pack]], k: int) -> list[Hit]:
+    """Limit duplicate passages from one document while preserving rank."""
     out: list[Hit] = []
     per_doc: dict[tuple[str, str], int] = {}
     for _, hit, _ in scored:
         key = (hit.pack, hit.title)
-        if per_doc.get(key, 0) >= 2:  # keep results diverse
+        if per_doc.get(key, 0) >= 2:
             continue
         per_doc[key] = per_doc.get(key, 0) + 1
         out.append(hit)

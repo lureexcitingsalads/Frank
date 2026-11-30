@@ -1,14 +1,14 @@
 <#
-  One-time setup that makes OffLM fully portable. OffLM.bat runs this for you
+  One-time setup that makes Frank fully portable. Frank.bat runs this for you
   when something is missing, so you normally never start it yourself.
 
   Downloads a no-install Python (plus the ZIM and PDF readers) and a
-  no-install Ollama into ..\runtime, next to this OffLM folder, and creates
-  "Start OffLM.bat" in the top folder. After that, the whole top folder
+  no-install Ollama into ..\runtime, next to this Frank folder, and creates
+  "Start Frank.bat" in the top folder. After that, the whole top folder
   (e.g. S:\OLLM) can be copied to a USB drive and run on any Windows PC.
 
   Layout it creates:
-     <root>\OffLM\            this folder (code, packs)
+     <root>\Frank\            this folder (code, packs)
      <root>\models\           Ollama models
      <root>\runtime\python\   portable Python
      <root>\runtime\ollama\   portable Ollama (NVIDIA + CPU)
@@ -44,7 +44,7 @@ if (-not $SkipPython) {
     if (Test-Path $py) { Remove-Item -Recurse -Force $py }
     Expand-Archive $zip -DestinationPath $py
     # The embeddable Python only searches folders listed in its ._pth file:
-    # add the OffLM folder (relative, so any drive letter works) and turn on
+    # add the Frank folder (relative, so any drive letter works) and turn on
     # site-packages so pip can install the ZIM/PDF readers onto the drive.
     $pth = Get-ChildItem $py -Filter "python*._pth" | Select-Object -First 1
     $lines = (Get-Content $pth.FullName) -replace '^#\s*import site', 'import site'
@@ -71,15 +71,15 @@ if (-not $SkipOllama) {
 }
 
 # A launcher in the top folder, so on a USB drive there's one obvious thing to click.
-$top = Join-Path $root "Start OffLM.bat"
-Set-Content -Path $top -Encoding ASCII -Value "@echo off`r`ncall `"%~dp0$appName\OffLM.bat`" %*"
+$top = Join-Path $root "Start Frank.bat"
+Set-Content -Path $top -Encoding ASCII -Value "@echo off`r`ncall `"%~dp0$appName\Frank.bat`" %*"
 
 $models = Join-Path $root "models"
 $hasModels = Test-Path (Join-Path $models "manifests")
 Write-Host "`nDone."
 Write-Host "  Models folder: $models  $(if ($hasModels) {'(has models)'} else {'(EMPTY - see below)'})"
 if (-not $hasModels) {
-    Write-Host "  No models yet: once OffLM opens, go to Setup and click Download on qwen3:8b."
+    Write-Host "  No models yet: once Frank opens, go to Setup and click Download on qwen3:8b."
 }
 Write-Host "  The downloads in $dl can be deleted to save space."
-Write-Host "  From now on, start OffLM with: $top"
+Write-Host "  From now on, start Frank with: $top"

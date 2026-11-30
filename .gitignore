@@ -3,3 +3,17 @@ packs/
 *.kbpack.partial
 dumps/
 .tmp/
+
+# Generated Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local source snapshots: do not redistribute until rights are verified
+/packs-src/Anarchist/
+/packs-src/emergency-core/*.html
+/packs-src/emergency-core/
+
+# Local experiment output and retrieved excerpts; retain locally, not in the source release
+/diagnostics/
+/evals/relevance/review-candidates*.json
