@@ -346,3 +346,11 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - WikiMed is a faster, curated medical subset in the tested queries; enwiki duplicates many of its medical passages and can push useful results down. Retain both, but prototype medical specialist-first retrieval with enwiki fallback and duplicate-passage suppression. Do not disable enwiki globally.
 - The two sample starter packs (13 chunks total, weight 1.5 each) distorted some Fast-mode results but did not affect the Smart lexical top six in three tested general queries. Retain them; no weight or activation change.
 - These were small lexical retrieval tests, not full Ask evaluations; Smart test omitted embedding reranking. No production changes. See FRANK_SOURCE_AUDIT.md.
+
+
+### Full Smart + Ask medical retrieval validation — 2026-11-30
+- Real Qwen3:8B routing/answer generation plus nomic-embed-text (768-dimension) reranking confirms WikiMed is substantially faster than enwiki in three medical cases (mean search: 0.35 s vs 4.42 s). All-enabled mean was 9.10 s.
+- Searching both Wikipedia packs without cross-pack deduplication produced five identical excerpt pairs across three top-six lists. On thermal burns, duplicates displaced the explicit first-aid passage and caused an answer to say the sources did not establish first aid.
+- All-enabled router picks were inconsistent for medical questions. Picks are preferences, not filters; all enabled packs are still searched. A medical specialist-first stage plus broader fallback is worth prototyping.
+- Answer generation still introduced unsupported medical precision (e.g., capillary-refill threshold and generic antibiotic duration). Need source-grounding regression tests; embedding relevance is not a truth/clinical-safety check.
+- Retain both packs; no production code/settings/packs changed. See FRANK_SOURCE_AUDIT.md and raw results in diagnostics/autonomous/full-ask-medical-ab-20261130.json.

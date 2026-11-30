@@ -284,3 +284,52 @@ However, the Smart lexical comparison produced identical top-six results with an
   - `diagnostics/autonomous/source-ab-tests-smart-20261130.json` (Smart lexical, no embedding)
   - Reproduction scripts are in `diagnostics/source-audit-20261130/`.
 - Next useful step: add duplicate-passage suppression and query-aware fallback to an isolated prototype, then evaluate it against a broader fixed regression set before considering production changes.
+
+
+## Full Smart + Ask medical source A/B — 2026-11-30
+
+### Method
+Ran 12 full answer-generation cases (three medical questions × four source conditions) using:
+- Qwen3:8B for live pack planning and final answer generation.
+- The actual Smart retrieval path and `nomic-embed-text` embedding reranker (768 dimensions). The run explicitly aborted if the embedding probe failed; all 12 rows report `ranker=smart`, not keyword fallback.
+- Normal Ask message construction, evidence/safety prompt, relevant-memory context, source formatting, and answer synthesis.
+- Conditions: all 25 ordinary-search packs (26 enabled including the built-in help pack, which is excluded from ordinary questions); WikiMed only; enwiki only; and both Wikipedia packs only.
+- Six-result output, normal Smart candidate pool and embedding reranking.
+
+The all-enabled condition is the production-style baseline. The source-restricted conditions isolate the contribution of the two Wikipedia packs. Router model selection is skipped by the existing router when the restricted candidate set has fewer than three packs; those conditions still use full Smart retrieval and Ask generation, but are not independent tests of the router's pack-choice quality.
+
+### Results
+
+| Question | All enabled search | WikiMed only | enwiki only | Both Wikipedia packs |
+|---|---:|---:|---:|---:|
+| Thermal burn first aid | 18.08 s | 0.40 s | 7.97 s | 7.51 s |
+| Severe dehydration | 6.48 s | 0.28 s | 4.26 s | 3.94 s |
+| Antibiotic appropriateness | 2.75 s | 0.39 s | 1.03 s | 0.98 s |
+| **Mean retrieval time** | **9.10 s** | **0.35 s** | **4.42 s** | **4.14 s** |
+
+These are observed local timings from a small, cache-sensitive sample, not a stable benchmark. Full answer-generation time varied more than search time due to model generation and warm/cold state; use the search column for the retrieval comparison.
+
+### What the full pipeline shows
+
+1. **WikiMed's retrieval advantage survives real embedding reranking.** It was the fastest condition on all three questions, at 0.28–0.40 seconds. enwiki took 1.03–7.97 seconds; searching both took 0.98–7.51 seconds. The large full enwiki index remains a major cost.
+
+2. **Searching both Wikipedia packs can actively reduce answer quality.** In the thermal-burn case, WikiMed alone retrieved the explicit first-aid treatment passage and produced a practical answer. enwiki alone also retrieved useful treatment content, but took about 20 times longer to search. Searching both returned multiple copies of the same "Thermal burn" passage across the two packs; the six-result set became dominated by repeated burn articles and the answer said the sources did not establish first-aid steps. This is a concrete failure caused by cross-pack duplication crowding out useful evidence, not merely a cosmetic duplicate.
+
+3. **The same duplication pattern appeared in all three both-Wikipedia cases.** Among the top six hits, identical title/section/body excerpts appeared across the two packs in two burn pairs, one dehydration pair, and two antibiotic pairs (five cross-pack duplicate pairs total). The current diversity function limits repeats within a pack/document but does not collapse identical imported passages across packs.
+
+4. **The full library still adds useful non-Wikipedia evidence, but is expensive.** On thermal burns, the all-enabled run surfaced first-aid material from Zimgit Medicine, the post-disaster manual, and Wikibooks. It was more operationally detailed than the Wikipedia-only answer, but took 18.08 seconds to retrieve. The router selected `enwikisource-zim`, `zimgit-medicine`, and `emergency-core`—not WikiMed—showing that medical routing is not consistent. For dehydration, it did select WikiMed, emergency-core and Zimgit Medicine. For antibiotics, it selected enwiki, Zimgit Medicine and emergency-core.
+
+5. **More sources do not automatically produce a better answer.** The combined-Wikipedia burn answer was the clearest failure. The dehydration answers were broadly useful but included at least one precise capillary-refill threshold ("<2 seconds") not present in the returned passages. The WikiMed antibiotic answer stated that most infections require 7–10 days, while the retrieved antimicrobial-resistance passage says duration depends on the infection and comorbidities and that some infections need longer courses. This is an unsupported generalization. The source pack itself also contains context-dependent or potentially misleading wording that should not be repeated uncritically. These are answer-grounding and source-quality issues; the model's citations and the embedding score do not certify medical accuracy.
+
+### Conclusions and recommendation
+- **Keep both packs installed**: WikiMed is valuable for fast, focused medical retrieval; enwiki remains useful for broad general knowledge and has distinct material.
+- **Do not search both indiscriminately without cross-pack deduplication.** Exact duplicate passage suppression should happen before final top-K selection, with replacement candidates pulled from the larger reranked pool so deduplication does not simply shrink the evidence set.
+- **Prototype a specialist-first medical path**: for clearly medical queries, search WikiMed and relevant specialist/first-aid packs first; use enwiki as fallback when first-stage evidence is weak or incomplete. The burn case shows the current router sometimes fails to select WikiMed even though it is a medical pack. Do not make the specialist route authoritative or exclusive; retain a fallback to broader and non-Wikipedia sources.
+- Add regression cases that assert (a) burn treatment passage survives top-K, (b) duplicate WikiMed/enwiki excerpts do not occupy multiple slots, (c) fallback still retrieves broad non-medical material, and (d) unsupported precise medical thresholds/durations are not presented as source-backed facts.
+- No production retrieval code, routing rules, pack weights, enabled-pack settings, or source packs were changed.
+
+### Artifacts and operational note
+- Full raw results and generated answers: `diagnostics/autonomous/full-ask-medical-ab-20261130.json`.
+- Reproduction script: `diagnostics/source-audit-20261130/run_full_ask_medical_ab.py`.
+- The test harness instantiated the app while the live server was already holding `frank-help.kbpack`. App startup attempted its normal help-pack refresh because the documentation had changed, but Windows denied replacement of the locked pack. The existing help pack remained in place, no `.partial` file remained, and the medical test completed. The live Frank server was not stopped or restarted.
+- This is a three-question medical diagnostic, not a clinical validation or broad answer-quality benchmark.
