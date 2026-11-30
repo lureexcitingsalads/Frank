@@ -221,3 +221,9 @@ All nine indexed sources are under `files/`. No Handlebars template, JavaScript,
 Candidate path: `diagnostics/source-audit-20261130/zimgit-knots-candidate.kbpack`.
 
 **Release status:** candidate only. Existing `packs/zimgit-knots.kbpack` remains unchanged. No production pack, source ZIM, database, or retrieval settings were changed.
+
+### Knots candidate retrieval smoke test
+
+The isolated candidate was queried with five representative searches (bowline; mountaineering/rescue; wire/hemp splicing; fishing line; lifting/hauling). Each query returned relevant source material from the candidate: FM 5-125 and mountaineering guides; Handbook of Knots and Splices; Take Me Fishing; and Pioneering Knots and Lashings. The document titled `Working with Heifers` begins with a section titled “Tying Farm Knots” and is relevant despite its misleading title.
+
+This is a retrieval smoke test, not a validation that historical knot procedures are safe for modern lifting, climbing or rescue. The source set includes older manuals and must be contextualized against current standards and equipment-specific instructions. Candidate remains isolated; installed pack unchanged.

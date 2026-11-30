@@ -1037,3 +1037,9 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - Built the complete knots ZIM to ignored diagnostics candidate `diagnostics/source-audit-20261130/zimgit-knots-candidate.kbpack`; production `packs/zimgit-knots.kbpack` was not touched. Candidate contains 9 PDFs / 435 chunks / 851,968 bytes. Two source PDFs were skipped: one damaged/protected and one scanned/no-text. All 9 indexed sources are under `files/`; no template or script was indexed.
 - pypdf emitted numerous malformed-coordinate warnings while processing the source PDFs, but extraction completed. Treat output quality/layout as needing spot-checks before release. Candidate includes `Working with Heifers`, which should be reviewed for relevance to this collection.
 - No pack promotion, replacement, source deletion, or production retrieval change. Candidate remains isolated for review.
+
+### Knots candidate retrieval smoke test (2026-11-30)
+- Searched the isolated 9-PDF candidate against five representative queries: bowline, mountaineering/rescue, wire/hemp splicing, fishing line, and lifting/hauling.
+- Results surfaced relevant source documents in all five cases: FM 5-125 and mountaineering references for bowline/rescue, Handbook of Knots and Splices for wire/hemp splicing and blocks/tackles, Take Me Fishing for fishing-line knots, and Pioneering Knots and Lashings for guy-line/Prusik use.
+- This is a retrieval smoke test only, not a safety/accuracy validation of knot instructions. Candidate includes older manuals; lifting/rescue use must be checked against current standards and equipment-specific instructions.
+- `Working with Heifers` is a farm-knot guide despite its title and is relevant to the collection. Candidate remains isolated; production pack unchanged.

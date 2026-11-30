@@ -330,3 +330,8 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - Full suite passes: 90 tests.
 - Full knots candidate: 9 PDFs, 435 chunks; one damaged/protected PDF and one scanned/no-text PDF skipped. Candidate isolated in diagnostics; includes `Working with Heifers` and emitted pypdf malformed-coordinate warnings.
 - Before promotion: spot-check candidate passages, decide whether `Working with Heifers` belongs, inspect the two skipped PDFs and confirm provenance/licensing. Do not replace the installed pack until those checks and a retrieval regression pass succeed.
+
+### Knots candidate search smoke test (2026-11-30)
+- Five representative queries returned relevant source passages from the candidate. The apparently unrelated `Working with Heifers` PDF is actually a farm-knot guide.
+- Retrieval quality is promising, but this does not validate the procedures for current lifting, climbing or rescue applications. Preserve dates/context and require current standards for safety-critical use.
+- No production pack promoted.
