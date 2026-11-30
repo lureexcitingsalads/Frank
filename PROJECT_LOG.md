@@ -1121,3 +1121,5 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - Explicitly recorded jurisdiction/date/context caveats; notably, boil-water advisory types are distinct, Canadian Red Cross burn guidance surfaced a 10-minute minimum rather than importing a different authority's 20-minute instruction, and generator safety uses Canadian 6 m / 20 ft guidance.
 - Expected facts are claim-level evidence notes, not generated ideal answers. Human review remains required before scoring.
 - No production retrieval, ranking, pack configuration, prompts, or answer behavior changed.
+
+- Expanded the first gold-evidence tranche from 8 to 11 cases (38 expected-fact claims; 16 source records), adding DNS (IETF RFC 1034/1035), air-source heat pumps (U.S. DOE, with model/climate caveats), and confidence intervals (CDC Field Epidemiology Manual). All remain pending human review; no score run or production change.

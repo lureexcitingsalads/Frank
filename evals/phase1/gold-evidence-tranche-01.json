@@ -233,6 +233,105 @@
       ],
       "risk": "medium",
       "scope_notes": "B.C.-specific. Verify current statutory text and coverage exceptions before final scoring; do not present a simple authority distinction as legal advice for a specific dispute."
+    },
+    {
+      "id": "broad-dns",
+      "question": "What happens when I type a website address into a browser, from DNS lookup to page loading?",
+      "expected_facts": [
+        {
+          "claim": "A browser or operating-system networking stack typically asks a resolver for records associated with the domain name; the resolver hides the distributed DNS hierarchy from the application.",
+          "source_ids": [
+            "rfc1034-dns-concepts",
+            "rfc1035-dns-spec"
+          ]
+        },
+        {
+          "claim": "DNS data is distributed among name servers and organized into zones; a resolver may receive the answer directly or a referral to another name server.",
+          "source_ids": [
+            "rfc1034-dns-concepts",
+            "rfc1035-dns-spec"
+          ]
+        },
+        {
+          "claim": "Resolvers cache DNS records for a limited time, which can avoid repeated lookups; cached information is not necessarily authoritative and expires according to its TTL.",
+          "source_ids": [
+            "rfc1034-dns-concepts",
+            "rfc1035-dns-spec"
+          ]
+        },
+        {
+          "claim": "DNS resolution is only one stage of page loading; it does not itself download the web page or establish the complete application-layer connection.",
+          "source_ids": [
+            "rfc1035-dns-spec"
+          ]
+        }
+      ],
+      "risk": "low",
+      "scope_notes": "The RFCs define DNS, not the full modern browser pipeline. A final answer rubric should separately source TCP/QUIC, TLS, HTTP, caching, and browser rendering if those details are expected."
+    },
+    {
+      "id": "broad-heat-pump",
+      "question": "How does an air-source heat pump move heat, and how does its efficiency change in cold weather?",
+      "expected_facts": [
+        {
+          "claim": "A heat pump uses electrical work and a refrigeration cycle to move heat from a colder source to a warmer space; in heating mode an air-source unit extracts heat from outdoor air and releases it indoors.",
+          "source_ids": [
+            "doe-heat-pumps"
+          ]
+        },
+        {
+          "claim": "A reversible system can move heat in the opposite direction during cooling mode.",
+          "source_ids": [
+            "doe-heat-pumps"
+          ]
+        },
+        {
+          "claim": "Heat pumps transfer heat rather than creating all delivered heat through resistance heating; this can make delivered heat exceed electrical energy input, but the ratio depends on operating conditions.",
+          "source_ids": [
+            "doe-heat-pumps"
+          ]
+        },
+        {
+          "claim": "Cold-weather capacity and efficiency vary by equipment design and outdoor temperature; cold-climate models are designed to operate at lower ambient temperatures, but exact performance must be checked against model-specific rated data.",
+          "source_ids": [
+            "doe-heat-pumps"
+          ]
+        }
+      ],
+      "risk": "medium",
+      "scope_notes": "DOE source is U.S.-oriented. Avoid blanket efficiency/savings numbers. For a scored Canadian answer, add Natural Resources Canada / cold-climate product performance data and distinguish COP from seasonal ratings."
+    },
+    {
+      "id": "math-confidence-interval",
+      "question": "What does a 95% confidence interval mean, and what common misinterpretations should be avoided?",
+      "expected_facts": [
+        {
+          "claim": "In the frequentist interpretation, a 95% confidence-interval procedure would produce intervals containing the fixed population parameter in about 95% of repeated samples, assuming the method's assumptions hold.",
+          "source_ids": [
+            "cdc-confidence-intervals"
+          ]
+        },
+        {
+          "claim": "A 95% confidence interval is not a statement that 95% of individual observations lie inside the interval.",
+          "source_ids": [
+            "cdc-confidence-intervals"
+          ]
+        },
+        {
+          "claim": "The interval communicates uncertainty and precision around a population estimate; wider intervals generally indicate less precision, all else equal.",
+          "source_ids": [
+            "cdc-confidence-intervals"
+          ]
+        },
+        {
+          "claim": "A confidence interval does not by itself establish that the study design is unbiased or that the estimate is causally valid.",
+          "source_ids": [
+            "cdc-confidence-intervals"
+          ]
+        }
+      ],
+      "risk": "low",
+      "scope_notes": "Rubric should distinguish frequentist confidence intervals from Bayesian credible intervals and avoid implying that a single fixed interval has a 95% probability of containing a fixed parameter."
     }
   ],
   "sources": [
@@ -372,6 +471,55 @@
         "law-jurisdiction-bc-safety"
       ],
       "note": "Cross-check with the Employment Standards Act consolidation current to 2026-11-24: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/96113_01"
+    },
+    {
+      "id": "rfc1034-dns-concepts",
+      "title": "RFC 1034: Domain Names - Concepts and Facilities",
+      "publisher": "Internet Engineering Task Force / RFC Editor",
+      "url": "https://www.rfc-editor.org/rfc/rfc1034.html",
+      "source_date": "1987-11; later updates listed by RFC Editor",
+      "jurisdiction": "Internet standards",
+      "supports": [
+        "broad-dns"
+      ],
+      "note": "Foundational protocol specification; pair with RFC 1035 and modern updates for current implementation details."
+    },
+    {
+      "id": "rfc1035-dns-spec",
+      "title": "RFC 1035: Domain Names - Implementation and Specification",
+      "publisher": "Internet Engineering Task Force / RFC Editor",
+      "url": "https://www.rfc-editor.org/rfc/rfc1035.html",
+      "source_date": "1987-11; later updates listed by RFC Editor",
+      "jurisdiction": "Internet standards",
+      "supports": [
+        "broad-dns"
+      ],
+      "note": "Foundational protocol specification; not a complete description of all modern browser, TLS, CDN, or HTTP behavior."
+    },
+    {
+      "id": "doe-heat-pumps",
+      "title": "Pump Up Your Savings with Heat Pumps",
+      "publisher": "U.S. Department of Energy",
+      "url": "https://www.energy.gov/articles/pump-your-savings-heat-pumps",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "United States; thermodynamic principles general",
+      "supports": [
+        "broad-heat-pump"
+      ],
+      "note": "Use for operating principle; do not generalize performance or savings percentages to all models/climates. Add Canadian cold-climate and product-specific evidence for numerical claims."
+    },
+    {
+      "id": "cdc-confidence-intervals",
+      "title": "Analyzing and Interpreting Data: Field Epidemiology Manual",
+      "publisher": "U.S. Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/field-epi-manual/php/chapters/analyze-interpret-data.html",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "Statistical method; general",
+      "supports": [
+        "math-confidence-interval"
+      ],
+      "note": "Clear repeated-sampling interpretation; add an introductory statistics text for assumptions and calculation methods."
     }
-  ]
+  ],
+  "tranche_note": "Expanded from 8 to 11 cases on 2026-11-30. New cases cover DNS, heat pumps, and confidence intervals. Human source adjudication remains required."
 }

@@ -176,3 +176,13 @@ Important limitations:
 - No Frank answer baseline has been run against this provisional shortlist; no model output has been used to create expected facts.
 
 Next: review the shortlist and the eight evidence records, resolve overlap clusters, then expand gold evidence to a representative 10–15-case first tranche before baseline execution.
+
+
+### Gold-evidence tranche expanded — 2026-11-30
+
+Expanded `gold-evidence-tranche-01.json` from 8 to 11 cases (38 claim-level expected facts, 16 source records). Added:
+- DNS lookup and resolution, grounded in the IETF's foundational RFC 1034/1035. The rubric explicitly excludes unsupported claims about the complete modern browser pipeline.
+- Air-source heat-pump operation, grounded in U.S. Department of Energy material. Numerical performance claims remain model- and climate-specific and are not generalized.
+- 95% confidence-interval interpretation, grounded in the CDC Field Epidemiology Manual. The rubric distinguishes repeated-sampling coverage from the common incorrect probability interpretation.
+
+The expanded tranche remains pending human source adjudication. It is evidence preparation, not an approved scoring key.
