@@ -1076,3 +1076,37 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - End-to-end Ask review found significant medical safety regressions: burn answer promoted obsolete/conflicting cold-pack advice; dehydration answer generalized context-specific IV fluid doses and pediatric protocols; antibiotic answer repeated an unsupported generic 7–10 day duration. Baseline answers also had grounding defects.
 - **Decision: do not promote the specialist-first route or deduplication to production yet.** Dedup is promising, but source authority/date/context and conflict handling must be improved before medical specialist results can be trusted. See FRANK_SOURCE_AUDIT.md for methods, timings, answer failures and artifacts.
 - No production source, settings, packs, weights, routing or enabled-pack state changed. Live server remained running (PID 19772); full suite passed 90/90; four prototype unit tests passed.
+
+
+## 28. Strategic reset and Phase 1 start ? 2026-11-30
+
+### Direction
+- Reframed Frank as a knowledge system that uses an LLM as its reasoning interface. The model can change; the library, provenance, evaluation and evidence-handling principles should remain durable and model-agnostic.
+- Set reliability and independent measurement ahead of feature expansion. Retrieval speed/relevance cannot stand in for answer correctness, source quality, citation integrity or safety.
+- The medical retrieval prototype remains isolated and unpromoted: it was faster, but answer review exposed overgeneralization of old/context-specific burn and dehydration material and unsupported antibiotic-duration advice.
+- Set phase order: (1) reliability foundation/evaluation, (2) evidence intelligence, (3) product stability, (4) controlled autonomy, (5) justified expansion. No new packs, ranking changes, specialist medical route, or optimizer promotion during Phase 1.
+
+### Phase 1 baseline captured
+- Added reproducible redacted capture utility `evals/phase1/capture_baseline.py` and immutable snapshot `evals/phase1/baseline-20261130.json`.
+- Captured source baseline at clean `main` commit `d9014b6209cba03ed561b1f5d2c216d2f655ffaf`; portable Python 3.13.17, SQLite 3.50.4, Ollama 0.40.19; default Qwen3:8B; Qwen3:4B and nomic-embed-text also installed.
+- Captured 26/26 packs enabled and readable, Smart ranking available, Frank/Ollama health checks responding, and 63 GB free. Existing built-in quality report was 28/30 from 2026-11-28 and is explicitly treated as stale, not certification.
+- Baseline intentionally excludes credentials, device identifiers, network addresses, memory contents, conversations and feedback. Full pack hashes were not computed due to the approximately 59 GiB corpus; file name/size/mtime are recorded.
+
+### Evaluation design and draft bank
+- Added `evals/phase1/PHASE1_EVALUATION_PLAN.md`, defining separate retrieval, answer/evidence, behaviour/uncertainty and operational tracks; human scoring; metrics; holdout rules; run-record requirements; and Phase 1 exit criteria.
+- Added `evals/phase1/build_question_bank.py` and generated `evals/phase1/question-bank-v1-draft.json` with 120 candidate cases: existing 30 built-in, 55 broad-domain draft, 10 ethos cases and 25 additional cross-domain/jurisdiction/uncertainty/diagnostic candidates.
+- No exact duplicate question text was detected. This is only a text-level check; conceptual overlap and domain balance still need review.
+- All 120 remain `draft_unreviewed` and `split=unassigned`. Legacy keyword expectations and authority notes are preserved but explicitly unverified; no new gold facts were invented. Ethos criteria remain a separate behavioural track.
+
+### Current state and next work
+- Phase 1 has begun; baseline and evaluation design are in place, question bank is a draft.
+- Next: inspect the 120-case bank for conceptual duplication and domain/task balance; select a representative development subset; independently verify expected facts and source metadata; then execute controlled retrieval and Ask baselines.
+- Do not tune retrieval or prompts against the holdout set. Do not report the model's self-assessment as ground truth.
+- No production retrieval, prompt, pack, model, enabled-pack or ranking configuration was changed in this work.
+
+### Phase 1 initial validation ? 2026-11-30
+- Full repository suite: **90/90 passed** in 34.82 seconds. `compileall` for the Phase 1 scripts, JSON parsing for both generated artifacts, and `git diff --check` passed.
+- Confirmed the production persistent-memory database still contains **zero records** after the suite; test output mentioned a test capture, but no user memory was written.
+- One transient SQLite `ResourceWarning` about an unclosed connection appeared during the suite; it did not fail a test. Track only if it recurs.
+- Re-ran the tracked question-bank builder: reproducibly generated 120 cases (30 built-in, 55 broad draft, 10 ethos, 25 new candidates) with zero exact duplicate question texts. All remain unreviewed and unassigned to a split.
+- The baseline capture utility now reads the installed Ollama executable version dynamically; the saved baseline remains anchored to the earlier clean commit.

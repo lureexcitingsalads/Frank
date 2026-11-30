@@ -1,7 +1,7 @@
 # Frank — autonomy and self-improvement roadmap
 
 **Purpose:** Define how Frank will learn, diagnose itself, improve its software and maintain a dependable offline knowledge library.
-**Last reviewed:** 2026-11-29
+**Last reviewed:** 2026-11-30
 **Principle:** Autonomy must be evidence-driven, bounded, observable and reversible.
 
 ## Vision
@@ -361,3 +361,30 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - End-to-end Ask checks exposed unsafe generalization of old/context-specific burn and dehydration instructions, plus unsupported antibiotic duration. Retrieval relevance and deduplication are not source-quality or clinical-safety validation.
 - **Hold production promotion.** Next prerequisite is source-quality/provenance work: authority, publication/revision date, jurisdiction, intended population, supersession and conflict metadata must influence medical retrieval and answer grounding. Preserve broad fallback. Do not solve this by simply disabling enwiki or making WikiMed authoritative.
 - No production code/settings/packs changed. Full findings and artifact paths are in FRANK_SOURCE_AUDIT.md.
+
+
+## Strategic reset ? reliability before expansion (2026-11-30)
+
+Frank is being treated as a **knowledge system that uses an LLM as its reasoning interface**, not merely a search-and-answer application. The model is replaceable; the knowledge library, provenance, evidence handling, evaluation data and operating principles must remain durable and model-agnostic.
+
+The next milestone is not more features or more sources. It is to establish whether Frank can answer accurately, cite evidence that actually supports its claims, expose disagreement and uncertainty, and recover honestly when evidence is missing. The medical retrieval prototype is the immediate caution: it improved search speed and removed duplicate passages, but end-to-end answers generalized old/context-specific material and introduced unsupported medical advice. Retrieval relevance and speed are not proxies for correctness or safety. The specialist-first medical route and prototype deduplication remain unpromoted.
+
+### Priority order
+1. **Independent evaluation framework** ? separate retrieval, answer/evidence, behaviour/uncertainty and operational performance.
+2. **Source intelligence and provenance** ? authority, publication/revision date, jurisdiction, intended population, equipment/model applicability, rights and supersession.
+3. **Evidence handling and grounded generation** ? claim-level support, citation integrity, contradiction disclosure and calibrated uncertainty.
+4. **Measured retrieval improvements** ? deduplication, candidate diversity, routing/fallback and latency only against fixed development/holdout cases.
+5. **Operational reliability** ? reproducible baseline, offline resilience, backups, recovery and end-to-end app tests.
+6. **Controlled autonomy and expansion** ? only after the preceding capabilities are measured and stable.
+
+### Phase plan
+- **Phase 1 ? Reliability foundation:** freeze baseline; curate 100?150 evaluation cases; independently source expected facts; separate retrieval from answer scoring; establish holdout discipline and reproducible run records.
+- **Phase 2 ? Evidence intelligence:** source authority/freshness/applicability metadata; claim-to-evidence attribution; conflict and supersession handling; grounded answer behaviour.
+- **Phase 3 ? Product stability:** operational recovery, offline validation, UI/API regression and release checks.
+- **Phase 4 ? Intelligence and autonomy:** knowledge-gap discovery, source acquisition/evaluation and bounded optimization.
+- **Phase 5 ? Expansion:** new sources and specialist capabilities only where measured gaps justify them.
+
+### Explicit pause list
+Do not add packs, promote specialist medical routing, change ranking weights, build a more autonomous optimizer, or add UI features merely to create visible progress. Do not expect a larger model or a stronger prompt to solve evidence-grounding failures. Any candidate change must be compared against the frozen baseline, preserve holdout cases, report trade-offs and be reversible.
+
+Phase 1 details, scoring rubrics, baseline manifest and question-bank draft are tracked in `evals/phase1/PHASE1_EVALUATION_PLAN.md` and the adjacent files. This strategic reset supersedes the older feature-first sequencing wherever they conflict; existing work remains documented, not discarded.

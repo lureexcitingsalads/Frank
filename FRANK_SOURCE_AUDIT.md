@@ -389,3 +389,10 @@ Three additional prototype Ask answers were generated with Qwen3:8B using the no
 - Reproduction scripts: diagnostics/source-audit-20261130/run_retrieval_prototype_v2.py, run_retrieval_prototype_cold_timing.py, and run_retrieval_prototype_ask_answers.py
 - Full repository suite after the experiment: 90 tests passed in 34.85 s. Four prototype-specific unit tests also passed.
 - git diff --check passed; working tree was clean before documentation updates. Live Frank remained listening on port 8765 under PID 19772.
+
+
+## Strategic consequence of the medical prototype ? 2026-11-30
+
+The isolated medical retrieval prototype established a key design constraint for future source curation: source relevance is not source authority, and a fast specialist result set can be less safe if old or context-specific instructions are presented without their intended population, date, jurisdiction or clinical setting. Before source specialization is promoted, Frank needs source-level authority/freshness/applicability metadata, conflict visibility, and claim-level grounding. Preserve conflicting sources with context; do not resolve them by majority vote or silently privilege a specialist pack.
+
+This finding helped trigger the Phase 1 reliability reset. The immediate work is to freeze a baseline and build an independent evaluation framework; the next evidence-intelligence phase will define how authority, revision date, intended population, jurisdiction, supersession and rights are represented and used. No medical routing or deduplication prototype was promoted.

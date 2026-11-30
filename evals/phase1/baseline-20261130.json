@@ -1,0 +1,491 @@
+{
+  "schema_version": 1,
+  "captured_at_utc": "2026-11-30T21:10:23.491337+00:00",
+  "purpose": "Phase 1 frozen baseline; observational snapshot, not a quality certification",
+  "project": {
+    "root": "S:\\OLLM\\Frank",
+    "branch": "main",
+    "commit": "d9014b6209cba03ed561b1f5d2c216d2f655ffaf",
+    "commit_subject": "Clarify medical answer prototype comparison limits",
+    "working_tree_porcelain": "",
+    "origin": "https://github.com/lureexcitingsalads/Frank.git"
+  },
+  "runtime": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.17",
+    "sqlite": "3.50.4",
+    "ollama_executable_version": "0.40.19 (observed during capture)",
+    "frank_base_url": "http://127.0.0.1:8765",
+    "ollama_base_url": "http://127.0.0.1:11435",
+    "disk": {
+      "total_bytes": 500104687616,
+      "free_bytes": 67743473664
+    }
+  },
+  "models": {
+    "default": "qwen3:8b",
+    "models": [
+      "nomic-embed-text:latest",
+      "qwen3:4b",
+      "qwen3:8b"
+    ],
+    "smart": true,
+    "embed_model": "nomic-embed-text"
+  },
+  "operational_health": {
+    "version": {
+      "sha": "d9014b6",
+      "date": "2026-11-30",
+      "subject": "Clarify medical answer prototype comparison limits",
+      "method": "git"
+    },
+    "checks": [
+      {
+        "id": "python",
+        "status": "ok",
+        "detail": "Python 3.13.17 (from this drive), SQLite 3.50.4."
+      },
+      {
+        "id": "ollama",
+        "status": "ok",
+        "detail": "Running at http://127.0.0.1:11435."
+      },
+      {
+        "id": "answer-model",
+        "status": "ok",
+        "detail": "qwen3:4b, qwen3:8b installed."
+      },
+      {
+        "id": "smart",
+        "status": "ok",
+        "detail": "nomic-embed-text installed."
+      },
+      {
+        "id": "disk",
+        "status": "ok",
+        "detail": "63 GB free on the drive holding the packs."
+      },
+      {
+        "id": "packs",
+        "status": "ok",
+        "detail": "26 packs, all readable."
+      },
+      {
+        "id": "quality",
+        "status": "ok",
+        "detail": "28/30 passed on 2026-11-28 (+16 since the run before). 1 source(s) suggested to fill gaps."
+      },
+      {
+        "id": "phone",
+        "status": "info",
+        "detail": "On."
+      }
+    ]
+  },
+  "settings_redacted": {
+    "memory_auto_capture": true,
+    "phone_access_enabled": true,
+    "paired_device_count": 1,
+    "credential_values_recorded": false
+  },
+  "enabled_packs_api": [
+    {
+      "name": "Anarchist",
+      "title": "Anarchist",
+      "docs": 1,
+      "weight": 1.0,
+      "size": "1.0 MB",
+      "home": null,
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "diy.stackexchange",
+      "title": "Home Improvement Q&A",
+      "docs": 93077,
+      "weight": 1.0,
+      "size": "399.7 MB",
+      "home": "/zim/diy.stackexchange/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "electronics.stackexchange",
+      "title": "Electronics Q&A",
+      "docs": 214637,
+      "weight": 1.0,
+      "size": "1.1 GB",
+      "home": "/zim/electronics.stackexchange/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "emergency-core",
+      "title": "Emergency Preparedness and Resilience — Core References",
+      "docs": 26,
+      "weight": 1.15,
+      "size": "616 KB",
+      "home": null,
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "enwiki",
+      "title": "English Wikipedia",
+      "docs": 6805225,
+      "weight": 1.0,
+      "size": "38.5 GB",
+      "home": null,
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "enwikibooks-zim",
+      "title": "Wikibooks",
+      "docs": 102706,
+      "weight": 1.0,
+      "size": "1.3 GB",
+      "home": "/zim/enwikibooks-zim/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "enwikipedia-zim",
+      "title": "WikiMed Medical Encyclopedia",
+      "docs": 61243,
+      "weight": 1.0,
+      "size": "727.7 MB",
+      "home": "/zim/enwikipedia-zim/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "enwikisource-zim",
+      "title": "Wikisource",
+      "docs": 687457,
+      "weight": 1.0,
+      "size": "12.2 GB",
+      "home": "/zim/enwikisource-zim/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "frank-help",
+      "title": "Frank help (built in)",
+      "docs": 6,
+      "weight": 1.0,
+      "size": "232 KB",
+      "home": null,
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "ifixit",
+      "title": "iFixit in English",
+      "docs": 83870,
+      "weight": 1.0,
+      "size": "411.0 MB",
+      "home": "/zim/ifixit/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "mechanical-starter",
+      "title": "Mechanical starter pack (sample)",
+      "docs": 2,
+      "weight": 1.5,
+      "size": "36 KB",
+      "home": null,
+      "on": true,
+      "sample": true
+    },
+    {
+      "name": "mechanics.stackexchange",
+      "title": "Motor Vehicle Mechanics",
+      "docs": 28285,
+      "weight": 1.0,
+      "size": "113.7 MB",
+      "home": "/zim/mechanics.stackexchange/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "money.stackexchange",
+      "title": "Personal Finance & Money Q&A",
+      "docs": 40173,
+      "weight": 1.0,
+      "size": "224.0 MB",
+      "home": "/zim/money.stackexchange/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "outdoors.stackexchange",
+      "title": "The Great Outdoors Q&A",
+      "docs": 6328,
+      "weight": 1.0,
+      "size": "49.4 MB",
+      "home": "/zim/outdoors.stackexchange/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "programming-starter",
+      "title": "Programming starter pack (sample)",
+      "docs": 2,
+      "weight": 1.5,
+      "size": "36 KB",
+      "home": null,
+      "on": true,
+      "sample": true
+    },
+    {
+      "name": "quant.stackexchange",
+      "title": "Quantitative Finance Q&A",
+      "docs": 23487,
+      "weight": 1.0,
+      "size": "106.0 MB",
+      "home": "/zim/quant.stackexchange/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "rabbitwaves.ca",
+      "title": "Rabbit waves",
+      "docs": 2,
+      "weight": 1.0,
+      "size": "36 KB",
+      "home": "/zim/rabbitwaves.ca/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "restarters",
+      "title": "Restarters",
+      "docs": 975,
+      "weight": 1.0,
+      "size": "6.3 MB",
+      "home": "/zim/restarters/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "simplewiki",
+      "title": "Simple English Wikipedia",
+      "docs": 280095,
+      "weight": 1.0,
+      "size": "574.0 MB",
+      "home": null,
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "superuser",
+      "title": "Super User",
+      "docs": 515255,
+      "weight": 1.0,
+      "size": "1.9 GB",
+      "home": "/zim/superuser/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "wikiciv",
+      "title": "WikiCiv",
+      "docs": 382,
+      "weight": 1.0,
+      "size": "2.5 MB",
+      "home": "/zim/wikiciv/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "wikispecies",
+      "title": "Wikispecies",
+      "docs": 917449,
+      "weight": 1.0,
+      "size": "1.7 GB",
+      "home": "/zim/wikispecies/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "zimgit-food-preparation",
+      "title": "Food for Preppers",
+      "docs": 28,
+      "weight": 1.0,
+      "size": "9.7 MB",
+      "home": "/zim/zimgit-food-preparation/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "zimgit-knots",
+      "title": "A Library of Knots",
+      "docs": 0,
+      "weight": 1.0,
+      "size": "36 KB",
+      "home": "/zim/zimgit-knots/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "zimgit-medicine",
+      "title": "Medical Library",
+      "docs": 25,
+      "weight": 1.0,
+      "size": "19.1 MB",
+      "home": "/zim/zimgit-medicine/",
+      "on": true,
+      "sample": false
+    },
+    {
+      "name": "zimgit-post-disaster",
+      "title": "Post Disaster Resource Library",
+      "docs": 114,
+      "weight": 1.0,
+      "size": "44.8 MB",
+      "home": "/zim/zimgit-post-disaster/",
+      "on": true,
+      "sample": false
+    }
+  ],
+  "pack_files": [
+    {
+      "file": "Anarchist.kbpack",
+      "bytes": 1048576,
+      "modified_local": "2026-11-29T17:06:04.466979-07:00"
+    },
+    {
+      "file": "diy.stackexchange.kbpack",
+      "bytes": 419123200,
+      "modified_local": "2026-11-29T16:38:49.191926-07:00"
+    },
+    {
+      "file": "electronics.stackexchange.kbpack",
+      "bytes": 1144152064,
+      "modified_local": "2026-11-28T20:13:04.381662-07:00"
+    },
+    {
+      "file": "emergency-core.kbpack",
+      "bytes": 630784,
+      "modified_local": "2026-11-29T14:03:08.493549-07:00"
+    },
+    {
+      "file": "enwiki.kbpack",
+      "bytes": 41358094336,
+      "modified_local": "2026-11-28T18:16:14.032598-07:00"
+    },
+    {
+      "file": "enwikibooks-zim.kbpack",
+      "bytes": 1448624128,
+      "modified_local": "2026-11-28T14:29:21.890433-07:00"
+    },
+    {
+      "file": "enwikipedia-zim.kbpack",
+      "bytes": 763015168,
+      "modified_local": "2026-11-28T15:47:44.762731-07:00"
+    },
+    {
+      "file": "enwikisource-zim.kbpack",
+      "bytes": 13112737792,
+      "modified_local": "2026-11-28T15:58:33.589084-07:00"
+    },
+    {
+      "file": "frank-help.kbpack",
+      "bytes": 237568,
+      "modified_local": "2026-11-30T06:13:34.377106-07:00"
+    },
+    {
+      "file": "ifixit.kbpack",
+      "bytes": 431005696,
+      "modified_local": "2026-11-28T14:26:44.405874-07:00"
+    },
+    {
+      "file": "mechanical-starter.kbpack",
+      "bytes": 36864,
+      "modified_local": "2026-11-28T10:04:31.410766-07:00"
+    },
+    {
+      "file": "mechanics.stackexchange.kbpack",
+      "bytes": 119205888,
+      "modified_local": "2026-11-28T14:26:58.393551-07:00"
+    },
+    {
+      "file": "money.stackexchange.kbpack",
+      "bytes": 234835968,
+      "modified_local": "2026-11-28T14:27:20.669114-07:00"
+    },
+    {
+      "file": "outdoors.stackexchange.kbpack",
+      "bytes": 51810304,
+      "modified_local": "2026-11-28T14:27:25.765279-07:00"
+    },
+    {
+      "file": "programming-starter.kbpack",
+      "bytes": 36864,
+      "modified_local": "2026-11-28T10:04:31.701085-07:00"
+    },
+    {
+      "file": "quant.stackexchange.kbpack",
+      "bytes": 111153152,
+      "modified_local": "2026-11-28T15:41:15.316441-07:00"
+    },
+    {
+      "file": "rabbitwaves.ca.kbpack",
+      "bytes": 36864,
+      "modified_local": "2026-11-28T16:55:57.468430-07:00"
+    },
+    {
+      "file": "restarters.kbpack",
+      "bytes": 6569984,
+      "modified_local": "2026-11-28T16:55:58.356708-07:00"
+    },
+    {
+      "file": "simplewiki.kbpack",
+      "bytes": 601874432,
+      "modified_local": "2026-11-28T10:04:31.045575-07:00"
+    },
+    {
+      "file": "superuser.kbpack",
+      "bytes": 2054504448,
+      "modified_local": "2026-11-28T15:44:59.700236-07:00"
+    },
+    {
+      "file": "wikiciv.kbpack",
+      "bytes": 2654208,
+      "modified_local": "2026-11-28T16:56:03.190283-07:00"
+    },
+    {
+      "file": "wikispecies.kbpack",
+      "bytes": 1862959104,
+      "modified_local": "2026-11-28T16:06:32.222927-07:00"
+    },
+    {
+      "file": "zimgit-food-preparation.kbpack",
+      "bytes": 10182656,
+      "modified_local": "2026-11-29T13:59:39.746284-07:00"
+    },
+    {
+      "file": "zimgit-knots.kbpack",
+      "bytes": 36864,
+      "modified_local": "2026-11-28T16:56:04.006169-07:00"
+    },
+    {
+      "file": "zimgit-medicine.kbpack",
+      "bytes": 20054016,
+      "modified_local": "2026-11-29T13:59:09.222051-07:00"
+    },
+    {
+      "file": "zimgit-post-disaster.kbpack",
+      "bytes": 46944256,
+      "modified_local": "2026-11-29T13:55:44.083978-07:00"
+    }
+  ],
+  "limitations": [
+    "Knowledge-pack files are identified by name, byte size and modification time; full-file hashes were not computed because the installed corpus is approximately 59 GiB.",
+    "The source-code baseline is anchored by the Git commit; this manifest does not include personal memory, conversations, feedback, credentials or network addresses.",
+    "The operational health check's built-in quality-test result may be stale and is recorded as a status observation only.",
+    "No claim is made that the answer model, retrieval or source library has passed independent quality evaluation."
+  ]
+}
