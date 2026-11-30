@@ -155,3 +155,24 @@ Phase 1 is complete only when the baseline is reproducible, the question set is 
 ## Explicit non-goals
 
 Do not add packs, promote the medical specialist route, change ranking weights, tune retrieval against holdout, expand autonomous optimization, or change answer prompts to improve benchmark scores during Phase 1. Any production change requires a separate proposal and approval after evidence exists.
+
+
+## Curation progress — 2026-11-30
+
+A preliminary editorial pass has been completed without modifying the original 120-case catalog.
+
+Artifacts:
+- `CURATION_REPORT_PRELIMINARY.md`: conceptual overlap clusters, coverage weaknesses, merge/defer recommendations, and gold-evidence protocol.
+- `development-candidates-v1.json`: provisional stratified shortlist for human review. It is not a frozen development split; no holdout assignment has been made.
+- `gold-evidence-tranche-01.json`: eight cases with claim-level expected facts and 12 identified source records (including Canadian federal/provincial authorities where available).
+
+Initial gold-evidence cases: boil-water advisory, refrigerator outage, generator/CO safety, minor burn first aid, stroke recognition, antibiotic-versus-viral infections, greenhouse effect, and B.C. occupational health and safety versus employment standards.
+
+Important limitations:
+- Source discovery is not the same as final human source adjudication. The first tranche remains pending review of exact applicability, dates, and claim-to-source mapping.
+- Water-advisory and burn guidance can differ by advisory type, jurisdiction, and issuing authority. The records explicitly preserve these boundaries rather than flattening them into one universal instruction.
+- The original bank's inherited domain labels are fragmented. Normalize them during curation rather than treating their raw counts as a meaningful balance score.
+- No development/holdout split has been assigned. Overlap resolution must precede split assignment to prevent near-duplicate leakage.
+- No Frank answer baseline has been run against this provisional shortlist; no model output has been used to create expected facts.
+
+Next: review the shortlist and the eight evidence records, resolve overlap clusters, then expand gold evidence to a representative 10–15-case first tranche before baseline execution.

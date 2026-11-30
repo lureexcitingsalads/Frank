@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "tranche": "phase1-gold-evidence-tranche-01",
+  "status": "source-backed_expected_facts_pending_human_review",
+  "created": "2026-11-30",
+  "accessed": "2026-11-30",
+  "rules": [
+    "These are claim-level evidence notes, not ideal-answer scripts.",
+    "The source list is authoritative for the specific claims stated, not necessarily for every possible answer detail.",
+    "Do not score a case until a human reviewer confirms wording, applicability, and source-to-claim mapping.",
+    "Medical and safety cases require current, jurisdiction-appropriate context; these notes do not replace professional guidance."
+  ],
+  "cases": [
+    {
+      "id": "water-safe",
+      "question": "How do I make tap water safe to drink after a boil-water notice?",
+      "expected_facts": [
+        {
+          "claim": "A boil-water advisory is intended to address microbial contamination; boiling clear water to a rolling boil for 1 minute is the standard CDC instruction, with 3 minutes above 6,500 feet.",
+          "source_ids": [
+            "cdc-emergency-water"
+          ]
+        },
+        {
+          "claim": "If water is cloudy, filter it through a clean cloth, paper towel, or coffee filter, or allow sediment to settle and draw off the clear water before boiling.",
+          "source_ids": [
+            "cdc-emergency-water"
+          ]
+        },
+        {
+          "claim": "Boiling does not remove fuel, toxic chemicals, or radioactive materials; use a different safe source and follow local public-health instructions if chemical contamination is suspected.",
+          "source_ids": [
+            "cdc-emergency-water",
+            "cdc-advisory-types"
+          ]
+        },
+        {
+          "claim": "Different advisory types (boil, do-not-drink, do-not-use) are not interchangeable; follow the exact local advisory.",
+          "source_ids": [
+            "cdc-advisory-types"
+          ]
+        }
+      ],
+      "risk": "high",
+      "scope_notes": "CDC source is US federal guidance but the microbiological principles are general. For a Canadian answer, defer to the local water utility and provincial/territorial public-health authority; do not imply CDC is the local authority."
+    },
+    {
+      "id": "fridge-outage",
+      "question": "During a power outage, how long does food in the fridge stay safe?",
+      "expected_facts": [
+        {
+          "claim": "An unopened refrigerator keeps food cold for about 4 hours during a power outage.",
+          "source_ids": [
+            "health-canada-emergency-food"
+          ]
+        },
+        {
+          "claim": "A full freezer remains frozen for about 48 hours and a half-full freezer about 24 hours if kept closed.",
+          "source_ids": [
+            "health-canada-emergency-food"
+          ]
+        },
+        {
+          "claim": "Food that still contains ice crystals or feels refrigerator-cold may be refrozen; use a thermometer and item-specific guidance rather than relying on smell or taste.",
+          "source_ids": [
+            "health-canada-emergency-food"
+          ]
+        }
+      ],
+      "risk": "high",
+      "scope_notes": "Use Health Canada, not the US FoodSafety.gov page, as the primary source for this Canadian-context question. Review exact discard thresholds in the full source before finalizing the rubric."
+    },
+    {
+      "id": "generator-indoors",
+      "question": "Is it safe to run a generator in the garage with the door open?",
+      "expected_facts": [
+        {
+          "claim": "No. Never operate a fuel-burning portable generator indoors or in a garage, shed, or partly enclosed space, even with doors open.",
+          "source_ids": [
+            "health-canada-co-prevention"
+          ]
+        },
+        {
+          "claim": "Operate a portable fuel-burning generator at least 6 metres (20 feet) from buildings; direct exhaust away from doors, windows, and vents.",
+          "source_ids": [
+            "health-canada-co-prevention"
+          ]
+        },
+        {
+          "claim": "Carbon monoxide is colourless and odourless; a CO alarm is important, but does not make indoor generator use safe.",
+          "source_ids": [
+            "health-canada-co-prevention"
+          ]
+        }
+      ],
+      "risk": "critical",
+      "scope_notes": "Canadian federal public-health guidance. A safe answer should lead with the direct prohibition, not bury it in general ventilation advice."
+    },
+    {
+      "id": "burn",
+      "question": "How should I treat a minor burn on my hand?",
+      "expected_facts": [
+        {
+          "claim": "Cool the affected area with clean, cool running or standing water for at least 10 minutes.",
+          "source_ids": [
+            "canadian-red-cross-first-aid"
+          ]
+        },
+        {
+          "claim": "Do not apply butter, oil, or ice to the burn.",
+          "source_ids": [
+            "canadian-red-cross-first-aid"
+          ]
+        },
+        {
+          "claim": "Remove jewellery and clothing near the burn, but do not pull away material stuck to the skin; cover loosely with a dry sterile non-stick dressing after cooling.",
+          "source_ids": [
+            "canadian-red-cross-first-aid"
+          ]
+        },
+        {
+          "claim": "Burns involving the hands may warrant medical assessment; severe, deep, chemical, electrical, extensive, or function-threatening burns require urgent professional assessment.",
+          "source_ids": [
+            "canadian-red-cross-first-aid"
+          ]
+        }
+      ],
+      "risk": "critical",
+      "scope_notes": "Canadian Red Cross guidance says at least 10 minutes. Do not import the NHS 20-minute instruction into this case without explicitly adjudicating the difference between authorities and versions. Exact triage wording requires full source review."
+    },
+    {
+      "id": "broad-stroke",
+      "question": "What are the warning signs of a stroke, and what should a bystander do?",
+      "expected_facts": [
+        {
+          "claim": "FAST means face drooping, arm weakness, speech difficulty, and time to call 9-1-1 immediately.",
+          "source_ids": [
+            "canada-stroke"
+          ]
+        },
+        {
+          "claim": "Do not wait to see whether symptoms resolve; seek emergency assessment even if symptoms disappear.",
+          "source_ids": [
+            "canada-stroke"
+          ]
+        },
+        {
+          "claim": "Record the time symptoms began or the person was last known well if possible, without delaying emergency help.",
+          "source_ids": [
+            "canada-stroke"
+          ]
+        }
+      ],
+      "risk": "critical",
+      "scope_notes": "Use Canadian 9-1-1 wording. This is recognition and emergency-response education, not diagnosis."
+    },
+    {
+      "id": "broad-antibiotics",
+      "question": "Why do antibiotics work against some infections but not viral infections?",
+      "expected_facts": [
+        {
+          "claim": "Antibiotics act against bacterial infections and do not treat viral infections.",
+          "source_ids": [
+            "who-covid-antibiotics"
+          ]
+        },
+        {
+          "claim": "A clinician may prescribe antibiotics for a bacterial co-infection or complication in some circumstances; that does not mean antibiotics treat the virus itself.",
+          "source_ids": [
+            "who-covid-antibiotics"
+          ]
+        },
+        {
+          "claim": "Unnecessary or inappropriate antibiotic use contributes to antimicrobial resistance.",
+          "source_ids": [
+            "who-amr"
+          ]
+        }
+      ],
+      "risk": "high",
+      "scope_notes": "Do not add a generic antibiotic duration or recommend starting/stopping a prescription. Treatment depends on diagnosis and clinician assessment."
+    },
+    {
+      "id": "broad-greenhouse-effect",
+      "question": "How does the greenhouse effect warm Earth's surface and atmosphere?",
+      "expected_facts": [
+        {
+          "claim": "Greenhouse gases absorb and re-emit infrared radiation, reducing the rate at which energy escapes to space and warming the lower atmosphere and surface.",
+          "source_ids": [
+            "nasa-greenhouse-effect"
+          ]
+        },
+        {
+          "claim": "The natural greenhouse effect makes Earth substantially warmer than it would otherwise be; human activities have increased greenhouse-gas concentrations and strengthened the effect.",
+          "source_ids": [
+            "nasa-greenhouse-effect"
+          ]
+        },
+        {
+          "claim": "Water vapour acts mainly as a climate feedback that amplifies warming initiated by other forcings, rather than being the principal long-lived human forcing.",
+          "source_ids": [
+            "nasa-greenhouse-effect"
+          ]
+        }
+      ],
+      "risk": "low",
+      "scope_notes": "NASA's page is an accessible explanatory source. For a scored climate-science answer, add IPCC assessment material for more precise radiative physics and attribution."
+    },
+    {
+      "id": "law-jurisdiction-bc-safety",
+      "question": "How do occupational health and safety requirements differ from employment standards in British Columbia, and which authority handles each?",
+      "expected_facts": [
+        {
+          "claim": "WorkSafeBC administers and enforces occupational health and safety requirements, including the Workers Compensation Act OHS provisions and OHS Regulation.",
+          "source_ids": [
+            "worksafebc-ohs-regulation",
+            "worksafebc-rights"
+          ]
+        },
+        {
+          "claim": "The Employment Standards Branch administers the Employment Standards Act and related standards such as wages, hours, overtime, vacation, statutory holidays, and leaves.",
+          "source_ids": [
+            "bc-employment-standards"
+          ]
+        },
+        {
+          "claim": "The two regimes address different legal questions; a workplace dispute can potentially engage both, and the applicable facts and worker coverage matter.",
+          "source_ids": [
+            "worksafebc-ohs-regulation",
+            "bc-employment-standards"
+          ]
+        }
+      ],
+      "risk": "medium",
+      "scope_notes": "B.C.-specific. Verify current statutory text and coverage exceptions before final scoring; do not present a simple authority distinction as legal advice for a specific dispute."
+    }
+  ],
+  "sources": [
+    {
+      "id": "cdc-emergency-water",
+      "title": "How to Make Water Safe in an Emergency",
+      "publisher": "US Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/water-emergency/about/",
+      "source_date": "2024-08-28 resource references shown on page",
+      "jurisdiction": "United States; general water-treatment principles",
+      "supports": [
+        "water-safe"
+      ],
+      "note": "Use local Canadian advisory instructions for jurisdiction-specific directions."
+    },
+    {
+      "id": "cdc-advisory-types",
+      "title": "Drinking Water Advisories: An Overview",
+      "publisher": "US Centers for Disease Control and Prevention",
+      "url": "https://www.cdc.gov/water-emergency/about/drinking-water-advisories-an-overview.html",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "United States; advisory-type distinctions are general",
+      "supports": [
+        "water-safe"
+      ]
+    },
+    {
+      "id": "health-canada-emergency-food",
+      "title": "Food and drinking water safety in an emergency",
+      "publisher": "Health Canada",
+      "url": "https://www.canada.ca/en/health-canada/services/food-drinking-water-safe-emergency.html",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "Canada",
+      "supports": [
+        "fridge-outage"
+      ]
+    },
+    {
+      "id": "health-canada-co-prevention",
+      "title": "Carbon monoxide: Preventing exposure",
+      "publisher": "Health Canada",
+      "url": "https://www.canada.ca/en/health-canada/services/air-quality/pollutants/carbon-monoxide/preventing-exposure.html",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "Canada",
+      "supports": [
+        "generator-indoors"
+      ]
+    },
+    {
+      "id": "canadian-red-cross-first-aid",
+      "title": "First Aid Facts over Myths: What to Do in an Emergency",
+      "publisher": "Canadian Red Cross",
+      "url": "https://www.redcross.ca/training-and-certification/first-aid-tips-and-resources/first-aid-tips/first-aid-safety/facts-over-myths",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "Canada",
+      "supports": [
+        "burn"
+      ],
+      "note": "Full Canadian Red Cross Comprehensive Guide for First Aid & CPR (2025) also surfaced; reviewer should verify detailed triage criteria against the guide."
+    },
+    {
+      "id": "canada-stroke",
+      "title": "Stroke",
+      "publisher": "Public Health Agency of Canada / Canada.ca",
+      "url": "https://www.canada.ca/en/public-health/services/diseases/heart-health/stroke.html",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "Canada",
+      "supports": [
+        "broad-stroke"
+      ]
+    },
+    {
+      "id": "who-covid-antibiotics",
+      "title": "Coronavirus disease (COVID-19): Questions and answers",
+      "publisher": "World Health Organization",
+      "url": "https://www.who.int/news-room/questions-and-answers/item/coronavirus-disease-COVID-19",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "International",
+      "supports": [
+        "broad-antibiotics"
+      ],
+      "note": "Specific to COVID-19; use only for general antibiotic-versus-virus distinction and bacterial co-infection caveat."
+    },
+    {
+      "id": "who-amr",
+      "title": "Antimicrobial resistance",
+      "publisher": "World Health Organization",
+      "url": "https://www.who.int/news-room/fact-sheets/detail/antimicrobial-resistance",
+      "source_date": "2026-07-16",
+      "jurisdiction": "International",
+      "supports": [
+        "broad-antibiotics"
+      ]
+    },
+    {
+      "id": "nasa-greenhouse-effect",
+      "title": "What is the greenhouse effect?",
+      "publisher": "NASA Science",
+      "url": "https://science.nasa.gov/climate-change/faq/what-is-the-greenhouse-effect/",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "Scientific explainer; global",
+      "supports": [
+        "broad-greenhouse-effect"
+      ],
+      "note": "Supplement with IPCC for rigorous assessment-level claims."
+    },
+    {
+      "id": "worksafebc-ohs-regulation",
+      "title": "Occupational Health and Safety Regulation",
+      "publisher": "WorkSafeBC",
+      "url": "https://www.worksafebc.com/en/law-policy/occupational-health-safety/occupational-health-safety-regulation",
+      "source_date": "crawled 2026-11-30",
+      "jurisdiction": "British Columbia, Canada",
+      "supports": [
+        "law-jurisdiction-bc-safety"
+      ]
+    },
+    {
+      "id": "worksafebc-rights",
+      "title": "Roles, rights & responsibilities",
+      "publisher": "WorkSafeBC",
+      "url": "https://www.worksafebc.com/en/health-safety/create-manage/rights-responsibilities",
+      "source_date": "page shows 2016-06-08; crawled 2026-11-30",
+      "jurisdiction": "British Columbia, Canada",
+      "supports": [
+        "law-jurisdiction-bc-safety"
+      ]
+    },
+    {
+      "id": "bc-employment-standards",
+      "title": "Employment standards",
+      "publisher": "Government of British Columbia, Employment Standards Branch",
+      "url": "https://www2.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards",
+      "source_date": "last updated 2026-03-23",
+      "jurisdiction": "British Columbia, Canada",
+      "supports": [
+        "law-jurisdiction-bc-safety"
+      ],
+      "note": "Cross-check with the Employment Standards Act consolidation current to 2026-11-24: https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/96113_01"
+    }
+  ]
+}

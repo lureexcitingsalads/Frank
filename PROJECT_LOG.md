@@ -1110,3 +1110,14 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - One transient SQLite `ResourceWarning` about an unclosed connection appeared during the suite; it did not fail a test. Track only if it recurs.
 - Re-ran the tracked question-bank builder: reproducibly generated 120 cases (30 built-in, 55 broad draft, 10 ethos, 25 new candidates) with zero exact duplicate question texts. All remain unreviewed and unassigned to a split.
 - The baseline capture utility now reads the installed Ollama executable version dynamically; the saved baseline remains anchored to the earlier clean commit.
+
+
+## 2026-11-30 — Phase 1 question-bank curation and first gold-evidence tranche
+
+- Audited all 120 draft question entries and raw domain counts. Confirmed no exact text duplicates, but identified substantial conceptual overlap and fragmented inherited domain labels.
+- Added `evals/phase1/CURATION_REPORT_PRELIMINARY.md` with overlap clusters and editorial decisions, coverage weaknesses, and a source-backed gold-evidence protocol.
+- Added `evals/phase1/development-candidates-v1.json` as a provisional stratified shortlist. No holdout split is assigned; all original cases remain preserved in the catalog.
+- Added `evals/phase1/gold-evidence-tranche-01.json` with eight source-backed cases and 12 source records. Sources include Health Canada, Canadian Red Cross, Public Health Agency of Canada, WorkSafeBC, B.C. Employment Standards Branch, WHO, NASA, and CDC where relevant.
+- Explicitly recorded jurisdiction/date/context caveats; notably, boil-water advisory types are distinct, Canadian Red Cross burn guidance surfaced a 10-minute minimum rather than importing a different authority's 20-minute instruction, and generator safety uses Canadian 6 m / 20 ft guidance.
+- Expected facts are claim-level evidence notes, not generated ideal answers. Human review remains required before scoring.
+- No production retrieval, ranking, pack configuration, prompts, or answer behavior changed.
