@@ -227,3 +227,13 @@ Candidate path: `diagnostics/source-audit-20261130/zimgit-knots-candidate.kbpack
 The isolated candidate was queried with five representative searches (bowline; mountaineering/rescue; wire/hemp splicing; fishing line; lifting/hauling). Each query returned relevant source material from the candidate: FM 5-125 and mountaineering guides; Handbook of Knots and Splices; Take Me Fishing; and Pioneering Knots and Lashings. The document titled `Working with Heifers` begins with a section titled “Tying Farm Knots” and is relevant despite its misleading title.
 
 This is a retrieval smoke test, not a validation that historical knot procedures are safe for modern lifting, climbing or rescue. The source set includes older manuals and must be contextualized against current standards and equipment-specific instructions. Candidate remains isolated; installed pack unchanged.
+
+
+### Exact skipped files in knots source
+
+A separate PDF inventory identified the two omissions:
+
+- `files/Knots (11).pdf` — pypdf rejects it with `LimitReachedError: Maximum page tree depth reached: 101 > 100`. This is a parser safety limit, not proof that the file is corrupt. Do not raise the limit globally. Validate the file with an independent reader or a controlled repair workflow before attempting extraction.
+- `files/Knots (7).pdf` — 76 pages, zero pages with selectable text. It appears image/scanned-only; indexing would require OCR, which Frank currently does not perform.
+
+The remaining nine PDFs have selectable text and are in the candidate. The original archive remains intact.

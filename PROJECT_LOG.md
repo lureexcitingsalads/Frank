@@ -1043,3 +1043,8 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - Results surfaced relevant source documents in all five cases: FM 5-125 and mountaineering references for bowline/rescue, Handbook of Knots and Splices for wire/hemp splicing and blocks/tackles, Take Me Fishing for fishing-line knots, and Pioneering Knots and Lashings for guy-line/Prusik use.
 - This is a retrieval smoke test only, not a safety/accuracy validation of knot instructions. Candidate includes older manuals; lifting/rescue use must be checked against current standards and equipment-specific instructions.
 - `Working with Heifers` is a farm-knot guide despite its title and is relevant to the collection. Candidate remains isolated; production pack unchanged.
+
+
+### Knots skipped-PDF identification (2026-11-30)
+- Identified the two skipped source files with a separate read-only PDF pass: `Knots (11).pdf` fails pypdf with `LimitReachedError: Maximum page tree depth reached: 101 > 100`; `Knots (7).pdf` has 76 pages but zero pages with extractable text (image/scanned PDF). The other nine PDFs have selectable text and were indexed.
+- Do not raise pypdf's recursion/page-tree limit automatically; it is a parser safety bound. Keep `Knots (11).pdf` quarantined pending manual validation with an independent PDF reader or a safe repair workflow. OCR would be required to index `Knots (7).pdf`.

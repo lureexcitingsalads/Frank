@@ -335,3 +335,8 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - Five representative queries returned relevant source passages from the candidate. The apparently unrelated `Working with Heifers` PDF is actually a farm-knot guide.
 - Retrieval quality is promising, but this does not validate the procedures for current lifting, climbing or rescue applications. Preserve dates/context and require current standards for safety-critical use.
 - No production pack promoted.
+
+
+### Knots omissions triaged (2026-11-30)
+- `Knots (11).pdf`: pypdf page-tree depth safety limit reached (101 > 100); not confirmed corrupt. Keep quarantined; validate independently rather than weakening parser limits.
+- `Knots (7).pdf`: 76-page image/scanned-only PDF, no selectable text; requires OCR to index.
