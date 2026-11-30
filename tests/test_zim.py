@@ -271,6 +271,10 @@ class DocumentCollectionZim(unittest.TestCase):
                     c.add_metadata(k, v)
                 c.add_item(Doc("home", "<html><body><div id=app></div></body></html>", "text/html"))
                 c.add_item(Doc("database.js", db, "text/javascript"))
+                c.add_item(Doc("display_rows.handlebars", "template source must not be indexed", "text/plain"))
+                c.add_item(Doc("files/display_rows.handlebars", "template source must not be indexed", "text/plain"))
+                c.add_item(Doc("files/app.js", "javascript source must not be indexed", "text/plain"))
+                c.add_item(Doc("notes.txt", "loose text asset must not be indexed", "text/plain"))
                 c.add_item(Doc("files/water.pdf", pdf, "application/pdf"))
             out = zim.ingest(str(d / "zimgit-water_en_2024-01.zim"), packs_dir=d / "packs", workers=1)
             p = retrieve.load_packs(d / "packs")[0]
@@ -279,6 +283,10 @@ class DocumentCollectionZim(unittest.TestCase):
                 self.assertEqual(hits[0].title, "Water Guide")
                 self.assertIn(hits[0].section, ("Page 1", "About this document"))
                 self.assertTrue(hits[0].source.endswith("files/water.pdf"))
+                self.assertEqual(p.meta["doc_count"], "1")
+                body = " ".join(r[0] for r in p.conn.execute("SELECT body FROM chunks"))
+                for noise in ("template source", "javascript source", "loose text asset"):
+                    self.assertNotIn(noise, body)
             finally:
                 p.close()
             self.assertTrue(out.exists())

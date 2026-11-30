@@ -324,3 +324,9 @@ Model three linked layers: **Source** (original publication), **Passage** (index
 - Empty knots pack is a stale build: its Nov 28 build predates Nov 29 commit `1f29f98` adding PDF ingestion. Capped current-importer test extracted 9 PDFs plus one template; one PDF unreadable, one scanned/no-text. Build a full candidate only after importer filtering and full extraction accounting.
 - Starter packs are explicitly samples, each only 2 docs, but weight 1.2. A/B test excluding/downweighting; retain source files.
 - No production changes. Detailed report and action order in FRANK_SOURCE_AUDIT.md.
+
+### ZIM ingestion quality gate — implemented, candidate pending review (2026-11-30)
+- Implemented extension/path allow-list for non-HTML ZIM documents (`files/` + `.pdf` / `.epub` / `.txt`); added asset-exclusion regression fixture.
+- Full suite passes: 90 tests.
+- Full knots candidate: 9 PDFs, 435 chunks; one damaged/protected PDF and one scanned/no-text PDF skipped. Candidate isolated in diagnostics; includes `Working with Heifers` and emitted pypdf malformed-coordinate warnings.
+- Before promotion: spot-check candidate passages, decide whether `Working with Heifers` belongs, inspect the two skipped PDFs and confirm provenance/licensing. Do not replace the installed pack until those checks and a retrieval regression pass succeed.

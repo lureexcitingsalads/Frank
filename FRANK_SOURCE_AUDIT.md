@@ -193,3 +193,31 @@ The two starter packs contain only 2 documents each (7 mechanical chunks; 6 prog
 3. Run retrieval A/B tests for WikiMed versus enwiki, and for the two sample packs enabled versus disabled/downweighted.
 4. Review Zimgit exact duplicate PDF relationships and preserve provenance if consolidating retrieval.
 5. Only then propose any pack switch, re-index, backup and regression release.
+
+## Importer correction and complete knots candidate — 2026-11-30
+
+### ZIM importer correction
+
+`kb/zim.py` now treats HTML pages as before, but indexes non-HTML documents only when the path is under `files/` and the extension is explicitly allowed (`.pdf`, `.epub`, `.txt`). This prevents `text/plain` MIME labels from causing templates, scripts, source maps, `database.js`, and loose text assets to enter the searchable corpus. The rule is intentionally conservative for Nautilus document collections.
+
+`tests/test_zim.py` now includes root and `files/` Handlebars templates, JavaScript, and a loose text asset alongside a valid PDF. The test confirms the PDF is searchable, only one document is created, and implementation-asset text is absent.
+
+Validation: `python -m unittest discover -s tests -v` — **90 tests passed** (34.37 seconds).
+
+### Complete knots candidate build
+
+Using the corrected importer, the complete 822-entry `zimgit-knots_en_2024-08.zim` was built to an isolated diagnostics candidate, not the installed pack:
+
+| Measure | Result |
+|---|---:|
+| Candidate size | 851,968 bytes |
+| Indexed PDFs | 9 |
+| Chunks | 435 |
+| Skipped damaged/protected PDFs | 1 |
+| Skipped scanned/no-text PDFs | 1 |
+
+All nine indexed sources are under `files/`. No Handlebars template, JavaScript, source map, or loose text asset was indexed. The candidate includes a document titled `Working with Heifers`; review its relevance before promotion. pypdf emitted many malformed-coordinate warnings from the source PDFs, although extraction completed. Spot-check document text/layout and confirm the two skipped PDFs before release.
+
+Candidate path: `diagnostics/source-audit-20261130/zimgit-knots-candidate.kbpack`.
+
+**Release status:** candidate only. Existing `packs/zimgit-knots.kbpack` remains unchanged. No production pack, source ZIM, database, or retrieval settings were changed.
