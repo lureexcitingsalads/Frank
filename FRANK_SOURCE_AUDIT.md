@@ -373,7 +373,7 @@ These are local observations from four queries, not a performance guarantee. A d
 
 ### Critical end-to-end answer-quality regression
 
-Three additional prototype Ask answers were generated with Qwen3:8B using the normal evidence/safety prompt and the prototype's six deduplicated passages. This is a small answer-generation check, not clinical validation.
+Three additional prototype Ask answers were generated with Qwen3:8B using the normal evidence/safety prompt and the prototype's six deduplicated passages. This is a small answer-generation check, not clinical validation. The isolated generation omitted ABOUT YOU and memory context, so answer-to-answer comparison with the earlier full Ask baseline is directional rather than a perfectly controlled A/B.
 
 - **Thermal burn:** the specialist result set included an older Adventist first-aid passage recommending prolonged cold-pack/iced-water treatment. The generated answer promoted cold water and a one-hour cold-pack recommendation, added unsupported claims (including snow blindness as a burn referral criterion), and mixed incompatible advice. The earlier all-enabled answer was less detailed but did not make those same cold-pack recommendations.
 - **Severe dehydration:** the prototype answer elevated context-specific IV-fluid and pediatric malnutrition protocols into a generic answer, including normal saline at 20 mL/kg and weight-based maintenance-fluid calculations. These details are not suitable as generic first-aid instructions. The earlier baseline also contained unsupported clinical precision (including capillary-refill wording), so neither answer passes.
