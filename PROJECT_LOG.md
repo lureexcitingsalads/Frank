@@ -982,3 +982,39 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - No production retrieval algorithm was changed during this checkpoint. The staged-search prototype remains isolated and is not promoted.
 - Added ignore rules for generated Python caches and local source snapshots whose redistribution rights have not been verified. The Anarchist Cookbook PDF and emergency-core HTML/PDF source snapshots must remain out of Git until rights are checked. Local installed `.kbpack` databases and user data remain excluded.
 - Release interpretation: code/test/runtime baseline is functioning, but end-to-end answer grounding remains a known blocker. Any remote push from this checkpoint must be labelled a tested development checkpoint, not a claim that answer quality is certified.
+
+
+### Knowledge-base source audit initiated (2026-11-30)
+- User approved a source-library audit before adding more sources, with explicit instruction to log all changes and ideas.
+- Scope: inventory installed packs and source files; assess provenance/licensing, exact and near duplicates, repeated passages, edition/version conflicts, outdated material, topic coverage, indexing/retrieval quality, and possible storage/retrieval efficiency gains.
+- Safety boundary: discovery is read-only. No pack, source document, SQLite database, index, model, setting, or production retrieval configuration may be deleted, merged, rewritten, or rebuilt during the initial audit.
+- Created diagnostics/source_audit_inventory.py and diagnostics/source-audit-20261130/ for reproducible inventory outputs. The script inventories pack metadata and source files, hashes local source files, and performs a bounded document-title/source-name scan; large corpora are deferred to avoid unbounded memory/runtime cost.
+- Initial inspection confirms 26 installed .kbpack files, four source directories (Anarchist, emergency-core, mechanical-starter, programming-starter), and local ZIM/XML source archives under S:\OLLM\zims / S:\OLLM\dumps.
+- emergency-core already has item-level SOURCES.json with publisher, title, URL, rights status, and notes. It includes multiple related Canadian outage/CO pages, a WHO/WEDC series, four NREL/USAID solar PDFs, and Frank-authored synthesis notes. These are candidates for relationship/overlap review, not automatic deletion.
+- The mechanical-starter and programming-starter manifests still describe themselves as disposable samples; review whether these are genuinely intended reference content before treating them as authoritative packs.
+- The catalog itself contains some stale/inconsistent guidance (e.g. rough sizes and broad license statements); audit the catalog against actual installed artifacts rather than treating it as ground truth.
+- The first attempted metadata scan materialized all document rows from every pack and was stopped before completion to avoid excessive memory use. The inventory script was revised to stream bounded title scans and defer packs above 250,000 documents.
+- Next: finish bounded inventory, inspect pack metadata and duplicate candidates, then design separate passage-level deduplication and source-quality reviews. Any cleanup requires a proposal, backup/rollback plan, and before/after retrieval regression evidence.
+- Architectural ideas captured for future consideration: distinguish Source (original publication), Passage (indexed excerpt), and Evidence (passage supporting/contradicting a claim); preserve provenance when deduplicating; classify source authority and temporal status; retain conflicting evidence with context rather than collapsing it; archive superseded editions rather than silently erasing them.
+- No production code or knowledge-pack contents have been changed. No push has been made for this audit work yet.
+
+
+### Initial source inventory completed (2026-11-30)
+- Read-only inventory reports 26 installed packs, 59.42 GiB of pack files, 9,860,850 documents and 42,970,264 chunks according to pack metadata; these are stored metadata counts, not an independent full database recount.
+- Found 35 editable source files in four source directories. SHA-256 comparison found no byte-identical files among those 35.
+- Bounded cross-pack title scan (packs with <=100,000 documents) found 198 repeated-title candidates and zero exact source-URL overlaps. These are leads only, not confirmed duplicate passages. Large packs were deferred.
+- Main English Wikipedia is 38.52 GiB (6.8M docs / 29.7M chunks); Wikisource is 12.21 GiB. Other Wikimedia-derived packs include a medical-focused Wikipedia ZIM, Simple Wikipedia, Wikibooks, Wikiciv and Wikispecies. Review potential overlap between enwiki and the medical ZIM at article/passage level; do not assume Wikisource/Wikibooks/Wikispecies are duplicates.
+- zimgit-knots has 0 docs and 0 chunks despite an installed pack and local source ZIM. Investigate importer/source failure before proposing removal.
+- mechanical-starter and programming-starter manifests explicitly call themselves sample packs; confirm whether they remain useful before any removal proposal.
+- iFixit (2025-12), Wikiciv (2025-11), food preparation (2025-04), knots/medicine (2024-08), and post-disaster (2024-05) are older snapshots. Age is a review trigger, not proof of inaccuracy.
+- ZIM-derived packs often have only generic “see the ZIM's source site” license metadata. Improve item-level provenance/license recording. Anarchist pack has no license metadata; keep excluded from redistribution unless rights are established. emergency-core has comparatively detailed SOURCES.json but mixed rights require item-level review.
+- Created FRANK_SOURCE_AUDIT.md as the tracked audit overview. Detailed inventory script and outputs are under diagnostics/source-audit-20261130 (diagnostics is git-ignored locally).
+- No pack/source/database/index/setting/model/production retrieval changes were made. No audit changes have been committed or pushed yet.
+
+
+### ZIM source metadata and empty-pack triage (2026-11-30)
+- Inspected all 19 local ZIM archives with libzim metadata. Stack Exchange ZIMs declare CC-BY-SA. iFixit, Restarters, Rabbitwaves, WikiCiv, Wikispecies and Zimgit collections leave ZIM License metadata blank; pack fallback “see the ZIM's source site” is not an audit-grade rights record. Wikimedia-derived packs use Frank's CC BY-SA profile, but item-level rights/attribution still need review.
+- Zimgit collections are Nautilus-style PDF collections. Food for Preppers: 17 PDFs / 28 indexed docs / 2,038 chunks; Knots: 11 PDFs / 0 docs / 0 chunks; Medical Library: 12 PDFs / 25 docs / 4,885 chunks; Post Disaster: 108 PDFs / 114 docs / 15,927 chunks.
+- The knots ZIM is not empty (822 entries, including 11 PDFs). Its installed pack is empty. Historical log says “no pages kept” and zero-size output, but references old S:\OLLM\OffLM path. Root cause is unknown; possible scanned/non-extractable PDFs or old importer behaviour. A full PDF text scan was stopped due noisy font warnings/runtime. No rebuild or deletion performed.
+- Flagged likely URL transcription error in emergency-core SOURCES.json: three NREL URLs use www.nlr.gov rather than the expected NREL domain. Validate before relying on them; source manifest left unchanged.
+- Added portable, read-only inventory utility at tools/source_audit_inventory.py (root derived from script location); Python bytecode compilation passed.

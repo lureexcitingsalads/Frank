@@ -270,3 +270,47 @@ An automated eight-query review of the actual Smart path found mixed retrieval q
 
 
 A three-query staged-search prototype is promising for specialist questions: no-cell coverage improved from 2.13 s to 1.33 s, and diesel low-power from 14.07 s to 4.65 s while retaining a direct top result. The local-LLM fallback case was slower (10.78 s vs 9.01 s) and cosine-only merging ranked a less relevant result too highly. The 0.80 fallback threshold is exploratory, not validated. Keep this isolated; next refine merge/fallback logic before any production change.
+
+
+## Knowledge-base quality and curation phase (proposed 2026-11-30)
+
+**Purpose:** improve answer reliability by auditing the existing library before importing additional material. More sources are not automatically better; duplicate, weakly sourced, outdated, or context-poor material can degrade retrieval and answer quality.
+
+### Audit workstreams
+1. Inventory installed packs, source files, document/chunk counts, sizes, build dates, versions, metadata and licenses.
+2. Detect exact duplicates (file hashes and passage hashes) and near duplicates (normalized text / similarity), retaining provenance and context.
+3. Map source authority, publisher, primary/secondary status, publication/revision date, jurisdiction, model/equipment applicability, license and verification status.
+4. Identify contradictions and superseded editions. Preserve valid differences by jurisdiction, model, operating condition or date; do not resolve conflicts by majority vote.
+5. Assess topical coverage and retrieval performance using representative questions, separating missing knowledge from retrieval failure and reasoning failure.
+6. Estimate storage and retrieval improvements before proposing consolidation.
+
+### Curation rules
+- Exact duplicate files/passages may be consolidated only when provenance and context remain recoverable.
+- Similar explanations are not automatically duplicates.
+- Keep distinct editions and jurisdiction/model variants where they carry meaningful differences; mark superseded material instead of silently deleting it.
+- Retain contradictory sources and expose the disagreement with dates/context.
+- Quarantine unverified or weakly sourced material for review; do not silently promote it as authoritative.
+- Check rights per source item. Personal offline access is not redistribution permission.
+- No destructive changes during discovery. Any approved cleanup needs a backup, reversible plan, and before/after regression tests.
+
+### Architectural idea
+Model three linked layers: **Source** (original publication), **Passage** (indexed section), and **Evidence** (a passage used to support or contradict a claim). Deduplicate at passage level without losing the source lineage. Consider explicit metadata for authority, jurisdiction, revision date, applicability, rights and supersession.
+
+### Current status
+- Read-only inventory script created: diagnostics/source_audit_inventory.py.
+- Initial source tree inspected; 26 installed pack files identified and four editable source directories found.
+- No content or production changes made. See PROJECT_LOG.md for operational findings and next steps.
+
+
+### Initial source inventory findings (2026-11-30)
+- Baseline: 26 packs, 59.42 GiB, 9.86M docs, 42.97M chunks by pack metadata; 35 editable source files across four source folders.
+- Bounded title scan: 198 cross-pack title collisions, zero exact source-URL overlaps, zero byte-identical editable source files. Title collisions are not confirmed duplicate content; large packs remain unscanned.
+- Review candidates: main Wikipedia versus medical-focused Wikipedia ZIM; cross-domain DIY/Mechanics/iFixit overlap; zero-content zimgit-knots; sample starter packs; older ZIM snapshots; generic ZIM license metadata; Anarchist pack without license metadata.
+- Detailed audit overview: FRANK_SOURCE_AUDIT.md. No source or pack changes applied.
+
+
+### Follow-up triage: ZIM rights and PDF import (2026-11-30)
+- ZIM metadata review found blank license metadata on multiple non-Stack-Exchange collections; require item/source-level rights records rather than relying on generic fallback text.
+- Zimgit archives are PDF collections. The knots source archive contains 11 PDFs but its installed pack has zero documents/chunks. Root cause unconfirmed; inspect a small PDF sample for selectable text before deciding whether to rebuild or archive.
+- Flag likely malformed NREL URLs in emergency-core SOURCES.json (www.nlr.gov); validate before changing source metadata.
+- Portable read-only inventory tool now exists at tools/source_audit_inventory.py.
