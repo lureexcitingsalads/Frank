@@ -1,4 +1,4 @@
-﻿import sqlite3,json,hashlib,re
+import sqlite3,json,hashlib,re
 from pathlib import Path
 from collections import defaultdict
 ROOT=Path(__file__).resolve().parents[1]; PACKS=ROOT/"packs"; SRC=ROOT/"packs-src"
@@ -39,10 +39,10 @@ for x in sources: byhash[x["sha256"]].append(x)
 titles=cross_pack(title_map); urls=cross_pack(url_map)
 report={"generated":"2026-11-30","read_only":True,"pack_count":len(rows),"packs":rows,"source_file_count":len(sources),"source_files":sources,"cross_pack_title_candidates":titles,"cross_pack_exact_source_urls":urls,"duplicate_source_files":[v for v in byhash.values() if len(v)>1],"deferred_scans":deferred}
 (OUT/"inventory.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
-L=["# Frank Knowledge Source Audit â€” Initial Inventory","","> Generated 2026-11-30. Read-only inventory; no pack, source, index, or settings changes were made.","",f"- Installed packs: {len(rows)}",f"- Source files in packs-src: {len(sources)}",f"- Cross-pack repeated title candidates in scanned packs: {len(titles)}",f"- Exact source URLs shared across scanned packs: {len(urls)}",f"- Byte-identical editable source files: {len(report['duplicate_source_files'])}","","## Installed packs","","| Pack | Size (GiB) | Documents | Chunks | Version | License metadata |","|---|---:|---:|---:|---|---|"]
+L=["# Frank Knowledge Source Audit — Initial Inventory","","> Generated 2026-11-30. Read-only inventory; no pack, source, index, or settings changes were made.","",f"- Installed packs: {len(rows)}",f"- Source files in packs-src: {len(sources)}",f"- Cross-pack repeated title candidates in scanned packs: {len(titles)}",f"- Exact source URLs shared across scanned packs: {len(urls)}",f"- Byte-identical editable source files: {len(report['duplicate_source_files'])}","","## Installed packs","","| Pack | Size (GiB) | Documents | Chunks | Version | License metadata |","|---|---:|---:|---:|---|---|"]
 for x in rows:
- if "error" in x: L.append(f"| {x['file']} | ERROR | â€” | â€” | â€” | {x['error']} |")
- else: L.append(f"| {x['name']} | {x['bytes']/1024**3:.2f} | {x['docs']:,} | {x['chunks']:,} | {x.get('version') or 'â€”'} | {(x.get('license') or 'not recorded').replace('|','/')} |")
+ if "error" in x: L.append(f"| {x['file']} | ERROR | — | — | — | {x['error']} |")
+ else: L.append(f"| {x['name']} | {x['bytes']/1024**3:.2f} | {x['docs']:,} | {x['chunks']:,} | {x.get('version') or '—'} | {(x.get('license') or 'not recorded').replace('|','/')} |")
 L += ["","## Cross-pack repeated title candidates","","These are title collisions only, not confirmed duplicate content. Similar titles may describe different cases."]
 for g in titles[:250]: L.append(f"- **{g['normalized']}** [{', '.join(g['packs'])}]: "+", ".join(f"{x['pack']} ({x['source']})" for x in g["items"]))
 L += ["","## Exact source URLs shared across packs",""]
@@ -50,7 +50,7 @@ for g in urls: L.append(f"- {g['normalized']}: "+", ".join(x["pack"] for x in g[
 L += ["","## Byte-identical editable source files",""]
 for g in report["duplicate_source_files"]: L.append("- "+", ".join(x["path"] for x in g))
 L += ["","## Deferred scans",""]
-for x in deferred: L.append(f"- {x['pack']}: {x['docs']:,} documents â€” {x['reason']}.")
+for x in deferred: L.append(f"- {x['pack']}: {x['docs']:,} documents — {x['reason']}.")
 L += ["","## Limitations and safety","", "- This pass uses stored pack metadata counts, scans document titles/source URLs only in packs with at most 100,000 documents, and hashes editable source files under packs-src.", "- Repeated titles are leads for human/content inspection, not proof of duplicate documents. Source URL equality is a stronger duplicate signal.", "- Indexed passage bodies have not yet been compared for exact or semantic duplication.", "- Large packs are deferred to avoid costly whole-corpus scans; they need bounded sampling or targeted checks.", "- License fields may be missing or broad; item-level rights review remains necessary.", "- No pack or source content was modified."]
 (OUT/"inventory.md").write_text("\n".join(L)+"\n",encoding="utf-8")
 print(f"Audit complete: {len(rows)} packs, {len(sources)} editable source files")

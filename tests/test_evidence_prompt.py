@@ -16,14 +16,18 @@ class EvidencePromptTests(unittest.TestCase):
         self.assertIn("do not assert a universal rule or invent statutes", SYSTEM_PROMPT)
 
     def test_emergency_answers_are_civilian_focused_without_blanket_resistance_claims(self):
-        self.assertIn("Do not equate all resistance discussion with violence or wrongdoing", SYSTEM_PROMPT)
+        self.assertIn("Do not equate discussing resistance with wrongdoing", SYSTEM_PROMPT)
         self.assertIn("practical civilian measures", SYSTEM_PROMPT)
-        self.assertIn("Do not substitute military survival/evasion advice", SYSTEM_PROMPT)
+        self.assertIn("do not substitute military survival advice for civilian needs", SYSTEM_PROMPT)
 
     def test_serious_harm_boundary_is_brief_and_alternative_focused(self):
         self.assertIn("refuse that specific assistance briefly and plainly", SYSTEM_PROMPT)
-        self.assertIn("Do not add invented legal claims, moral lectures, irrelevant citations", SYSTEM_PROMPT)
-        self.assertIn("evacuation, warning others, shelter/protective positioning", SYSTEM_PROMPT)
+        self.assertIn("without lectures or invented legal claims", SYSTEM_PROMPT)
+        self.assertIn("protection, evacuation, first aid, warning others", SYSTEM_PROMPT)
+
+    def test_prompt_stays_short_enough_for_small_models(self):
+        """The long version (~1,900 tokens) was followed unreliably by 8B models (PROJECT_LOG §13)."""
+        self.assertLess(len(SYSTEM_PROMPT) / 4, 900)
 
 
 if __name__ == "__main__":

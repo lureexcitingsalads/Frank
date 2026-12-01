@@ -126,6 +126,22 @@ class RouterTests(unittest.TestCase):
             importlib.reload(settings)
             server.settings = settings
 
+    def test_old_offlm_help_pack_is_removed(self):
+        from kb import packs as packs_mod, server
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "src").mkdir()
+            (d / "src" / "pack.json").write_text('{"name": "offlm-help"}', encoding="utf-8")
+            (d / "src" / "a.md").write_text("# Old manual\n\nThe OffLM manual from before the rename.", encoding="utf-8")
+            packs_mod.build(str(d / "src"), str(d / "packs" / "offlm-help.kbpack"))
+            app = server.App(d / "packs", "m", "http://127.0.0.1:9/v1")
+            try:
+                self.assertFalse((d / "packs" / "offlm-help.kbpack").exists())
+                self.assertNotIn("offlm-help", [p.name for p in app.packs])
+            finally:
+                for p in app.packs:
+                    p.close()
+
     def test_bad_reply_means_search_everything(self):
         FakeRouterLLM.reply = "I don't know"
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))

@@ -281,77 +281,71 @@ class MemoryStore:
                     break
         tags = ["auto-captured"] + (["possible-conflict"] if possible_conflict else [])
         item = self.add(content, category=category, scope=scope, provenance="user_stated",
-                        source="Automatically captured from a direct user statement",
+                        source="Saved because the user asked Frank to remember it",
                         confidence=float(confidence), tags=tags)
         return {"duplicate": False, "possible_conflict": possible_conflict, "item": item}
 
 
+# Automatic capture saves only what the user explicitly asks Frank to keep. Guessing which
+# ordinary sentences are "durable" stored home addresses, children's schools and other
+# people's health details, and questions phrased as statements (PROJECT_LOG: memory must be
+# user-approved and avoid sensitive information by default).
+_EXPLICIT = re.compile(
+    r"^\s*(?:(?:please|frank|hey frank|ok|okay)[,:]?\s+)*"
+    r"(?:remember|don't forget|do not forget|keep in mind|note|make a note|for future reference|from now on)"
+    r"\b[\s,:]*(?:that\b\s*)?", re.I)
+_SENSITIVE = re.compile(
+    r"(password|passcode|\bpin\b|api[_ -]?key|secret|token|\bssn\b|social security|\bsin\b|"
+    r"credit card|bank account|account number|combination|\bkey is\b|hidden|\bsafe\b|"
+    r"\bdiagnos\w*\b|medication|prescription|diabet\w*|asthma|cancer|\bhiv\b|depression|"
+    r"bipolar|pregnan\w*|medical condition|sexual orientation|sex life|religion|religious|"
+    r"political affiliation|race or ethnicity|address|\blive at\b|\blives at\b|school|"
+    r"\bphone number\b|\bemail\b)", re.I)
+
+
 def should_attempt_auto_capture(user_text):
-    """Fast prefilter: ordinary questions and sensitive messages do not become memories."""
+    """Fast prefilter: only an explicit request to remember, and never sensitive details."""
     text = str(user_text or "").strip()
-    if len(text) < 18 or len(text) > 6000:
+    if len(text) < 12 or len(text) > 6000:
         return False
-    sensitive = re.compile(
-        r"(password|passcode|api[_ -]?key|secret|token|\bssn\b|social security|"
-        r"credit card|bank account|\bdiagnos\w*\b|medication|prescription|"
-        r"sexual orientation|sex life|religion|religious|political affiliation|"
-        r"race or ethnicity|home address|\bphone number\b|\bemail address\b)", re.I)
-    if sensitive.search(text) or re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", text):
+    if _SENSITIVE.search(text) or re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", text):
         return False
     if re.search(r"(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)", text):
         return False
-    personal = re.search(r"\b(i|i'm|i am|my|we|we're|we are|our|mine)\b", text, re.I)
-    project_reference = re.search(
-        r"\b(?:my|our|the)\s+(?:[a-z0-9][a-z0-9_-]*\s+){0,4}"
-        r"(?:project|prototype|build|app|system|vehicle|boiler)\b", text, re.I)
-    durable = re.search(
-        r"\b(prefer|like|love|hate|want|need|work|teach|build|develop|use|own|have|"
-        r"keep|decid(?:ed|e)|always|never|project|prototype|currently|from now on|instead|"
-        r"actually|correction|changed|switch(?:ing)?|plan(?:ning)?)\b", text, re.I)
-    return bool((personal or project_reference) and durable)
+    return any(_EXPLICIT.match(s) for s in re.split(r"(?<=[.!?])\s+|\n+", text))
 
 
 def extract_auto_candidates(user_text):
-    """Find durable first-person or clearly scoped project statements; preserve exact wording."""
+    """Return the sentences the user explicitly asked Frank to remember, worded as they wrote them."""
     text = str(user_text or "").strip()
     if not should_attempt_auto_capture(text):
-        return []
-    sensitive = re.compile(
-        r"(password|passcode|api[_ -]?key|secret|token|\bssn\b|social security|"
-        r"credit card|bank account|\bdiagnos\w*\b|medication|prescription|"
-        r"diabet\w*|asthma|cancer|depression|bipolar|pregnan\w*|medical condition|"
-        r"sexual orientation|sex life|religion|religious|political affiliation|"
-        r"race or ethnicity|home address|\bphone number\b|\bemail address\b)", re.I)
-    if sensitive.search(text):
         return []
     candidates = []
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
         sentence = sentence.strip(" -")
-        if len(sentence) < 18 or len(sentence) > 500 or "?" in sentence:
+        m = _EXPLICIT.match(sentence)
+        if not m or len(sentence) > 500 or sentence.rstrip().endswith("?"):
             continue
-        if re.search(r"\b(today|tomorrow|tonight|this afternoon|next hour)\b", sentence, re.I):
+        fact = sentence[m.end():].strip(" ,:")
+        if len(fact) < 8:
             continue
-        if not should_attempt_auto_capture(sentence):
-            continue
-        lower = sentence.lower()
+        lower = fact.lower()
         if re.search(r"\b(decided|chose|selected|going with|settled on)\b", lower):
             category = "decision"
-        elif re.search(r"\b(project|prototype|building|build|developing|working on|app|system)\b", lower):
+        elif re.search(r"\b(project|prototype|building|developing|working on)\b", lower):
             category = "project"
-        elif re.search(r"\b(must|need|always|never|cannot|can't|don't|do not|constraint)\b", lower):
+        elif re.search(r"\b(must|always|never|cannot|can't|don't|do not)\b", lower):
             category = "constraint"
         elif re.search(r"\b(prefer|like|love|hate|want)\b", lower):
             category = "preference"
-        elif re.search(r"\b(work|technician|teach|instructor|career)\b", lower):
-            category = "work"
         else:
             category = "general"
         scope_match = re.search(
             r"\b(?:the|my|our)\s+([a-z0-9][a-z0-9 _-]{2,45}?)\s+(?:project|prototype|app|system)\b",
-            sentence, re.I)
+            fact, re.I)
         scope = scope_match.group(1).strip().lower() if scope_match else "global"
-        candidates.append({"content": sentence, "evidence": sentence, "category": category,
-                           "scope": scope, "confidence": 0.95})
+        candidates.append({"content": fact[0].upper() + fact[1:], "evidence": sentence,
+                           "category": category, "scope": scope, "confidence": 1.0})
         if len(candidates) == 3:
             break
     return candidates

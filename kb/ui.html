@@ -574,6 +574,10 @@ async function pollLibrary() {
 let memoryItems = [], memoryEditId = null;
 async function renderMemory() {
   const r = await fetch("/api/memory?limit=500");
+  if (r.status === 403) {
+    libview.innerHTML = `<div class="lib"><div class="empty-note">Memory can only be viewed and changed on the computer running Frank, so a paired phone can't read or erase it.</div></div>`;
+    return;
+  }
   const d = await r.json();
   memoryItems = d.items || [];
   const current = memoryItems.find(x => x.id === memoryEditId) || {};
@@ -586,7 +590,7 @@ async function renderMemory() {
     <button class="btn" data-act="close">← Back to chat</button></div></div>
     <div class="card"><b>Memory is separate from your reference library.</b>
       <div class="hint">Frank automatically captures durable preferences, project details, decisions and constraints from your messages. It only saves statements supported by your own words, not its own answers. It filters common sensitive-data patterns, but this is not a perfect privacy detector; review memories periodically. Memories remain editable and deletable below.</div>
-      <label class="hint" style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="memoryAutoCapture" type="checkbox" ${d.auto_capture ? "checked" : ""}> Automatically capture useful context from conversations</label>
+      <label class="hint" style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="memoryAutoCapture" type="checkbox" ${d.auto_capture ? "checked" : ""}> Save things when I say "remember that…" in a chat (only on what I ask; passwords, addresses and health details are never saved)</label>
       <div class="hint" style="margin-top:8px">${d.count} saved memories · Stored locally in frank-memory.sqlite3.</div></div>
     <div class="card"><h3>${editing ? "Edit memory" : "Add a memory"}</h3>
       <form id="memoryForm">
@@ -603,7 +607,7 @@ async function renderMemory() {
       </form>
     </div>
     <h3>Saved memories</h3>`;
-  if (!memoryItems.length) h += `<div class="empty-note">No persistent memories saved yet. As you chat, Frank can automatically capture durable context when it is clearly supported by your words.</div>`;
+  if (!memoryItems.length) h += `<div class="empty-note">No memories saved yet. Add one above, or turn on saving and start a chat message with "Remember that…".</div>`;
   h += memoryItems.map(x => `<div class="card">
       <div style="white-space:pre-wrap">${esc(x.content)}</div>
       <div class="hint">${esc(x.category)} · ${esc(x.scope)} · ${esc(x.provenance.replaceAll("_"," "))} · confidence ${x.confidence.toFixed(2)}</div>
@@ -944,7 +948,7 @@ libview.addEventListener("change", async e => {
     body: JSON.stringify({ action: "set_auto_capture", enabled: e.target.checked }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.ok) { e.target.checked = !e.target.checked; return toast("Couldn't update automatic memory setting"); }
-  toast(d.auto_capture ? "Automatic memory capture enabled" : "Automatic memory capture paused");
+  toast(d.auto_capture ? "Frank will save what you ask it to remember" : "Frank won't save anything from chats");
 });
 libview.addEventListener("submit", async e => {
   if (e.target.id !== "memoryForm") return;

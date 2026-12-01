@@ -1,4 +1,4 @@
-﻿# Frank Knowledge Base Source Audit
+# Frank Knowledge Base Source Audit
 
 **Audit opened:** 2026-11-30
 **Current phase:** Initial inventory and risk triage
@@ -55,7 +55,7 @@ The manifests for `mechanical-starter` and `programming-starter` explicitly desc
 
 - `emergency-core` has relatively strong item-level provenance in `SOURCES.json`: publisher, title, URL, rights status and notes. It contains related Canadian outage/CO guidance, WHO/WEDC notes, NREL/USAID solar material and Frank-authored syntheses. Review for overlap and rights, but do not collapse valid procedural distinctions.
 - Stack Exchange packs identify CC BY-SA and contributor attribution in pack metadata.
-- Several ZIM-derived packs only say â€œsee the ZIM's source siteâ€; this is insufficient as an audit-ready license record. Record the exact source collection and applicable license/attribution requirements.
+- Several ZIM-derived packs only say “see the ZIM's source site”; this is insufficient as an audit-ready license record. Record the exact source collection and applicable license/attribution requirements.
 - `Anarchist` has no license metadata in the installed pack. Its source PDF should remain excluded from redistribution unless rights are established. Local retention and redistribution are separate questions.
 - Government and international-organization material in emergency-core has mixed reuse terms. The item-level rights status should be resolved before any redistribution or publication.
 
@@ -63,7 +63,7 @@ The manifests for `mechanical-starter` and `programming-starter` explicitly desc
 
 The installed pack metadata shows several older snapshots, notably iFixit (2025-12), Wikiciv (2025-11), food preparation (2025-04), knots (2024-08), medicine (2024-08) and post-disaster (2024-05). Age alone does not make a source wrong; prioritize review based on whether facts, procedures, standards or laws change over time.
 
-The Stack Exchange snapshots are mostly dated 2026-10. The main English Wikipedia dump is dated 2026-10-01. Several pack metadata version fields are filenames or dates rather than semantic versions; standardize what â€œversionâ€ means.
+The Stack Exchange snapshots are mostly dated 2026-10. The main English Wikipedia dump is dated 2026-10-01. Several pack metadata version fields are filenames or dates rather than semantic versions; standardize what “version” means.
 
 ## Curation principles
 
@@ -107,7 +107,7 @@ This allows duplicate retrieval passages to be consolidated without losing sourc
 
 ### ZIM metadata and collection type
 
-The local ZIM archive metadata was inspected directly with libzim. There are 19 local ZIM archives. Stack Exchange archives identify `CC-BY-SA` in their ZIM metadata; several other collections leave the License metadata blank. The installed pack's generic fallback text (â€œsee the ZIM's source siteâ€) is not an adequate rights record by itself.
+The local ZIM archive metadata was inspected directly with libzim. There are 19 local ZIM archives. Stack Exchange archives identify `CC-BY-SA` in their ZIM metadata; several other collections leave the License metadata blank. The installed pack's generic fallback text (“see the ZIM's source site”) is not an adequate rights record by itself.
 
 Collections needing explicit rights review include iFixit, Restarters, Rabbitwaves, WikiCiv, Wikispecies and the Zimgit collections. Wikimedia-derived packs are assigned CC BY-SA by Frank's Wikimedia profile logic, but item-level third-party material and attribution requirements still warrant review. Wikisource's description says it is a public-domain text library, but item-level rights should not be inferred solely from the collection description.
 
@@ -126,7 +126,7 @@ The knots archive is not empty: it contains 822 ZIM entries including 11 PDF fil
 
 ### Source metadata validation flag
 
-The emergency-core `SOURCES.json` records three NREL PDF URLs as `www.nlr.gov` (missing the â€œeâ€ in the familiar NREL domain). Treat these as likely URL transcription errors and validate them before relying on the links; no source manifest was changed.
+The emergency-core `SOURCES.json` records three NREL PDF URLs as `www.nlr.gov` (missing the “e” in the familiar NREL domain). Treat these as likely URL transcription errors and validate them before relying on the links; no source manifest was changed.
 
 ### Reproducibility
 

@@ -202,7 +202,7 @@ Frank's persistent memory is stored separately from reference packs at `S:\OLLM\
 
 - Module: `kb/memory.py`.
 - UI: sidebar → Memory.
-- API: `GET /api/memory`; `POST /api/memory` actions `add`, `update`, `delete`, `import`, `set_auto_capture`.
+- API: `GET /api/memory`; `POST /api/memory` actions `add`, `update`, `delete`, `import`, `set_auto_capture` (both refuse requests from other devices with 403).
 - Provenance values: `user_stated`, `imported_source`, `runtime_observed`, `test_confirmed`, `inference`.
 - Memory is not a reference pack and must not be cited as external source evidence.
 - Automatic capture is enabled by default but can be paused in the Memory view. It stores durable first-person statements and clearly scoped project notes found directly in the user's current message, preserving the original wording and `user_stated` provenance; it does not use a second LLM call or save assistant-generated claims.

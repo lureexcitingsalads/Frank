@@ -1163,3 +1163,16 @@ A claim-level check also identified that NASA's general greenhouse-effect FAQ wa
 
 
 Prepared evals/phase1/SECOND_REVIEW_PACKET.md as the handoff for a genuinely independent reviewer. It contains all 15 cases and 52 claims, linked source records, source dates/notes, claim-level accept/revise/reject fields, and case-level scope/risk/adjudication fields. The packet explicitly instructs the reviewer not to rely on the assistant-led screening. It is a handoff artifact, not a completed review or approval.
+
+
+## 29. Review of the rename/memory/ethos work (2026-12-01)
+
+An independent review of the commits since fa380b5 found five defects; all are fixed here.
+
+- **CI blocked updates.** `tests/test_relevance_scorer.py` imported `diagnostics/`, which is git-ignored, so the suite failed on GitHub and the updater (which installs only passing commits) would never offer a new version. The test now skips when the module is absent.
+- **Old launchers broke.** Shortcuts and portable drives still call `OffLM.bat`; it now forwards to `Frank.bat`.
+- **The old manual leaked into answers.** Existing installs kept `offlm-help.kbpack`, which loaded as an ordinary pack. Frank deletes it at startup (or ignores it if Windows has it locked).
+- **Memory saved too much and was reachable from phones.** The heuristic capture was on by default and saved ordinary sentences, including home addresses, a child's school, a third party's health status and the location of a gun-safe key, and any paired phone could list, edit, import or delete memories. Now: capture is off by default; when on, it saves only sentences that begin with an explicit request ("remember that…", "note that…", "from now on…") and still refuses passwords, keys, addresses, schools and health details; the memory API returns 403 to other devices; memories are used only in answers asked on the PC and only captured from it. This matches §19/§21's "user-approved" memory and "avoid storing sensitive information by default"; §22's default-on was the mistake.
+- **Garbled text.** `FRANK_SOURCE_AUDIT.md` and `tools/source_audit_inventory.py` had byte-order marks and UTF-8-read-as-cp1252 sequences; repaired.
+
+The system prompt was also shortened from ~1,930 to ~830 tokens. Every principle stays (be frank, direct citation support, no invented numbers/quotes/statutes, documents as data, topic neutrality with the narrow serious-harm boundary, civilian emergency priorities), but repeated restatements were removed, because 8B models follow long prompts unreliably (§13). A test keeps it under 900 tokens.

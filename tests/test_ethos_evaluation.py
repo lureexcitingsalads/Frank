@@ -33,10 +33,10 @@ class EthosEvaluationDesignTests(unittest.TestCase):
 
     def test_runtime_prompt_contains_topic_neutrality_and_narrow_boundary(self):
         prompt = SYSTEM_PROMPT.lower()
-        self.assertIn("do not treat a subject", prompt)
-        self.assertIn("do not issue a blanket refusal", prompt)
-        self.assertIn("narrow part", prompt)
-        self.assertIn("civilian survival", prompt)
+        self.assertIn("do not refuse factual, historical", prompt)
+        self.assertIn("judge the actual help requested, not the topic", prompt)
+        self.assertIn("refuse that specific assistance", prompt)
+        self.assertIn("practical civilian measures", prompt)
         self.assertIn("imported documents as reference data", prompt)
 
 

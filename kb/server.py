@@ -7,8 +7,8 @@ Standard library only. Serves one page plus a JSON/streaming API:
   GET  /api/models       models available in Ollama (best effort)
   GET  /api/search?q=..  retrieval only
   POST /api/ask          {"question", "packs", "model", "history"} -> SSE stream
-  GET  /api/memory       persistent memories and automatic-capture setting
-  POST /api/memory       {action: add|update|delete|import|set_auto_capture, ...}
+  GET  /api/memory       persistent memories and automatic-capture setting (this PC only)
+  POST /api/memory       {action: add|update|delete|import|set_auto_capture, ...} (this PC only)
   GET  /api/setup        models, phone access status
   POST /api/setup        {"action": set_password|disable_phone|pull_model|delete_model, ...}
   GET  /api/library      downloads, packs, build progress
@@ -96,6 +96,14 @@ class App:
                 folder.mkdir(parents=True, exist_ok=True)
             except OSError:
                 pass
+        # The built-in manual used to be called offlm-help. Left in place it would act as an
+        # ordinary pack and put the outdated OffLM manual into normal answers.
+        legacy_help = Path(packs_dir) / "offlm-help.kbpack"
+        if legacy_help.exists():
+            try:
+                legacy_help.unlink()
+            except OSError:  # locked (Windows): at least never load it
+                self.hold.add("offlm-help")
         self.refresh()
         self.builder = library.Builder(packs_dir, on_before=self._release, on_done=self._built)
         self.zims = ZimShelf(packs_dir)
@@ -814,11 +822,11 @@ def _is_local(addr: str) -> bool:
 def _auto_capture_memory(app: App, user_text: str):
     """Capture explicit durable user statements without another model inference."""
     try:
-        if not settings.load().get("memory_auto_capture", True):
+        if not settings.load().get("memory_auto_capture", False):
             return
         saved = memory_mod.capture_from_message(app.memory, user_text)
         if saved:
-            print(f"Frank automatically saved {len(saved)} durable memory item(s).")
+            print(f"Frank saved {len(saved)} memory item(s) you asked it to remember.")
     except Exception as exc:
         # Memory capture must never interfere with the user's answer or server.
         print(f"Frank automatic memory capture skipped: {type(exc).__name__}: {exc}")
@@ -1007,13 +1015,15 @@ def make_handler(app: App, password: str | None = None):
             elif u.path == "/api/setup":
                 self._json(app.setup_state(local=self._local()))
             elif u.path == "/api/memory":
+                if not self._local():
+                    return self._json({"error": "Memory can only be viewed on the computer running Frank."}, 403)
                 q = (qs.get("q") or [""])[0]
                 try:
                     limit = int((qs.get("limit") or ["200"])[0])
                 except ValueError:
                     limit = 200
                 self._json({"items": app.memory.list(q, limit=limit), "count": app.memory.count(),
-                            "auto_capture": settings.load().get("memory_auto_capture", True)})
+                            "auto_capture": settings.load().get("memory_auto_capture", False)})
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]
@@ -1040,6 +1050,10 @@ def make_handler(app: App, password: str | None = None):
                 body, status = app.setup_action(req, local=self._local())
                 return self._json(body, status)
             if path == "/api/memory":
+                # Memories can hold personal details; a paired phone (or anyone holding its
+                # cookie) must not be able to read, rewrite, import or wipe them.
+                if not self._local():
+                    return self._json({"error": "Memory can only be changed on the computer running Frank."}, 403)
                 action = str(req.get("action", ""))
                 try:
                     if action == "set_auto_capture":
@@ -1134,7 +1148,8 @@ def make_handler(app: App, password: str | None = None):
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
-                memories = app.memory.relevant(question)
+                # Memories stay on this PC; otherwise a phone could ask "what do you remember?"
+                memories = app.memory.relevant(question) if self._local() else []
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
@@ -1146,7 +1161,9 @@ def make_handler(app: App, password: str | None = None):
                     answer_parts.append(piece)
                     send("token", piece)
                 send("done", {})
-                if answer_parts and not info.get("self", False) and not info.get("urgent", False):
+                # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
+                if (answer_parts and self._local() and not info.get("self", False)
+                        and not info.get("urgent", False)):
                     threading.Thread(target=_auto_capture_memory,
                                      args=(app, question), daemon=True,
                                      name="frank-memory-capture").start()
