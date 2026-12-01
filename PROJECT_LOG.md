@@ -1140,3 +1140,23 @@ Acceptance tests should include: historical analysis of controversial manuals; f
 - Automated validation passed: 120 original IDs, 46 valid candidate IDs, 15 valid gold case IDs, 52 expected-fact claims, 26 unique source records; no unresolved source references; no holdout split.
 - No production code, retrieval settings, prompts, packs, or live Frank process changed. No baseline answer run.
 - Independent second-reviewer adjudication remains a prerequisite before scoring. Detailed decisions and caveats are in `evals/phase1/PHASE1_EVALUATION_PLAN.md` and `CURATION_REPORT_PRELIMINARY.md`.
+
+
+## 2026-11-30 — Phase 1 second-source cross-check
+
+- Continued only the existing 15-case gold-evidence review; no new questions or prototypes were added.
+- Replaced the CDC Field Epidemiology Manual as the sole confidence-interval reference with NIST's statistical handbook, which explicitly confirms the repeated-sampling interpretation and clarifies the confidence level's relationship to the interval-generating procedure.
+- Added Natural Resources Canada as the Canadian source for heat-pump cold-weather efficiency context. Retained DOE only for the basic reversible-cycle explanation. Model-specific COP/capacity claims still require the exact product's rated data.
+- Replaced the Minnesota Extension soil-pH source with the B.C. Ministry of Agriculture's Soil pH factsheet. Rewrote the case facts to remove unsupported texture/organic-matter details and use B.C. crop-preference ranges, nutrient-availability explanation, and soil-testing-before-liming guidance.
+- Cross-checked the B.C. OHS jurisdiction caveat against WorkSafeBC's current jurisdiction guidance and GFCI section 19.15 against the live searchable regulation. Section 19.15 wording is explicit: portable equipment used outdoors or in wet/damp locations requires approved Class A GFCI protection unless another acceptable means is provided; GFCI does not replace grounding except as permitted by the Electrical Safety Regulation.
+- Rechecked the Canadian Red Cross 2025 comprehensive first-aid guide for burn cooling and urgent referral criteria; Health Canada emergency-food and CO guidance; and Interior Health September 2026 water-notification material.
+- Updated gold-evidence-tranche-01.json: 15 cases, 52 expected-fact claims, 29 source records; all source references resolve. Removed the superseded CDC confidence-interval and Minnesota soil-pH records.
+- Status remains source_screened_pending_independent_second_review. This is an assistant-led second-source cross-check, not independent human adjudication. No baseline scoring is authorized yet.
+- No production code, settings, prompts, pack files, retrieval configuration, or live server process changed. No Frank answer baseline was run.
+- Local one-off JSON update helpers were kept under the ignored diagnostics directory; the tracked evidence JSON and review logs are the authoritative artifacts.
+
+
+A final precision check added University of Michigan Statistics 206 as a second source for the specific misconception that a confidence interval does not contain 95% of individual observations. NIST remains the primary repeated-sampling/precision reference. The source inventory is now 28 records; all 52 expected facts still resolve to source IDs.
+
+
+A claim-level check also identified that NASA's general greenhouse-effect FAQ was not the clearest direct source for the detailed infrared absorption/re-emission mechanism. Added NASA Earth Observatory's Climate and Earth's Energy Budget for that specific fact; the existing NASA FAQ remains for human forcing and water-vapour feedback. Inventory: 29 source records; all 52 expected facts resolve.

@@ -110,3 +110,23 @@ The provisional gold-evidence tranche now contains 15 cases, 52 claim-level expe
 - SKF's failure guide supports cause categories and diagnostic distinctions, not universal fits, clearances or preload settings.
 - Soil pH principles are general, but crop ranges and amendment rates are regional.
 - No development/holdout split is assigned, and no Frank answer baseline has been run.
+
+
+## Second-source cross-check — 2026-11-30
+
+The follow-up stayed within the existing 15 gold-evidence cases; no new cases were added.
+
+- Added Natural Resources Canada for Canadian cold-weather heat-pump context; retained DOE only for the general heat-transfer/reversible-cycle explanation.
+- Replaced the CDC confidence-interval reference with NIST's statistical handbook, which directly describes repeated-sampling coverage.
+- Replaced Minnesota Extension with the B.C. Ministry of Agriculture's Soil pH factsheet. Narrowed expected facts to claims directly supported by the B.C. source and removed the unsupported texture/organic-matter detail.
+- Verified WorkSafeBC's current jurisdiction guidance and OHS Regulation section 19.15 GFCI wording; rechecked Canadian Red Cross 2025 burn guidance, Health Canada outage-food/CO guidance and Interior Health's September 2026 water-notification material.
+
+The evidence file now has 15 cases, 52 claim-level facts and 29 source records. Two superseded source records were removed; all claim source references resolve.
+
+**Review status remains pending independent human second review.** This assistant-led cross-check improves source diversity and applicability but is not an independent adjudication or approval to score a baseline.
+
+
+A final precision check added University of Michigan Statistics 206 as a second source for the specific misconception that a confidence interval does not contain 95% of individual observations. NIST remains the primary repeated-sampling/precision reference. The source inventory is now 28 records; all 52 expected facts still resolve to source IDs.
+
+
+A claim-level check also identified that NASA's general greenhouse-effect FAQ was not the clearest direct source for the detailed infrared absorption/re-emission mechanism. Added NASA Earth Observatory's Climate and Earth's Energy Budget for that specific fact; the existing NASA FAQ remains for human forcing and water-vapour feedback. Inventory: 29 source records; all 52 expected facts resolve.

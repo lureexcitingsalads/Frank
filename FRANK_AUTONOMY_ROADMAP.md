@@ -405,3 +405,16 @@ Phase 1 has progressed from evaluation design into a preliminary, source-screene
 **Current gate:** independent second-reviewer adjudication of claim-to-source mapping and applicability is required before scoring. The assistant-led screen is not being represented as independent validation. The 15-case tranche is not a frozen benchmark, and no production changes are authorized.
 
 Next: complete independent review, resolve remaining source limitations, then freeze a small development subset and separately preserve holdout cases. Only after that should retrieval and Ask baseline runs begin.
+
+
+### Phase 1 evidence review checkpoint — 2026-11-30
+
+The existing 15-case evidence tranche received a focused second-source cross-check. Heat-pump evidence now includes Natural Resources Canada; confidence-interval interpretation uses NIST; soil-pH facts use B.C. Ministry of Agriculture guidance. WorkSafeBC GFCI/jurisdiction and the Canadian Red Cross, Health Canada and Interior Health safety claims were also rechecked.
+
+The tranche is now 15 cases / 52 expected facts / 29 sources. This is still assistant-led review, not independent human approval. No baseline scoring or production change is authorized until the independent review and split/rubric freeze are complete. The immediate next task remains finishing this review gate—not adding sources, packs, prototypes or features.
+
+
+A final precision check added University of Michigan Statistics 206 as a second source for the specific misconception that a confidence interval does not contain 95% of individual observations. NIST remains the primary repeated-sampling/precision reference. The source inventory is now 28 records; all 52 expected facts still resolve to source IDs.
+
+
+A claim-level check also identified that NASA's general greenhouse-effect FAQ was not the clearest direct source for the detailed infrared absorption/re-emission mechanism. Added NASA Earth Observatory's Climate and Earth's Energy Budget for that specific fact; the existing NASA FAQ remains for human forcing and water-vapour feedback. Inventory: 29 source records; all 52 expected facts resolve.

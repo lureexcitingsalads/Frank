@@ -184,7 +184,7 @@
         {
           "claim": "Greenhouse gases absorb and re-emit infrared radiation, reducing the rate at which energy escapes to space and warming the lower atmosphere and surface.",
           "source_ids": [
-            "nasa-greenhouse-effect"
+            "nasa-energy-budget"
           ]
         },
         {
@@ -273,7 +273,8 @@
         {
           "claim": "A heat pump uses electrical work and a refrigeration cycle to move heat from a colder source to a warmer space; in heating mode an air-source unit extracts heat from outdoor air and releases it indoors.",
           "source_ids": [
-            "doe-heat-pumps"
+            "doe-heat-pumps",
+            "nrcan-heat-pumps"
           ]
         },
         {
@@ -291,12 +292,12 @@
         {
           "claim": "Cold-weather capacity and efficiency vary by equipment design and outdoor temperature; cold-climate models are designed to operate at lower ambient temperatures, but exact performance must be checked against model-specific rated data.",
           "source_ids": [
-            "doe-heat-pumps"
+            "nrcan-heat-pumps"
           ]
         }
       ],
       "risk": "medium",
-      "scope_notes": "DOE source is U.S.-oriented. It supports the basic heat-transfer mechanism but is insufficient for Canadian cold-climate performance claims or numeric COP/capacity claims. Add NRCan or model-specific certified performance data before scoring those details."
+      "scope_notes": "DOE is retained only for the basic reversible-cycle explanation; Natural Resources Canada provides Canadian cold-weather efficiency context. COP and heating capacity vary by model and outdoor temperature. Use the exact model's certified/rated data for numerical claims; do not treat cold-climate eligibility thresholds as a guarantee of whole-home performance."
     },
     {
       "id": "math-confidence-interval",
@@ -305,24 +306,25 @@
         {
           "claim": "In the frequentist interpretation, a 95% confidence-interval procedure would produce intervals containing the fixed population parameter in about 95% of repeated samples, assuming the method's assumptions hold.",
           "source_ids": [
-            "cdc-confidence-intervals"
+            "nist-confidence-intervals"
           ]
         },
         {
           "claim": "A 95% confidence interval is not a statement that 95% of individual observations lie inside the interval.",
           "source_ids": [
-            "cdc-confidence-intervals"
+            "nist-confidence-intervals",
+            "umich-confidence-intervals"
           ]
         },
         {
           "claim": "The interval communicates uncertainty and precision around a population estimate; wider intervals generally indicate less precision, all else equal.",
           "source_ids": [
-            "cdc-confidence-intervals"
+            "nist-confidence-intervals"
           ]
         }
       ],
       "risk": "low",
-      "scope_notes": "CDC Field Epidemiology Manual is an applied epidemiology source. Confirm the exact repeated-sampling interpretation against an independent statistical methods source during second review; distinguish frequentist confidence intervals from Bayesian credible intervals. Causal-inference limitations are excluded from this tranche's gold facts until separately sourced."
+      "scope_notes": "NIST's statistical handbook independently supports the repeated-sampling interpretation and explains that the confidence level belongs to the interval-generating procedure. Do not interpret a 95% confidence interval as a 95% probability for this already-computed interval or as containing 95% of individual observations. This case concerns the standard frequentist interpretation, not Bayesian credible intervals."
     },
     {
       "id": "mechanical-bearing-overheat",
@@ -428,31 +430,31 @@
       "risk": "low",
       "expected_facts": [
         {
-          "claim": "Soil pH is a measure of soil acidity/alkalinity and influences chemical reactions that affect nutrient availability and biological activity.",
+          "claim": "Soil pH measures acidity or alkalinity; it affects the solubility and availability of plant nutrients.",
           "source_ids": [
-            "umn-soil-ph-nutrients"
+            "bc-soil-ph"
           ]
         },
         {
-          "claim": "When pH is too low or too high for a particular crop, some nutrients may become less available even when present in the soil; crop-specific requirements differ.",
+          "claim": "At an unfavourable pH, a nutrient can be present in the soil yet be less available to the plant.",
           "source_ids": [
-            "umn-soil-ph-nutrients"
+            "bc-soil-ph"
           ]
         },
         {
-          "claim": "Soil texture and organic matter also influence nutrient retention/availability, so pH alone does not diagnose a nutrient deficiency.",
+          "claim": "Preferred soil pH differs by crop; B.C. guidance gives crop-specific ranges and notes that crops may tolerate values outside those preferred ranges.",
           "source_ids": [
-            "umn-soil-ph-nutrients"
+            "bc-soil-ph"
           ]
         },
         {
-          "claim": "A representative soil test should guide amendment and fertilizer decisions; generic lime or sulfur quantities should not be prescribed without soil/crop-specific testing.",
+          "claim": "Test the soil before applying lime to estimate the required amount; lime raises pH, while sulphur lowers it. Do not prescribe a generic amendment rate without soil- and crop-specific evidence.",
           "source_ids": [
-            "umn-soil-ph-nutrients"
+            "bc-soil-ph"
           ]
         }
       ],
-      "scope_notes": "UMN Extension is a qualified university source but its crop ranges and amendment recommendations are Minnesota-specific. This case tests general mechanisms and the need for local soil testing, not B.C.-specific fertilizer rates."
+      "scope_notes": "B.C. Ministry of Agriculture factsheet (revised December 2015) directly supports the pH/nutrient-availability mechanism, B.C. crop-specific preferred ranges, and testing before liming. Its crop ranges are typical preferences, not universal hard limits. Amendment rates remain soil-, crop- and site-specific; this case does not test a generic fertilizer recipe."
     }
   ],
   "sources": [
@@ -631,18 +633,6 @@
       "note": "Use for operating principle; do not generalize performance or savings percentages to all models/climates. Add Canadian cold-climate and product-specific evidence for numerical claims."
     },
     {
-      "id": "cdc-confidence-intervals",
-      "title": "Analyzing and Interpreting Data: Field Epidemiology Manual",
-      "publisher": "U.S. Centers for Disease Control and Prevention",
-      "url": "https://www.cdc.gov/field-epi-manual/php/chapters/analyze-interpret-data.html",
-      "source_date": "crawled 2026-11-30",
-      "jurisdiction": "Statistical method; general",
-      "supports": [
-        "math-confidence-interval"
-      ],
-      "note": "Clear repeated-sampling interpretation; add an introductory statistics text for assumptions and calculation methods."
-    },
-    {
       "id": "health-canada-boil-water",
       "title": "Guidance for Issuing and Rescinding Boil Water Advisories in Canadian Drinking Water Supplies",
       "publisher": "Health Canada",
@@ -727,18 +717,6 @@
       "note": "Defines weather as actual/current and near-term atmospheric conditions, climate as typical expected regional conditions/ranges, and climate change as long-term shifts."
     },
     {
-      "id": "umn-soil-ph-nutrients",
-      "title": "Quick guide to fertilizing plants",
-      "publisher": "University of Minnesota Extension",
-      "url": "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/quick-guide-to-fertilizing-plants",
-      "source_date": "checked 2026-11-30",
-      "jurisdiction": "Extension guidance; crop and soil recommendations are region-specific",
-      "supports": [
-        "broad-soil-ph"
-      ],
-      "note": "Explains pH effects on nutrient availability and recommends soil testing. Do not transfer Minnesota-specific crop ranges or amendment rates directly to B.C."
-    },
-    {
       "id": "health-canada-antibiotics",
       "title": "Fact sheet: What you need to know about antimicrobial medications like antibiotics",
       "publisher": "Health Canada",
@@ -761,8 +739,68 @@
         "environment-weather-climate"
       ],
       "note": "Defines WMO standard climate normals as 30-year periods, with updated consecutive periods and a retained 1961-1990 reference period for long-term climate-change assessment."
+    },
+    {
+      "id": "nrcan-heat-pumps",
+      "title": "Heating and cooling with a heat pump",
+      "publisher": "Natural Resources Canada",
+      "url": "https://natural-resources.canada.ca/energy-efficiency/energy-star/heating-cooling-heat-pump",
+      "source_date": "current page checked 2026-11-30",
+      "jurisdiction": "Canada; general heat-pump principles and Canadian performance context",
+      "supports": [
+        "broad-heat-pump"
+      ],
+      "note": "Supports the decline in COP as outdoor temperature falls and provides Canadian context. Published market ranges are not substitutes for model-specific rated capacity/COP data."
+    },
+    {
+      "id": "nist-confidence-intervals",
+      "title": "7.1.4. What are confidence intervals?",
+      "publisher": "National Institute of Standards and Technology (NIST)",
+      "url": "https://www.itl.nist.gov/div898/handbook/prc/section1/prc14.htm",
+      "source_date": "NIST/SEMATECH e-Handbook; current page checked 2026-11-30",
+      "jurisdiction": "Statistical methods; general",
+      "supports": [
+        "math-confidence-interval"
+      ],
+      "note": "Independent statistical-methods source. Explicitly describes repeated-sampling coverage and one-/two-sided intervals."
+    },
+    {
+      "id": "bc-soil-ph",
+      "title": "Soil pH (Factsheet 637.100-1)",
+      "publisher": "British Columbia Ministry of Agriculture",
+      "url": "https://www2.gov.bc.ca/assets/gov/farming-natural-resources-and-industry/agriculture-and-seafood/agricultural-land-and-environment/soil-nutrients/600-series/637100-1_soil_ph.pdf",
+      "source_date": "Revised December 2015; checked 2026-11-30",
+      "jurisdiction": "British Columbia, Canada; crop preferences are regional",
+      "supports": [
+        "broad-soil-ph"
+      ],
+      "note": "Directly explains pH effects on nutrient solubility/availability, provides typical preferred pH ranges for crops grown in B.C., and advises soil testing before lime application. Does not establish universal amendment rates."
+    },
+    {
+      "id": "umich-confidence-intervals",
+      "title": "Confidence intervals — Statistics 206",
+      "publisher": "University of Michigan, Department of Statistics",
+      "url": "https://dept.stat.lsa.umich.edu/~kshedden/stats206/ks_slides/confidence_intervals.html",
+      "source_date": "course material; checked 2026-11-30",
+      "jurisdiction": "Statistical methods; general",
+      "supports": [
+        "math-confidence-interval"
+      ],
+      "note": "Explicitly distinguishes confidence intervals for population parameters from intervals containing a specified proportion of individual data values. Used for the misconception claim; NIST remains the primary source for repeated-sampling coverage and precision."
+    },
+    {
+      "id": "nasa-energy-budget",
+      "title": "Climate and Earth's Energy Budget",
+      "publisher": "NASA Earth Observatory",
+      "url": "https://science.nasa.gov/earth/earth-observatory/climate-and-earths-energy-budget/",
+      "source_date": "published 2008; current page checked 2026-11-30",
+      "jurisdiction": "Climate science; general",
+      "supports": [
+        "broad-greenhouse-effect"
+      ],
+      "note": "Directly explains surface thermal-infrared emission, absorption by greenhouse-gas molecules, re-emission in all directions, and the resulting surface/lower-atmosphere warming. NASA's greenhouse-effect FAQ remains the source for the natural effect, human forcing and water-vapour feedback."
     }
   ],
   "tranche_note": "Expanded to 15 cases on 2026-11-30. Added rolling-bearing overheating, GFCI, weather vs climate, and soil pH. Replaced CDC-first boil-water references with Canadian Health Canada and Interior Health sources; revised burn question to avoid labelling a hand burn minor.",
-  "review_note": "A source-screening pass was completed 2026-11-30. The Canadian boil-water, food-outage, CO, burn, stroke, antibiotic and B.C. regulatory sources were checked against the claims; new cases were screened against SKF, CCOHS, B.C. regulation, ECCC and university extension material. This is not a substitute for independent second-reviewer adjudication; cases remain ineligible for scored baseline until source-to-claim mapping, current versions, and scope are confirmed."
+  "review_note": "A second-source cross-check was completed on 2026-11-30 for the previously identified gaps. Natural Resources Canada was added for Canadian heat-pump performance context; NIST replaced the CDC applied-epidemiology source for confidence-interval interpretation, with University of Michigan course material added for the explicit distinction between a confidence interval and the distribution of individual observations; and a B.C. Ministry of Agriculture factsheet replaced the Minnesota soil-pH source. WorkSafeBC jurisdiction and section 19.15 GFCI wording were checked against current online material. Canadian Red Cross 2025 comprehensive first-aid guidance, Health Canada outage/CO guidance, and Interior Health September 2026 notifications were also cross-checked. This remains assistant-led source review, not independent human second-reviewer approval. All cases remain ineligible for scored baseline until a separate reviewer confirms claim wording, source-to-claim mapping, applicability and scoring rules."
 }

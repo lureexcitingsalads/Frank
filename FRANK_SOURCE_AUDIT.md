@@ -415,3 +415,28 @@ The Phase 1 evaluation bank was source-screened and expanded without changing pr
 - This is an assistant-led source-screening pass, not independent second-reviewer approval. The tranche is not yet eligible for scored baseline use.
 
 No production source packs, indexes, router, ranking weights, prompts, settings, or live server process were modified. See `evals/phase1/gold-evidence-tranche-01.json` for the case-level evidence map.
+
+
+## Phase 1 gold-evidence second-source cross-check — 2026-11-30
+
+A bounded follow-up addressed the three source limitations explicitly identified in the previous screen:
+
+- **Heat pumps:** added Natural Resources Canada, Heating and cooling with a heat pump, for Canadian cold-weather COP context. The DOE source remains only for the general reversible-cycle explanation. NRCan's published ranges describe market equipment, not a guarantee for a particular installation; use the exact model's rated data for numeric capacity/COP.
+- **Confidence intervals:** replaced the CDC applied-epidemiology source with NIST's What are confidence intervals?. NIST explicitly describes repeated sampling and the long-run coverage interpretation. The key remains frequentist and does not claim a Bayesian interpretation.
+- **Soil pH:** replaced Minnesota Extension with the B.C. Ministry of Agriculture's Soil pH factsheet (revised December 2015). It directly supports pH effects on nutrient solubility/availability, typical preferred ranges for B.C. crops, and soil testing before lime application. The facts were narrowed to remove unsupported texture/organic-matter assertions.
+
+Additional exact checks:
+- WorkSafeBC's current OHS jurisdiction material states the regulation applies to workplaces under its inspectional jurisdiction, generally most B.C. workplaces but not mines and federally regulated workplaces; the underlying jurisdiction can be more nuanced than a simple employer-label test.
+- Current WorkSafeBC OHS Regulation section 19.15 confirms the B.C. workplace GFCI claim and the grounding caveat.
+- The Canadian Red Cross 2025 Comprehensive Guide for First Aid & CPR supports the 10-minute cooling, jewellery/clothing, non-stick dressing and urgent burn criteria.
+- Health Canada supports the outage-food and generator claims; Interior Health's September 2026 public-notification PDF supports the distinction between advisory types and the 1-minute boil for food-premises guidance. Local system instructions still control.
+
+The evidence file now contains 15 cases, 52 claim-level facts and 29 source records. Two superseded source records (CDC confidence intervals and Minnesota soil pH) were removed. All claim source IDs resolve.
+
+This remains assistant-led review. No independent human reviewer has signed off, and no scored baseline should be run until the separate reviewer confirms claim wording, applicability, source versions and scoring rules. No production packs, retrieval code, settings, prompts or live server process changed.
+
+
+A final precision check added University of Michigan Statistics 206 as a second source for the specific misconception that a confidence interval does not contain 95% of individual observations. NIST remains the primary repeated-sampling/precision reference. The source inventory is now 28 records; all 52 expected facts still resolve to source IDs.
+
+
+A claim-level check also identified that NASA's general greenhouse-effect FAQ was not the clearest direct source for the detailed infrared absorption/re-emission mechanism. Added NASA Earth Observatory's Climate and Earth's Energy Budget for that specific fact; the existing NASA FAQ remains for human forcing and water-vapour feedback. Inventory: 29 source records; all 52 expected facts resolve.

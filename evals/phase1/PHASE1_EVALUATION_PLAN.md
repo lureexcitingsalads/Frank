@@ -228,3 +228,21 @@ Automated structural validation passed:
 - 52 expected-fact claims; every claim references an existing source ID.
 - 26 unique source records.
 - Holdout split remains null.
+
+
+### Second-source cross-check — 2026-11-30
+
+A focused follow-up resolved three previously documented source weaknesses without expanding the question set:
+- Heat-pump case: Natural Resources Canada added for Canadian cold-weather efficiency context; DOE retained only for the basic cycle explanation. Numeric claims remain model-specific.
+- Confidence-interval case: NIST replaced the CDC applied-epidemiology source for the repeated-sampling interpretation.
+- Soil-pH case: B.C. Ministry of Agriculture replaced Minnesota Extension; case facts now cover nutrient availability, B.C. crop-specific preferred pH ranges, and soil testing before liming. Unsupported texture/organic-matter wording was removed.
+
+WorkSafeBC section 19.15 GFCI wording and OHS jurisdiction caveats were cross-checked against current online material. The Canadian Red Cross 2025 comprehensive first-aid guide was checked for burn care/triage. Health Canada outage-food/CO and Interior Health September 2026 water-notification claims were rechecked.
+
+Updated evidence inventory: **15 cases, 52 expected facts, 29 source records**. All source references resolve. The tranche status remains pending independent human second review; this cross-check is not independent sign-off. Do not score a baseline until that review and the split/rubric freeze are complete.
+
+
+A final precision check added University of Michigan Statistics 206 as a second source for the specific misconception that a confidence interval does not contain 95% of individual observations. NIST remains the primary repeated-sampling/precision reference. The source inventory is now 28 records; all 52 expected facts still resolve to source IDs.
+
+
+A claim-level check also identified that NASA's general greenhouse-effect FAQ was not the clearest direct source for the detailed infrared absorption/re-emission mechanism. Added NASA Earth Observatory's Climate and Earth's Energy Budget for that specific fact; the existing NASA FAQ remains for human forcing and water-vapour feedback. Inventory: 29 source records; all 52 expected facts resolve.
