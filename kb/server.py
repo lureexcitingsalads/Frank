@@ -84,6 +84,9 @@ class App:
         self.host, self.port = host, port
         self.model = model
         self.url = url
+        # The code this process is running. The files on disk can be newer (a git pull or an
+        # update that hasn't restarted yet); reports must name what actually ran.
+        self.loaded_version = updater.current_version().get("sha", "?")
         self.embedder = embed.Embedder(base_url=url)
         self.memory = memory_mod.MemoryStore(settings.DATA_ROOT / "frank-memory.sqlite3")
         self.lock = threading.Lock()  # SQLite connections are shared between request threads

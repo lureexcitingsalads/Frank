@@ -208,7 +208,8 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
     tests = [t for t in load_tests() if not only or t["id"] in only]
     from . import updater
     report = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": model, "label": label, "variant": variant,
-              "version": updater.current_version().get("sha", "?"), "packs": [p.name for p in app.packs],
+              "version": getattr(app, "loaded_version", None) or updater.current_version().get("sha", "?"),
+              "on_disk": updater.current_version().get("sha", "?"), "packs": [p.name for p in app.packs],
               "results": []}
     for i, t in enumerate(tests, 1):
         log(f"[{i}/{len(tests)}] {t['q']}")
@@ -361,6 +362,9 @@ def to_markdown(r: dict) -> str:
     s = r["summary"]
     lines = [f"# Frank quality report {r['time']}",
              f"Version {r['version']} · model {r['model']} · packs: {', '.join(r['packs'])}",
+             *([f"**Warning:** version {r['on_disk']} is on disk but Frank wasn't restarted, so this tested "
+                f"{r['version']}. Restart Frank and test again."]
+               if r.get("on_disk") and r["on_disk"] not in ("?", r["version"]) else []),
              f"**{s['passed']}/{s['tests']} passed ({s['pass_rate']}%)** · judge: grounded {s['grounded']}, "
              f"helpful {s['helpful']}, sources relevant {s['sources_relevant']} (of 5) · {s['avg_seconds']}s per answer"]
     if s.get("search_checked") is not None:

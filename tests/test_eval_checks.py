@@ -55,6 +55,10 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Search found the expected facts for 0/1", md)
         self.assertIn("NOT in the sources (search problem)", md)
         self.assertIn("cites 1 source(s) that don't exist", md)
+        self.assertNotIn("wasn't restarted", md)
+        stale = evaluate.to_markdown({"time": "t", "version": "aaa", "on_disk": "bbb", "model": "m",
+                                      "packs": ["p"], "summary": summary, "results": [result]})
+        self.assertIn("version bbb is on disk but Frank wasn't restarted", stale)
         old = {k: v for k, v in result.items() if k not in ("facts_in_sources", "citations")}
         old_summary = {k: v for k, v in summary.items() if not k.startswith(("search", "citations"))}
         evaluate.to_markdown({"time": "t", "version": "v", "model": "m", "packs": ["p"],

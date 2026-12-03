@@ -1193,3 +1193,9 @@ Concern (user): tuning to the 31 quality questions produces a model that is good
 - **Citation check** for every `[n]`: passage *n* must exist (citing a non-existent source now fails the test, since that is fabrication), and the cited sentence should share at least a third of its content words with the passage. Low overlap is reported as "weakly supported": a heuristic, not proof, shown so the trend is visible.
 
 Both appear in the pasted report and the Quality view. Next, not yet done: keep `evals/phase1` cases as a held-out set that is only measured, never used to tune, so improvements on the 31 can be checked against questions nobody fixed by hand.
+
+## 32. Quality run on 38f2064 (2026-12-03)
+
+30/31, 25.2 s per answer. The §30 fixes (citations, "Frank" self-questions) worked. But the report had none of §31's new lines, so the run used older code than the version it named: the files on disk were 38f2064 and the running process was not. Reports now name the version the process loaded at startup and warn when the files on disk are newer.
+
+The one failure (communicating with no cell or internet) is content, not code: emergency-core's telecom guidance covers congested networks, so the answer recommended texting and social media for a situation where neither works. The judge scored it 5/5 again. The test was left as it is; the fix is the Amateur Radio Stack Exchange pack (already in the catalogue).
