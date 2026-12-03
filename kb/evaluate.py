@@ -95,6 +95,58 @@ def facts_ok(answer: str, expect: list) -> tuple[bool, list[str]]:
     return not missing, missing
 
 
+def _shown(h, max_words: int = 300) -> str:
+    """The part of a passage the model actually saw (format_sources truncates)."""
+    return " ".join(f"{h.title} {h.section or ''} {h.body}".split()[:max_words + 20]).lower()
+
+
+def facts_in_sources(hits, expect: list) -> bool | None:
+    """Did search bring back the expected facts at all? Separates search failures from
+    answer failures: if this is False, no prompt change can fix the answer."""
+    if not expect:
+        return None
+    seen = " ".join(_shown(h) for h in hits)
+    return all(any(w.lower() in seen for w in group) for group in expect)
+
+
+_CHECK_STOP = set("""about above after again also always another because been before being below between both
+could does doing during each either every from further have having here into itself just like made make
+many more most much must need only other over same should since some such than that their them then there
+these they this those through under until upon very want were what when where which while will with within
+without would your yours using used uses source sources retrieved passage passages answer note""".split())
+
+
+def check_citations(answer: str, hits) -> dict:
+    """Plain check of every [n]: does passage n exist, and does it share the claim's key words?
+
+    A citation whose sentence shares fewer than a third of its content words with the cited
+    passage is counted as "weak": not proof of a bad citation (paraphrase exists), but a
+    rising count means the model is attaching citations to things the passage doesn't say."""
+    total = weak = missing = 0
+    examples = []
+    for sentence in re.split(r"(?<=[.!?:])\s+|\n+", answer):
+        nums = [int(n) for n in re.findall(r"\[(\d+)\]", sentence)]
+        if not nums:
+            continue
+        claim = {w for w in _WORDS.findall(re.sub(r"\[\d+\]", " ", sentence).lower())
+                 if len(w) > 3 and w not in _CHECK_STOP}
+        for n in dict.fromkeys(nums):
+            total += 1
+            if not 1 <= n <= len(hits):
+                missing += 1
+                examples.append(f"[{n}] does not exist")
+                continue
+            if len(claim) < 3:
+                continue  # too short to judge
+            text = _shown(hits[n - 1])
+            share = sum(1 for w in claim if w in text) / len(claim)
+            if share < 1 / 3:
+                weak += 1
+                if len(examples) < 3:
+                    examples.append(f"[{n}] for: {sentence.strip()[:120]}")
+    return {"total": total, "weak": weak, "missing": missing, "examples": examples}
+
+
 def judge(question: str, hits, answer: str, model: str, url: str) -> dict | None:
     msgs = [{"role": "system", "content": JUDGE_PROMPT},
             {"role": "user", "content": f"QUESTION: {question}\n\nSOURCES:\n{ask.format_sources(hits, 120) or '(none)'}"
@@ -187,14 +239,18 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
             if not ok_facts:
                 missing_facts.append("names of installed packs")
         cited = bool(re.search(r"\[\d+\]", answer)) or t.get("self", False)
+        found = facts_in_sources(hits, t.get("expect", []))
+        cites = check_citations(answer, hits)
         g = judge(t["q"], hits, answer, model, app.url)
         # Pass/fail is decided by plain checks only. The model-judge grades its own model's
         # answers, so it is shown as advice ("concerns"), not used to pass or fail.
-        passed = ok_facts and pack_ok and cited
+        # Citing a source number that wasn't supplied is fabrication, not a judgement call.
+        passed = ok_facts and pack_ok and cited and not cites["missing"]
         gap = (not hits) or (g and g.get("sources_relevant", 5) <= 2) or not ok_facts
         report["results"].append({
             "id": t["id"], "q": t["q"], "topic": t.get("topic", ""), "origin": t["origin"], "passed": passed,
             "facts_ok": ok_facts, "missing_facts": missing_facts, "pack_ok": pack_ok, "cited": cited,
+            "facts_in_sources": found, "citations": cites,
             "judge": g, "gap": bool(gap), "looked_in": info["packs"] or info.get("used", []),
             "fallback": info.get("fallback", False), "used": info.get("used", []),
             "sources": [f"{h.pack}: {h.title}" + (f" > {h.section}" if h.section else "") for h in hits],
@@ -211,6 +267,12 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         "tests": len(res), "passed": sum(r["passed"] for r in res), "pass_rate": round(100 * sum(r["passed"] for r in res) / n),
         "grounded": avg("grounded"), "helpful": avg("helpful"), "sources_relevant": avg("sources_relevant"),
         "avg_seconds": round(sum(r["seconds"] for r in res) / n, 1),
+        # Search quality, independent of the answer model.
+        "search_found": sum(1 for r in res if r.get("facts_in_sources")),
+        "search_checked": sum(1 for r in res if r.get("facts_in_sources") is not None),
+        "citations": sum(r["citations"]["total"] for r in res if r.get("citations")),
+        "citations_weak": sum(r["citations"]["weak"] for r in res if r.get("citations")),
+        "citations_missing": sum(r["citations"]["missing"] for r in res if r.get("citations")),
     }
     gaps = [{"q": r["q"], "missing": (r["judge"] or {}).get("missing", "")} for r in res if r["gap"]]
     report["suggestions"] = suggest_sources(gaps, report["packs"])
@@ -301,6 +363,10 @@ def to_markdown(r: dict) -> str:
              f"Version {r['version']} · model {r['model']} · packs: {', '.join(r['packs'])}",
              f"**{s['passed']}/{s['tests']} passed ({s['pass_rate']}%)** · judge: grounded {s['grounded']}, "
              f"helpful {s['helpful']}, sources relevant {s['sources_relevant']} (of 5) · {s['avg_seconds']}s per answer"]
+    if s.get("search_checked") is not None:
+        lines.append(f"Search found the expected facts for {s['search_found']}/{s['search_checked']} questions · "
+                     f"citations: {s['citations']}, weakly supported {s['citations_weak']}, "
+                     f"to sources that don't exist {s['citations_missing']}")
     if r.get("compare"):
         c = r["compare"]
         lines.append(f"Change since {c['previous_time']} ({c['previous_version']}): {c['change']:+d} points")
@@ -317,12 +383,18 @@ def to_markdown(r: dict) -> str:
             why.append("no citations")
         if not x["pack_ok"]:
             why.append("wrong pack")
+        c = x.get("citations") or {}
+        if c.get("missing"):
+            why.append(f"cites {c['missing']} source(s) that don't exist")
         if j.get("verdict") == "bad":
             why.append("judge concern (advisory)")
         lines.append(f"\n### {x['q']}\n- why: {', '.join(why) or '?'}"
                      f"\n- picked: {', '.join(x['looked_in']) or 'none'} · sources from: {', '.join(x.get('used') or []) or '-'}"
                      f"\n- top sources: {'; '.join(x['sources'][:3]) or 'none'}"
-                     f"\n- judge: {json.dumps(j) if j else 'n/a'}"
+                     + (f"\n- search: {'expected facts were in the sources' if x['facts_in_sources'] else 'expected facts were NOT in the sources (search problem)'}"
+                        if x.get("facts_in_sources") is not None else "")
+                     + (f"\n- citation check: {'; '.join(c['examples'])}" if c.get("examples") else "")
+                     + f"\n- judge: {json.dumps(j) if j else 'n/a'}"
                      f"\n- answer: {x['answer'][:600].strip()}")
     if r.get("suggestions"):
         lines.append("\n## Suggested sources")

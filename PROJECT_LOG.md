@@ -1184,3 +1184,12 @@ Report on 50629cd: 27/31, **34.6 s per answer (was 178 s on 87d96fb)**, so remov
 - *Pipe burst* and *compound interest*: "no citations". Neither the old nor the shortened prompt actually told the model to cite; it only defined what a citation means. Added: "Cite each statement that comes from a passage with that passage's number".
 - *Flush a toilet with the water off*: retrieval found nothing on bucket-flushing, and the model said there was no method. That is wrong, and the judge still scored it 5/5, so the judge is not a reliable check on this kind of mistake. The fallback rule now says to give the practical answer from reliable general knowledge, labelled "(not from sources)", instead of leaving the user with nothing. The real fix is content: emergency sanitation text in emergency-core (not in this repo).
 - *How do I use Frank from my phone?*: the rename left self-question detection matching only "OffLM". It now recognises Frank used like an app ("use/update Frank", "Frank's packs", "Frank on my phone") without matching people named Frank.
+
+## 31. Measuring search and citations, not just answers (2026-12-03)
+
+Concern (user): tuning to the 31 quality questions produces a model that is good at 31 questions. Fixing failures one report at a time, as in §30, is exactly that risk. Two plain checks now separate *why* an answer fails:
+
+- **Search found the facts**: whether the expected facts appear anywhere in the passages the model was given. If not, it is a search or content problem and no prompt change can fix it.
+- **Citation check** for every `[n]`: passage *n* must exist (citing a non-existent source now fails the test, since that is fabrication), and the cited sentence should share at least a third of its content words with the passage. Low overlap is reported as "weakly supported": a heuristic, not proof, shown so the trend is visible.
+
+Both appear in the pasted report and the Quality view. Next, not yet done: keep `evals/phase1` cases as a held-out set that is only measured, never used to tune, so improvements on the 31 can be checked against questions nobody fixed by hand.

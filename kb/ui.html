@@ -734,6 +734,7 @@ function renderQuality() {
   const s = r.summary;
   h += `<div class="card"><b>${s.passed} of ${s.tests} passed (${s.pass_rate}%)</b>
     <div class="meta">${esc(r.time)} · version ${esc(r.version)} · model ${esc(r.model)} · judge scores (of 5): backed by sources ${s.grounded ?? "–"}, helpful ${s.helpful ?? "–"}, sources on topic ${s.sources_relevant ?? "–"}</div>
+    ${s.search_checked != null ? `<div class="meta">Search found the expected facts for ${s.search_found}/${s.search_checked} questions · ${s.citations} citations, ${s.citations_weak} weakly supported, ${s.citations_missing} to sources that don't exist</div>` : ""}
     ${r.compare ? `<div class="meta">Since ${esc(r.compare.previous_time)}: ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} points${r.compare.newly_failing.length ? ` · newly failing: ${r.compare.newly_failing.map(esc).join("; ")}` : ""}</div>` : ""}
     <div class="field"><button class="btn" data-act="copyreport">Copy report</button></div></div>`;
   if (r.suggestions && r.suggestions.length) {
