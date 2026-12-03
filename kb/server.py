@@ -37,7 +37,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import doctor, embed, evaluate, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -260,6 +260,85 @@ class App:
             return True, f"Best here: {best['variant']['name']} ({best['pass_rate']}%, {best['avg_seconds']}s per answer)"
         return self.builder.enqueue_task("eval:compare", "Compare search settings", job)
 
+    # -- research ---------------------------------------------------------------------
+    def start_research(self, automatic: bool = False) -> bool:
+        def job(log):
+            ok, msg = research.run(log)
+            return ok, msg
+        return self.builder.enqueue_task("task:research", "Research online" + (" (overnight)" if automatic else ""),
+                                         job, yields=automatic)
+
+    def rebuild_research_pack(self) -> bool:
+        self._research_dirty = True
+        def job(log):
+            n = 0
+            while getattr(self, "_research_dirty", False):
+                self._research_dirty = False
+                out = Path(self.packs_dir) / f"{research.PACK_NAME}.kbpack"
+                self._release(research.PACK_NAME)
+                try:
+                    if research.approved():
+                        n = research.build_pack(out)
+                    elif out.exists():
+                        out.unlink()
+                finally:
+                    self._built(research.PACK_NAME)
+            log(f"{n} approved page(s)")
+            return True, f"Researched pages pack updated: {n} page(s)"
+        return self.builder.enqueue_task("task:research-pack", "Update researched pages", job)
+
+    def research_state(self) -> dict:
+        data = settings.load()
+        return {"overnight": bool(data.get("research_overnight")), "queue": research.queue(),
+                "pending": research.pending(), "history": research.history()[:10],
+                "approved": [{k: p[k] for k in ("id", "title", "site", "url", "fetched")} for p in research.approved()],
+                "sites": [{"name": s_["name"], "hosts": s_.get("hosts", [])} for s_ in research.sites()]}
+
+    def research_action(self, req: dict) -> tuple[dict, int]:
+        action = req.get("action")
+        if action == "set_overnight":
+            data = settings.load()
+            data["research_overnight"] = bool(req.get("on"))
+            settings.save(data)
+            return {"ok": True}, 200
+        if action == "add":
+            return {"ok": research.add(str(req.get("q", "")))}, 200
+        if action == "remove":
+            return {"ok": research.remove(str(req.get("q", "")))}, 200
+        if action == "run":
+            if not research.queue():
+                return {"error": "Add a question to research first."}, 400
+            return {"queued": self.start_research()}, 200
+        if action == "add_page":
+            try:
+                rec = research.add_page(str(req.get("url", "")))
+            except (ValueError, OSError) as e:
+                return {"error": f"Couldn't keep that page: {e}"}, 400
+            return {"ok": True, "title": rec["title"]}, 200
+        if action in ("keep", "discard"):
+            if not research.decide(str(req.get("id", "")), action == "keep"):
+                return {"error": "That page isn't waiting for review any more."}, 404
+            if action == "keep":
+                self.rebuild_research_pack()
+            return {"ok": True}, 200
+        if action == "forget":
+            if not research.forget(str(req.get("id", ""))):
+                return {"error": "unknown page"}, 404
+            self.rebuild_research_pack()
+            return {"ok": True}, 200
+        return {"error": "unknown action"}, 400
+
+    def _research_clock(self) -> None:
+        """Overnight research: check every ten minutes; runs once a night when it's on."""
+        while True:
+            time.sleep(600)
+            try:
+                if research.due_tonight() and not self._builds_running():
+                    research.mark_ran_tonight()
+                    self.start_research(automatic=True)
+            except Exception as e:  # never let the clock thread die
+                print(f"Frank research schedule: {type(e).__name__}: {e}")
+
     def _eval_after_update(self) -> None:
         try:
             evaluate.AFTER_UPDATE_MARKER.unlink()
@@ -294,6 +373,7 @@ class App:
                 "compare": evaluate.latest_compare(),
                 "compare_markdown": evaluate.compare_markdown(evaluate.latest_compare()) if evaluate.latest_compare() else "",
                 "running": cur, "queued": any(j["id"] == "eval:run" for j in st["queue"]),
+                "weak_citations": evaluate.weak_citation_sample(r) if r else [],
                 "markdown": evaluate.to_markdown(r) if r else ""}
 
     def _builds_running(self) -> bool:
@@ -1017,6 +1097,10 @@ def make_handler(app: App, password: str | None = None):
                 self._json(app.library_state())
             elif u.path == "/api/setup":
                 self._json(app.setup_state(local=self._local()))
+            elif u.path == "/api/research":
+                if not self._local():
+                    return self._json({"error": "Research can only be managed on the computer running Frank."}, 403)
+                self._json(app.research_state())
             elif u.path == "/api/memory":
                 if not self._local():
                     return self._json({"error": "Memory can only be viewed on the computer running Frank."}, 403)
@@ -1040,7 +1124,8 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
-            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback", "/api/memory"):
+            if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback",
+                            "/api/memory", "/api/research"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -1051,6 +1136,11 @@ def make_handler(app: App, password: str | None = None):
                 return self._json(body, status)
             if path == "/api/setup":
                 body, status = app.setup_action(req, local=self._local())
+                return self._json(body, status)
+            if path == "/api/research":
+                if not self._local():
+                    return self._json({"error": "Research can only be managed on the computer running Frank."}, 403)
+                body, status = app.research_action(req)
                 return self._json(body, status)
             if path == "/api/memory":
                 # Memories can hold personal details; a paired phone (or anyone holding its
@@ -1088,6 +1178,8 @@ def make_handler(app: App, password: str | None = None):
                 evaluate.record_feedback(str(req.get("question", ""))[:1000], str(req.get("answer", "")),
                                          "down" if req.get("rating") == "down" else "up",
                                          [str(x) for x in req.get("packs", [])][:20], str(req.get("note", ""))[:500])
+                if req.get("rating") == "down" and settings.load().get("research_overnight"):
+                    research.add(str(req.get("question", "")), "you marked an answer 👎")
                 return self._json({"ok": True})
             if path == "/api/eval":
                 act = req.get("action")
@@ -1151,6 +1243,9 @@ def make_handler(app: App, password: str | None = None):
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
+                if (not hits and not info.get("self", False)
+                        and settings.load().get("research_overnight")):
+                    research.add(question, "no sources found")
                 # Memories stay on this PC; otherwise a phone could ask "what do you remember?"
                 memories = app.memory.relevant(question) if self._local() else []
                 messages = ask_mod.build_messages(question, hits, history,
@@ -1184,6 +1279,7 @@ def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: 
     # phone access is turned on (a password set in Setup). The PC never needs it.
     host = host or "0.0.0.0"
     app = App(packs_dir, model, url, host=host, port=port)
+    threading.Thread(target=app._research_clock, daemon=True, name="frank-research-clock").start()
     try:
         httpd = ThreadingHTTPServer((host, port), make_handler(app, password))
     except OSError:

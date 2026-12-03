@@ -25,6 +25,7 @@ from . import ask, llm, router, settings
 
 APP_DIR = Path(__file__).resolve().parent.parent
 BUILTIN = APP_DIR / "evals" / "questions.json"
+HELDOUT = APP_DIR / "evals" / "heldout.json"  # scored, never shown: guards against tuning to BUILTIN
 USER_TESTS = settings.DATA_ROOT / "frank-tests.json"
 RESULTS = settings.DATA_ROOT / "evals"
 CATALOG = Path(__file__).with_name("catalog.json")
@@ -45,12 +46,13 @@ _WORDS = re.compile(r"[a-z][a-z'\-]+")
 
 
 # -- tests ----------------------------------------------------------------------
-def load_tests() -> list[dict]:
+def load_tests(heldout: bool = False) -> list[dict]:
     tests = []
-    for path, origin in ((BUILTIN, "built-in"), (USER_TESTS, "yours")):
+    sources = [(BUILTIN, "built-in"), (USER_TESTS, "yours")] + ([(HELDOUT, "held-out")] if heldout else [])
+    for path, origin in sources:
         try:
             for t in json.loads(path.read_text(encoding="utf-8")).get("questions", []):
-                tests.append({**t, "origin": origin})
+                tests.append({**t, "origin": origin, "heldout": origin == "held-out"})
         except (OSError, ValueError):
             pass
     return tests
@@ -123,7 +125,7 @@ def check_citations(answer: str, hits) -> dict:
     passage is counted as "weak": not proof of a bad citation (paraphrase exists), but a
     rising count means the model is attaching citations to things the passage doesn't say."""
     total = weak = missing = 0
-    examples = []
+    examples, weak_list = [], []
     for sentence in re.split(r"(?<=[.!?:])\s+|\n+", answer):
         nums = [int(n) for n in re.findall(r"\[(\d+)\]", sentence)]
         if not nums:
@@ -142,9 +144,13 @@ def check_citations(answer: str, hits) -> dict:
             share = sum(1 for w in claim if w in text) / len(claim)
             if share < 1 / 3:
                 weak += 1
+                h = hits[n - 1]
+                if len(weak_list) < 5:
+                    weak_list.append({"n": n, "source": f"{h.pack}: {h.title}" + (f" > {h.section}" if h.section else ""),
+                                      "claim": re.sub(r"\s+", " ", sentence).strip()[:220]})
                 if len(examples) < 3:
                     examples.append(f"[{n}] for: {sentence.strip()[:120]}")
-    return {"total": total, "weak": weak, "missing": missing, "examples": examples}
+    return {"total": total, "weak": weak, "missing": missing, "examples": examples, "weak_list": weak_list}
 
 
 def judge(question: str, hits, answer: str, model: str, url: str) -> dict | None:
@@ -204,8 +210,8 @@ VARIANTS = [
 
 
 def run(app, model: str, log=print, only: list[str] | None = None, label: str = "",
-        variant: dict | None = None, save_dir: Path | None = None) -> dict:
-    tests = [t for t in load_tests() if not only or t["id"] in only]
+        variant: dict | None = None, save_dir: Path | None = None, heldout: bool = True) -> dict:
+    tests = [t for t in load_tests(heldout=heldout) if not only or t["id"] in only]
     from . import updater
     report = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": model, "label": label, "variant": variant,
               "version": getattr(app, "loaded_version", None) or updater.current_version().get("sha", "?"),
@@ -250,6 +256,7 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         gap = (not hits) or (g and g.get("sources_relevant", 5) <= 2) or not ok_facts
         report["results"].append({
             "id": t["id"], "q": t["q"], "topic": t.get("topic", ""), "origin": t["origin"], "passed": passed,
+            "heldout": t.get("heldout", False),
             "facts_ok": ok_facts, "missing_facts": missing_facts, "pack_ok": pack_ok, "cited": cited,
             "facts_in_sources": found, "citations": cites,
             "judge": g, "gap": bool(gap), "looked_in": info["packs"] or info.get("used", []),
@@ -257,10 +264,14 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
             "sources": [f"{h.pack}: {h.title}" + (f" > {h.section}" if h.section else "") for h in hits],
             "answer": answer, "seconds": round(time.time() - start, 1), "search_seconds": round(t_search, 1),
         })
-        log(f"    {'PASS' if passed else 'FAIL'} in {time.time() - start:.0f}s"
-            + (f" · missing: {', '.join(missing_facts)}" if missing_facts else "")
-            + (f" · judge: {g['verdict']}" if g and g.get("verdict") else ""))
-    res = report["results"]
+        if t.get("heldout"):
+            log(f"    (held-out) done in {time.time() - start:.0f}s")
+        else:
+            log(f"    {'PASS' if passed else 'FAIL'} in {time.time() - start:.0f}s"
+                + (f" · missing: {', '.join(missing_facts)}" if missing_facts else "")
+                + (f" · judge: {g['verdict']}" if g and g.get("verdict") else ""))
+    held = [r for r in report["results"] if r.get("heldout")]
+    res = [r for r in report["results"] if not r.get("heldout")]  # every main statistic excludes held-out
     n = len(res) or 1
     judged = [r["judge"] for r in res if r["judge"]]
     avg = lambda k: round(sum(j.get(k, 0) for j in judged) / len(judged), 2) if judged else None
@@ -274,6 +285,8 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         "citations": sum(r["citations"]["total"] for r in res if r.get("citations")),
         "citations_weak": sum(r["citations"]["weak"] for r in res if r.get("citations")),
         "citations_missing": sum(r["citations"]["missing"] for r in res if r.get("citations")),
+        "heldout_tests": len(held), "heldout_passed": sum(r["passed"] for r in held),
+        "heldout_search_found": sum(1 for r in held if r.get("facts_in_sources")),
     }
     gaps = [{"q": r["q"], "missing": (r["judge"] or {}).get("missing", "")} for r in res if r["gap"]]
     report["suggestions"] = suggest_sources(gaps, report["packs"])
@@ -286,6 +299,7 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
             "change": report["summary"]["pass_rate"] - prev["summary"]["pass_rate"],
             "newly_failing": [r["q"] for r in res if before.get(r["id"]) is True and not r["passed"]],
             "newly_passing": [r["q"] for r in res if before.get(r["id"]) is False and r["passed"]],
+            "previous_heldout": prev["summary"].get("heldout_passed"),
         }
     out_dir = save_dir or RESULTS
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -303,7 +317,8 @@ def run_compare(app, model: str, log=print, variants: list[dict] | None = None) 
     rows = []
     for v in variants:
         log(f"=== {v['name']}")
-        r = run(app, model, lambda line: log(f"{v['name'][:2]} {line}"), variant=v, save_dir=COMPARE_DIR / "runs")
+        r = run(app, model, lambda line: log(f"{v['name'][:2]} {line}"), variant=v, save_dir=COMPARE_DIR / "runs",
+                heldout=False)  # choosing a setting is tuning: never on held-out questions
         res = r["results"]
         rows.append({"variant": v, **r["summary"],
                      "avg_search_seconds": round(sum(x["search_seconds"] for x in res) / (len(res) or 1), 1),
@@ -357,6 +372,19 @@ def latest() -> dict | None:
     return None
 
 
+def weak_citation_sample(r: dict, limit: int = 12) -> list[dict]:
+    """Weak citations from every answer that is shown (held-out answers stay hidden), spread
+    across questions so one long answer can't fill the sample."""
+    pools = [[{**w, "q": x["q"]} for w in (x.get("citations") or {}).get("weak_list", [])]
+             for x in r.get("results", []) if not x.get("heldout")]
+    sample = []
+    while len(sample) < limit and any(pools):
+        for pool in pools:
+            if pool and len(sample) < limit:
+                sample.append(pool.pop(0))
+    return sample
+
+
 def to_markdown(r: dict) -> str:
     """A compact report to paste into a chat or an issue."""
     s = r["summary"]
@@ -371,13 +399,16 @@ def to_markdown(r: dict) -> str:
         lines.append(f"Search found the expected facts for {s['search_found']}/{s['search_checked']} questions · "
                      f"citations: {s['citations']}, weakly supported {s['citations_weak']}, "
                      f"to sources that don't exist {s['citations_missing']}")
+    if s.get("heldout_tests"):
+        lines.append(f"Held-out: **{s['heldout_passed']}/{s['heldout_tests']} passed** · search found the facts for "
+                     f"{s['heldout_search_found']} (answers hidden on purpose: evals/heldout.json)")
     if r.get("compare"):
         c = r["compare"]
         lines.append(f"Change since {c['previous_time']} ({c['previous_version']}): {c['change']:+d} points")
         lines += [f"- newly failing: {q}" for q in c["newly_failing"]]
     lines.append("\n## Failures")
     for x in r["results"]:
-        if x["passed"]:
+        if x["passed"] or x.get("heldout"):
             continue
         j = x["judge"] or {}
         why = []
@@ -400,6 +431,12 @@ def to_markdown(r: dict) -> str:
                      + (f"\n- citation check: {'; '.join(c['examples'])}" if c.get("examples") else "")
                      + f"\n- judge: {json.dumps(j) if j else 'n/a'}"
                      f"\n- answer: {x['answer'][:600].strip()}")
+    sample = weak_citation_sample(r)
+    if sample:
+        lines.append("\n## Weakly supported citations (sample)")
+        lines.append("Each cited sentence shares few words with its passage. Some are fair paraphrases; "
+                     "check whether the passage really says it.")
+        lines += [f"- {w['q']}\n  - [{w['n']}] {w['source']}\n  - claim: {w['claim']}" for w in sample]
     if r.get("suggestions"):
         lines.append("\n## Suggested sources")
         lines += [f"- {e['name']} ({len(e['questions'])} questions)" for e in r["suggestions"]]

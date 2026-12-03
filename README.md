@@ -134,7 +134,7 @@ and you get the newest version that passed.
 
 ### Quality tests: does it actually know what you'll need?
 
-**⚙ Setup → Quality tests → Run tests** asks Frank about 27 everyday questions you'd
+**⚙ Setup → Quality tests → Run tests** asks Frank about 30 everyday questions you'd
 need answered with the internet down (safe water, food in a power outage, first aid,
 heat without power, burst pipes, car trouble, radio, phones, money, general facts).
 Each answer is checked for key facts and citations, then graded by your local model
@@ -151,6 +151,30 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
 - Optional: tick "Also run them by themselves after each update". If answers then got
   clearly worse, the health check offers **Undo update**. (Off by default.)
 - **Copy report** / **Copy details** (health check) give a text summary to paste when asking for help.
+- The report also says whether **search found the expected facts** at all (if not, it's a
+  search or content gap, not the model), checks every **citation** (a citation to a source
+  that wasn't given fails the test; ones that share few words with their passage are listed
+  to double-check), and scores **held-out questions** (`evals/heldout.json`) whose answers are
+  hidden on purpose. If the held-out score lags the main one, Frank is being tuned to the
+  main questions rather than getting better.
+
+### Research: filling gaps while you're online
+
+**🔎 Research** lets Frank look up questions it couldn't answer on a short list of
+reputable sites (MedlinePlus, Government of Canada Get Prepared, Canadian and American Red
+Cross, Ready.gov, the National Center for Home Food Preservation, Wikipedia, Wikibooks).
+
+- Add a question, or tick **Research overnight**: then questions you mark 👎, or that found
+  no sources, are queued and researched between 1 and 5 a.m. while the PC is online.
+  **Research now** does it straight away.
+- Only each question's topic words are sent to those sites. Frank follows robots.txt, reads
+  only those sites over HTTPS, and keeps each page's text exactly as the site wrote it.
+- **Nothing is used until you keep it.** Found pages wait on the Research page with the
+  passage that matched; open the page, then **Keep** or **Discard**. Kept pages become the
+  **Researched pages** pack and are cited with their web address. **Remove** takes one out.
+- **Fetch page** keeps a specific page you trust from any https:// site (it waits for your
+  review too).
+- Research is managed only on the PC running Frank, not from a paired phone.
 
 ### Phone and tablet
 

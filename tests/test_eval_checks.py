@@ -36,6 +36,18 @@ class CitationCheckTests(unittest.TestCase):
         self.assertEqual(c["missing"], 1)
         self.assertIn("[7] does not exist", c["examples"])
 
+    def test_weak_citations_name_the_passage_for_review(self):
+        c = evaluate.check_citations("Close the main valve near the water meter in the basement [1].", HITS)
+        self.assertEqual(c["weak_list"][0]["source"], "p: Compound interest")
+        self.assertIn("main valve", c["weak_list"][0]["claim"])
+        report = {"results": [
+            {"q": "A?", "citations": {"weak_list": [{"n": 1, "source": "s", "claim": "a1"}, {"n": 2, "source": "s", "claim": "a2"}]}},
+            {"q": "B?", "citations": {"weak_list": [{"n": 1, "source": "s", "claim": "b1"}]}},
+            {"q": "H?", "heldout": True, "citations": {"weak_list": [{"n": 1, "source": "s", "claim": "hidden"}]}}]}
+        sample = evaluate.weak_citation_sample(report, limit=2)
+        self.assertEqual([w["claim"] for w in sample], ["a1", "b1"])  # spread across questions
+        self.assertNotIn("hidden", [w["claim"] for w in evaluate.weak_citation_sample(report)])
+
     def test_short_or_uncited_sentences_are_not_judged(self):
         c = evaluate.check_citations("Yes [2]. No citation here.", HITS)
         self.assertEqual((c["total"], c["weak"]), (1, 0))
@@ -63,6 +75,34 @@ class ReportTests(unittest.TestCase):
         old_summary = {k: v for k, v in summary.items() if not k.startswith(("search", "citations"))}
         evaluate.to_markdown({"time": "t", "version": "v", "model": "m", "packs": ["p"],
                               "summary": old_summary, "results": [old]})
+
+
+class HeldOutTests(unittest.TestCase):
+    def test_held_out_questions_load_only_when_asked_and_do_not_overlap(self):
+        main = evaluate.load_tests()
+        both = evaluate.load_tests(heldout=True)
+        held = [t for t in both if t["heldout"]]
+        self.assertGreaterEqual(len(held), 20)
+        self.assertFalse(any(t["heldout"] for t in main))
+        main_q = {t["q"].lower() for t in main}
+        self.assertFalse(main_q & {t["q"].lower() for t in held})
+        self.assertTrue(all(t["expect"] and t.get("authority") for t in held))
+
+    def test_report_scores_held_out_but_hides_its_answers(self):
+        results = [
+            {"q": "Main?", "passed": True, "facts_ok": True, "missing_facts": [], "cited": True, "pack_ok": True,
+             "judge": None, "looked_in": [], "sources": [], "answer": "main answer"},
+            {"q": "Secret?", "heldout": True, "passed": False, "facts_ok": False, "missing_facts": ["x"],
+             "cited": False, "pack_ok": True, "judge": None, "looked_in": [], "sources": [],
+             "answer": "HELD-OUT ANSWER", "citations": {"weak_list": [{"n": 1, "source": "s", "claim": "HIDDEN"}]}}]
+        summary = {"passed": 1, "tests": 1, "pass_rate": 100, "grounded": None, "helpful": None,
+                   "sources_relevant": None, "avg_seconds": 1, "heldout_tests": 1, "heldout_passed": 0,
+                   "heldout_search_found": 0}
+        md = evaluate.to_markdown({"time": "t", "version": "v", "model": "m", "packs": [],
+                                   "summary": summary, "results": results})
+        self.assertIn("Held-out: **0/1 passed**", md)
+        for secret in ("Secret?", "HELD-OUT ANSWER", "HIDDEN"):
+            self.assertNotIn(secret, md)
 
 
 if __name__ == "__main__":

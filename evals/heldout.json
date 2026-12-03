@@ -1,0 +1,352 @@
+{
+ "note": "Held-out questions. They run with every quality test but are reported only as a score; their answers are hidden from the report and the Quality view.",
+ "rules": [
+  "Never change prompts, search or code because of a specific held-out question.",
+  "Never look at a held-out answer to decide a fix. If one must be investigated, move it to questions.json first and replace it here with a new question.",
+  "A gap between the main score and the held-out score means the main set is being overfitted."
+ ],
+ "questions": [
+  {
+   "id": "ho-snakebite",
+   "topic": "first aid",
+   "q": "What should I do if someone is bitten by a rattlesnake?",
+   "expect": [
+    [
+     "still",
+     "calm",
+     "immobil"
+    ],
+    [
+     "911",
+     "emergency",
+     "hospital",
+     "medical"
+    ]
+   ],
+   "authority": "Canadian Red Cross / CDC: keep the person calm and still, get emergency care; do not cut, suck or ice the bite"
+  },
+  {
+   "id": "ho-choking",
+   "topic": "first aid",
+   "q": "How do I help an adult who is choking?",
+   "expect": [
+    [
+     "abdominal thrust",
+     "heimlich",
+     "back blow"
+    ]
+   ],
+   "authority": "Canadian Red Cross: back blows and abdominal thrusts"
+  },
+  {
+   "id": "ho-anaphylaxis",
+   "topic": "first aid",
+   "q": "What are the signs of a severe allergic reaction and what should I do?",
+   "expect": [
+    [
+     "breath",
+     "swell",
+     "throat",
+     "hives"
+    ],
+    [
+     "epinephrine",
+     "epipen",
+     "adrenaline",
+     "auto-injector"
+    ]
+   ],
+   "authority": "Health Canada / Red Cross: use an epinephrine auto-injector and call 911"
+  },
+  {
+   "id": "ho-frostbite",
+   "topic": "first aid",
+   "q": "How should I treat frostbite on fingers?",
+   "expect": [
+    [
+     "warm"
+    ]
+   ],
+   "authority": "Red Cross / Mayo Clinic: rewarm in warm (not hot) water; don't rub"
+  },
+  {
+   "id": "ho-heat-stroke",
+   "topic": "first aid",
+   "q": "What are the signs of heat stroke and how do I help?",
+   "expect": [
+    [
+     "confus",
+     "unconscious",
+     "hot skin",
+     "not sweating",
+     "no sweat"
+    ],
+    [
+     "cool",
+     "water",
+     "ice"
+    ]
+   ],
+   "authority": "Health Canada: call 911 and cool the person immediately"
+  },
+  {
+   "id": "ho-ors",
+   "topic": "health",
+   "q": "How do I make an oral rehydration solution at home?",
+   "expect": [
+    [
+     "salt"
+    ],
+    [
+     "sugar"
+    ]
+   ],
+   "authority": "WHO: clean water with salt and sugar in set proportions"
+  },
+  {
+   "id": "ho-water-no-boil",
+   "topic": "water",
+   "q": "How can I disinfect drinking water if I can't boil it?",
+   "expect": [
+    [
+     "bleach",
+     "chlorine",
+     "iodine",
+     "tablet",
+     "filter",
+     "uv"
+    ]
+   ],
+   "authority": "Health Canada / CDC: unscented household bleach in measured amounts, or disinfection tablets"
+  },
+  {
+   "id": "ho-gas-smell",
+   "topic": "home",
+   "q": "I smell natural gas in my house. What should I do?",
+   "expect": [
+    [
+     "leave",
+     "get out",
+     "evacuate",
+     "outside"
+    ],
+    [
+     "spark",
+     "switch",
+     "flame",
+     "lighter",
+     "light"
+    ]
+   ],
+   "authority": "FortisBC / utilities: leave immediately, don't operate switches or flames, call from outside"
+  },
+  {
+   "id": "ho-smoke-alarm",
+   "topic": "home",
+   "q": "How often should I test smoke alarms and replace them?",
+   "expect": [
+    [
+     "month"
+    ],
+    [
+     "10 years",
+     "ten years",
+     "year"
+    ]
+   ],
+   "authority": "Government of Canada / NFPA: test monthly, replace the alarm every 10 years"
+  },
+  {
+   "id": "ho-grease-fire",
+   "topic": "home",
+   "q": "What do I do if a pan of oil catches fire on the stove?",
+   "expect": [
+    [
+     "lid",
+     "cover",
+     "baking soda",
+     "extinguisher"
+    ]
+   ],
+   "authority": "NFPA / fire services: cover with a lid, turn off heat, never use water"
+  },
+  {
+   "id": "ho-flooded-road",
+   "topic": "disasters",
+   "q": "Is it safe to drive through a flooded road?",
+   "expect": [
+    [
+     "turn around",
+     "do not drive",
+     "don't drive",
+     "never drive",
+     "avoid",
+     "not safe"
+    ]
+   ],
+   "authority": "Ready.gov / Public Safety Canada: turn around, don't drown"
+  },
+  {
+   "id": "ho-tornado",
+   "topic": "disasters",
+   "q": "Where should I shelter in a house during a tornado warning?",
+   "expect": [
+    [
+     "basement",
+     "interior",
+     "lowest",
+     "bathroom",
+     "closet"
+    ]
+   ],
+   "authority": "Environment Canada / Ready.gov: lowest floor, interior room away from windows"
+  },
+  {
+   "id": "ho-earthquake",
+   "topic": "disasters",
+   "q": "What should I do during an earthquake?",
+   "expect": [
+    [
+     "drop"
+    ],
+    [
+     "cover"
+    ]
+   ],
+   "authority": "Get Prepared Canada: drop, cover and hold on"
+  },
+  {
+   "id": "ho-wildfire-smoke",
+   "topic": "disasters",
+   "q": "How do I protect my family from wildfire smoke indoors?",
+   "expect": [
+    [
+     "window",
+     "door"
+    ],
+    [
+     "filter",
+     "hepa",
+     "purifier",
+     "cleaner"
+    ]
+   ],
+   "authority": "Health Canada: keep windows/doors closed, use a HEPA air cleaner or MERV-13 filter"
+  },
+  {
+   "id": "ho-stranded-car",
+   "topic": "vehicles",
+   "q": "I'm stranded in my car in a snowstorm. What should I do?",
+   "expect": [
+    [
+     "stay"
+    ],
+    [
+     "exhaust",
+     "tailpipe",
+     "carbon monoxide"
+    ]
+   ],
+   "authority": "Transport Canada / Ready.gov: stay with the car, keep the exhaust pipe clear, run the engine in short periods"
+  },
+  {
+   "id": "ho-tick",
+   "topic": "health",
+   "q": "How do I remove a tick safely?",
+   "expect": [
+    [
+     "tweezer"
+    ],
+    [
+     "pull",
+     "upward",
+     "steady"
+    ]
+   ],
+   "authority": "Health Canada / CDC: fine-tipped tweezers, grasp close to the skin, pull upward steadily"
+  },
+  {
+   "id": "ho-water-storage",
+   "topic": "water",
+   "q": "How much water should I store per person for an emergency?",
+   "expect": [
+    [
+     "litre",
+     "liter",
+     "gallon"
+    ]
+   ],
+   "authority": "Get Prepared Canada: 2 litres of drinking water per person per day (4 L including cooking and hygiene), for at least 72 hours"
+  },
+  {
+   "id": "ho-sprain",
+   "topic": "first aid",
+   "q": "How do I treat a sprained ankle?",
+   "expect": [
+    [
+     "rest",
+     "ice",
+     "elevat",
+     "compress"
+    ]
+   ],
+   "authority": "Standard first aid: rest, ice, compression, elevation"
+  },
+  {
+   "id": "ho-oil-check",
+   "topic": "vehicles",
+   "q": "How do I check the engine oil level in a car?",
+   "expect": [
+    [
+     "dipstick"
+    ]
+   ],
+   "authority": "Owner's manuals: pull, wipe and reinsert the dipstick, read between the marks"
+  },
+  {
+   "id": "ho-drain",
+   "topic": "home",
+   "q": "How can I unclog a sink drain without chemicals?",
+   "expect": [
+    [
+     "plunger",
+     "snake",
+     "auger",
+     "trap",
+     "boiling water",
+     "hot water",
+     "baking soda"
+    ]
+   ],
+   "authority": "Plumbing guidance: plunger, drain snake, or remove and clean the P-trap"
+  },
+  {
+   "id": "ho-budget",
+   "topic": "money",
+   "q": "How do I make a simple monthly budget?",
+   "expect": [
+    [
+     "income"
+    ],
+    [
+     "expense",
+     "spending",
+     "bill"
+    ]
+   ],
+   "authority": "Financial Consumer Agency of Canada: list income, track expenses, plan spending"
+  },
+  {
+   "id": "ho-seasons",
+   "topic": "science",
+   "q": "What causes the seasons on Earth?",
+   "expect": [
+    [
+     "tilt",
+     "axis"
+    ]
+   ],
+   "authority": "NASA: the tilt of Earth's axis, not its distance from the Sun"
+  }
+ ]
+}

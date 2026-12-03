@@ -154,6 +154,7 @@ a.btn.primary { color: #fff; }
   <div class="tag">Offline answers from your own library</div>
   <button type="button" id="browsebtn" class="sidebtn"><span>📖 Browse</span><span class="meta" id="packsummary"></span></button>
   <button type="button" id="memorybtn" class="sidebtn"><span>🧠 Memory</span><span class="meta">saved context</span></button>
+  <button type="button" id="researchbtn" class="sidebtn"><span>🔎 Research</span><span class="meta" id="researchmeta">online look-ups</span></button>
   <button type="button" id="libbtn"><span>📚 Library</span><span class="badge" id="libbadge" hidden>building</span></button>
   <button type="button" id="setupbtn" class="sidebtn"><span>⚙ Setup</span><span class="badge" id="setupbadge" hidden>!</span></button>
 
@@ -571,6 +572,62 @@ async function pollLibrary() {
 }
 
 
+// ---------------- Research ----------------
+let researchTimer = null;
+async function renderResearch() {
+  clearTimeout(researchTimer);
+  const r = await fetch("/api/research");
+  if (r.status === 403) {
+    libview.innerHTML = `<div class="lib"><div class="empty-note">Research is managed on the computer running Frank.</div></div>`;
+    return;
+  }
+  const d = await r.json(), lib = await (await fetch("/api/library")).json();
+  const job = [lib.jobs.current, ...lib.jobs.queue].find(j => j && j.id === "task:research");
+  const n = d.pending.length;
+  $("#researchmeta").textContent = n ? `${n} to review` : "online look-ups";
+  let h = `<div class="lib"><div class="libhead"><h2>Research</h2><button class="btn" data-act="close">← Back to chat</button></div>
+    <div class="hint">While this PC is online, Frank can look up questions it couldn't answer on a short list of reputable sites. Nothing it finds is used until you keep it here. Kept pages become the <b>Researched pages</b> pack, cited with their web address.</div>
+    <div class="card"><label class="hint" style="display:flex;align-items:center;gap:8px"><input id="researchOvernight" type="checkbox" ${d.overnight ? "checked" : ""}>
+      Research overnight (1–5 a.m.), and queue questions you mark 👎 or that found no sources</label>
+      <div class="hint" style="margin-top:6px">Only each question's topic words are sent to these sites: ${d.sites.map(x => esc(x.name)).join(" · ")}.</div></div>`;
+  h += `<h3>To research (${d.queue.length})</h3><div class="card"><form id="researchAddForm" class="field">
+      <input name="q" placeholder="A question Frank should look up" style="flex:1;min-width:200px" maxlength="300">
+      <button class="btn" type="submit">Add</button></form>`;
+  h += d.queue.length ? `<div class="list">` + d.queue.map(x => `<div class="row"><div class="grow"><div class="name">${esc(x.q)}</div>
+      <div class="meta">${esc(x.reason)} · ${esc(x.added)}</div></div>
+      <button class="btn" data-act="research-remove" data-q="${esc(x.q)}">Remove</button></div>`).join("") + `</div>` : "";
+  h += `<div class="field" style="margin-top:8px">${job ? `<span class="hint"><b>Researching…</b> ${esc(job.progress || "")}</span>`
+      : `<button class="btn primary" data-act="research-run" ${d.queue.length ? "" : "disabled"}>Research now</button>`}</div>
+    <form id="researchPageForm" class="field" style="margin-top:8px"><input name="url" placeholder="Or keep a page you trust: https://…" style="flex:1;min-width:200px">
+      <button class="btn" type="submit">Fetch page</button></form></div>`;
+  h += `<h3>Found, waiting for you (${n})</h3>` + (n ? `<div class="list">` + d.pending.map(p => `<div class="row" style="align-items:flex-start"><div class="grow">
+      <div class="name"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></div>
+      <div class="meta">${esc(p.site)} · for: ${esc(p.q)} · matches ${Math.round(p.share * 100)}% of its key words</div>
+      <div class="hint" style="margin-top:4px">${esc(p.snippet)}…</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="btn primary" data-act="research-keep" data-id="${p.id}">Keep</button>
+      <button class="btn" data-act="research-discard" data-id="${p.id}">Discard</button></div></div>`).join("") + `</div>`
+    : `<div class="empty-note">Nothing waiting. Open a page before keeping it: Frank will cite it as a source.</div>`);
+  if (d.history.length)
+    h += `<h3>Recently researched</h3><div class="list">` + d.history.map(x => `<div class="row"><div class="grow"><div class="name">${esc(x.q)}</div>
+      <div class="meta">${x.found ? `${x.found} page(s) found` : "nothing reliable found"} · ${esc(x.date)}</div></div></div>`).join("") + `</div>`;
+  if (d.approved.length)
+    h += `<h3>Kept (${d.approved.length})</h3><div class="list">` + d.approved.map(p => `<div class="row"><div class="grow">
+      <div class="name"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></div><div class="meta">${esc(p.site)} · ${esc(p.fetched)}</div></div>
+      <button class="btn danger" data-act="research-forget" data-id="${p.id}">Remove</button></div>`).join("") + `</div>`;
+  if (view !== "research") return;
+  libview.innerHTML = h + `</div>`;
+  if (job) researchTimer = setTimeout(() => { if (view === "research" && !libview.contains(document.activeElement)) renderResearch(); }, 3000);
+}
+async function researchAction(body) {
+  const r = await fetch("/api/research", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) toast(d.error || "Something went wrong");
+  else if (body.action === "add" && !d.ok) toast("Already queued, or too short to research");
+  else if (body.action === "add_page") toast(`Fetched “${d.title}”. Review it below.`);
+  await renderResearch();
+}
+
+
 let memoryItems = [], memoryEditId = null;
 async function renderMemory() {
   const r = await fetch("/api/memory?limit=500");
@@ -627,6 +684,7 @@ function showView(name) {
   $("#side").classList.remove("open");
   if (name === "browse") { browsePack = null; browseQ = ""; renderBrowse(); loadPacks(); }
   else if (name === "memory") { renderMemory(); }
+  else if (name === "research") { renderResearch(); }
   else if (name === "quality") { loadEval().then(renderQuality); pollLibrary(); }
   else if (name) { libview.innerHTML = '<div class="lib hint">Loading…</div>'; pollLibrary(); }
   else { loadModels(); }
@@ -705,7 +763,7 @@ function qualityHtml(lib) {
   } else {
     const r = e.latest;
     h += r ? `<div class="libhead"><div><b>${r.summary.passed} of ${r.summary.tests} passed</b> (${r.summary.pass_rate}%)
-        <div class="meta">${esc(r.time)} · version ${esc(r.version)} · ${r.summary.avg_seconds}s per answer${r.compare ? ` · ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} since the run before` : ""}</div></div>
+        <div class="meta">${r.summary.heldout_tests ? `held-out ${r.summary.heldout_passed}/${r.summary.heldout_tests} · ` : ""}${esc(r.time)} · version ${esc(r.version)} · ${r.summary.avg_seconds}s per answer${r.compare ? ` · ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} since the run before` : ""}</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-open="quality">View report</button>
         <button class="btn" data-act="copyreport">Copy report</button></div></div>`
       : `Frank asks itself ${e.tests} real-life questions, grades the answers, and shows what's missing from your library.`;
@@ -734,6 +792,7 @@ function renderQuality() {
   const s = r.summary;
   h += `<div class="card"><b>${s.passed} of ${s.tests} passed (${s.pass_rate}%)</b>
     <div class="meta">${esc(r.time)} · version ${esc(r.version)} · model ${esc(r.model)} · judge scores (of 5): backed by sources ${s.grounded ?? "–"}, helpful ${s.helpful ?? "–"}, sources on topic ${s.sources_relevant ?? "–"}</div>
+    ${s.heldout_tests ? `<div class="meta">Held-out questions: <b>${s.heldout_passed}/${s.heldout_tests} passed</b> · answers hidden on purpose, so nobody tunes Frank to them. If this score lags the main one, Frank is being fitted to the main questions.</div>` : ""}
     ${s.search_checked != null ? `<div class="meta">Search found the expected facts for ${s.search_found}/${s.search_checked} questions · ${s.citations} citations, ${s.citations_weak} weakly supported, ${s.citations_missing} to sources that don't exist</div>` : ""}
     ${r.compare ? `<div class="meta">Since ${esc(r.compare.previous_time)}: ${r.compare.change >= 0 ? "+" : ""}${r.compare.change} points${r.compare.newly_failing.length ? ` · newly failing: ${r.compare.newly_failing.map(esc).join("; ")}` : ""}</div>` : ""}
     <div class="field"><button class="btn" data-act="copyreport">Copy report</button></div></div>`;
@@ -746,7 +805,13 @@ function renderQuality() {
         ${link ? `<a class="btn" href="${link}" target="_blank" rel="noopener">Find on Kiwix ↗</a>` : ""}</div>`;
     }).join("") + `</div><div class="hint">Downloads need internet. Put Kiwix files in the zims folder, then build them in 📚 Library.</div>`;
   }
-  h += `<h3>Questions</h3><div class="list">` + r.results.map(x => {
+  if (e.weak_citations && e.weak_citations.length) {
+    h += `<h3>Citations to double-check</h3><div class="hint">Each sentence shares few words with the passage it cites. Some are fair paraphrases; open the source and check whether it really says this.</div><div class="list">`
+      + e.weak_citations.map(w => `<div class="row" style="align-items:flex-start"><div class="grow">
+        <div class="meta">${esc(w.q)}</div><div>${esc(w.claim)}</div>
+        <div class="meta">[${w.n}] ${esc(w.source)}</div></div></div>`).join("") + `</div>`;
+  }
+  h += `<h3>Questions</h3><div class="list">` + r.results.filter(x => !x.heldout).map(x => {
     const j = x.judge || {}, why = [];
     if (!x.facts_ok) why.push("missing: " + x.missing_facts.join("; "));
     if (!x.cited) why.push("no sources cited");
@@ -944,6 +1009,9 @@ libview.addEventListener("change", async e => {
     finally { e.target.value = ""; }
     return;
   }
+  if (e.target.id === "researchOvernight")
+    return researchAction({ action: "set_overnight", on: e.target.checked })
+      .then(() => toast(e.target.checked ? "Frank will research overnight while online" : "Overnight research off"));
   if (e.target.id !== "memoryAutoCapture") return;
   const r = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "set_auto_capture", enabled: e.target.checked }) });
@@ -952,6 +1020,13 @@ libview.addEventListener("change", async e => {
   toast(d.auto_capture ? "Frank will save what you ask it to remember" : "Frank won't save anything from chats");
 });
 libview.addEventListener("submit", async e => {
+  if (e.target.id === "researchAddForm" || e.target.id === "researchPageForm") {
+    e.preventDefault();
+    const f = e.target;
+    return e.target.id === "researchAddForm"
+      ? f.q.value.trim() && researchAction({ action: "add", q: f.q.value.trim() })
+      : f.url.value.trim() && researchAction({ action: "add_page", url: f.url.value.trim() });
+  }
   if (e.target.id !== "memoryForm") return;
   e.preventDefault();
   const f = e.target, payload = {
@@ -983,6 +1058,10 @@ libview.addEventListener("click", e => {
   if (act === "memory-import") return libview.querySelector("#memoryImportFile")?.click();
   if (act === "memory-edit") { memoryEditId = Number(b.dataset.id); return renderMemory(); }
   if (act === "memory-cancel") { memoryEditId = null; return renderMemory(); }
+  if (act === "research-run") { b.disabled = true; return researchAction({ action: "run" }); }
+  if (act === "research-remove") return researchAction({ action: "remove", q: b.dataset.q });
+  if (act === "research-keep" || act === "research-discard") { b.disabled = true; return researchAction({ action: act.slice(9), id: b.dataset.id }); }
+  if (act === "research-forget") return confirm("Remove this page from Frank's researched pages?") && researchAction({ action: "forget", id: b.dataset.id });
   if (act === "memory-delete") {
     if (!confirm("Permanently delete this memory?")) return;
     return fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -1031,6 +1110,7 @@ libview.addEventListener("click", e => {
   libAction({ action: act, id: b.dataset.id, name: b.dataset.name });
 });
 $("#memorybtn").onclick = () => showView("memory");
+$("#researchbtn").onclick = () => showView("research");
 $("#libbtn").onclick = () => showView("library");
 $("#libbtn2").onclick = () => showView("library");
 $("#setupbtn").onclick = () => showView("setup");
