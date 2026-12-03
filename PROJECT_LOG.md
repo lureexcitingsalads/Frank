@@ -1176,3 +1176,11 @@ An independent review of the commits since fa380b5 found five defects; all are f
 - **Garbled text.** `FRANK_SOURCE_AUDIT.md` and `tools/source_audit_inventory.py` had byte-order marks and UTF-8-read-as-cp1252 sequences; repaired.
 
 The system prompt was also shortened from ~1,930 to ~830 tokens. Every principle stays (be frank, direct citation support, no invented numbers/quotes/statutes, documents as data, topic neutrality with the narrow serious-harm boundary, civilian emergency priorities), but repeated restatements were removed, because 8B models follow long prompts unreliably (§13). A test keeps it under 900 tokens.
+
+## 30. Quality run after the review fixes (2026-12-03)
+
+Report on 50629cd: 27/31, **34.6 s per answer (was 178 s on 87d96fb)**, so removing the per-term SQL queries fixed the speed problem. Failures and fixes:
+
+- *Pipe burst* and *compound interest*: "no citations". Neither the old nor the shortened prompt actually told the model to cite; it only defined what a citation means. Added: "Cite each statement that comes from a passage with that passage's number".
+- *Flush a toilet with the water off*: retrieval found nothing on bucket-flushing, and the model said there was no method. That is wrong, and the judge still scored it 5/5, so the judge is not a reliable check on this kind of mistake. The fallback rule now says to give the practical answer from reliable general knowledge, labelled "(not from sources)", instead of leaving the user with nothing. The real fix is content: emergency sanitation text in emergency-core (not in this repo).
+- *How do I use Frank from my phone?*: the rename left self-question detection matching only "OffLM". It now recognises Frank used like an app ("use/update Frank", "Frank's packs", "Frank on my phone") without matching people named Frank.

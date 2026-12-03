@@ -63,6 +63,13 @@ def friendly_title(pack) -> str:
 
 _SELF = [
     re.compile(r"\boff ?lm\b", re.I),
+    # Frank by name. "Frank" is also a common name (Anne Frank, Frank Sinatra), so only
+    # when it is used like an app: "use/open/update Frank", "Frank's packs", "Frank on my phone".
+    re.compile(r"\b(use|using|open|run|start|launch|update|install|set ?up|connect(?: to)?|access|reach|reset|"
+               r"restart|configure|pair|copy|move|teach|train|ask|is)\s+frank\b(?!\s+[A-Z])", re.I),
+    re.compile(r"\bfrank'?s?\s+(packs?|library|settings|memory|setup|update|password|model|answers?|"
+               r"knowledge|repositor\w*|manual|ui|interface|server|version)\b", re.I),
+    re.compile(r"\bfrank\b.{0,30}\b(phone|tablet|usb|portable|another (?:pc|computer))\b", re.I),
     # "what can't you do", "who are you", "how do you work", "are you working"
     re.compile(r"^\W*(what|who|how|are|can|do|does|why|where)\b[^?]{0,25}\b(you|your|yourself)\b[^?]{0,25}\??\W*$", re.I),
     # "what repositories/packs do we have downloaded", "what's installed"

@@ -142,6 +142,14 @@ class RouterTests(unittest.TestCase):
                 for p in app.packs:
                     p.close()
 
+    def test_frank_by_name_is_a_self_question_but_people_named_frank_are_not(self):
+        for q in ("How do I use Frank from my phone?", "How do I update Frank?",
+                  "What are Frank's packs?", "Can I run Frank from a USB stick?"):
+            self.assertTrue(router.is_self_question(q), q)
+        for q in ("Who was Anne Frank?", "What songs did Frank Sinatra record?",
+                  "Is Frank Lloyd Wright's architecture modernist?"):
+            self.assertFalse(router.is_self_question(q), q)
+
     def test_bad_reply_means_search_everything(self):
         FakeRouterLLM.reply = "I don't know"
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))

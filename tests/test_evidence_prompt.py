@@ -10,6 +10,11 @@ class EvidencePromptTests(unittest.TestCase):
         self.assertIn("keyword match", SYSTEM_PROMPT)
         self.assertIn("The retrieved sources do not establish this", SYSTEM_PROMPT)
 
+    def test_asks_for_numbered_citations_and_a_labelled_practical_fallback(self):
+        """Without an explicit instruction, qwen3:8b often answered from sources with no [n] at all."""
+        self.assertIn("Cite each statement that comes from a passage", SYSTEM_PROMPT)
+        self.assertIn('give it, clearly labelled "(not from sources)"', SYSTEM_PROMPT)
+
     def test_forbids_fabricated_numbers_quotes_and_legal_claims(self):
         self.assertIn("Never invent or estimate statistics", SYSTEM_PROMPT)
         self.assertIn("Quote only wording that actually appears", SYSTEM_PROMPT)
