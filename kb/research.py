@@ -525,7 +525,28 @@ def last_run() -> dict | None:
     return _load("last-run.json", None)
 
 
-def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, ask=None) -> tuple[bool, str]:
+# A site you have in full offline isn't worth searching online: its pages are already in your
+# library (the full Wikipedia dump is 6.8 million articles). Partial copies (WikiMed, the
+# first few thousand articles) don't count.
+OFFLINE_COPIES = {
+    "en.wikipedia.org": (r"^(enwiki-.*pages-articles|wikipedia_en_all_)", 1_000_000),
+    "en.wikibooks.org": (r"^(enwikibooks-.*pages-articles|wikibooks_en_all_)", 1_000),
+}
+
+
+def offline_copies(installed: list[dict]) -> dict[str, str]:
+    """{host: pack name} for research sites the library already holds in full."""
+    out = {}
+    for host, (pattern, min_docs) in OFFLINE_COPIES.items():
+        for p in installed:
+            if re.match(pattern, p.get("source_file") or "") and int(p.get("docs") or 0) >= min_docs:
+                out[host] = p["name"]
+                break
+    return out
+
+
+def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, ask=None,
+        offline: dict[str, str] | None = None) -> tuple[bool, str]:
     """Research the first questions in the queue, keeping a log the Research page shows.
     ``ask(prompt) -> str``: the local model, if there is one (see search_phrases and judge)."""
     lines: list[str] = []
@@ -535,18 +556,24 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, a
         log(line)
     ok, msg = False, "Stopped before finishing."
     try:
-        ok, msg = _run(logged, max_questions, per_question, opener, ask)
+        ok, msg = _run(logged, max_questions, per_question, opener, ask, offline or {})
         return ok, msg
     finally:
         _save("last-run.json", {"time": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "message": msg,
                                 "lines": lines[-300:]})
 
 
-def _run(log, max_questions: int, per_question: int, opener, ask=None) -> tuple[bool, str]:
+def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=None) -> tuple[bool, str]:
     todo = queue()[:max_questions]
     if not todo:
         return True, "Nothing in the research queue."
-    site_list = sites()
+    site_list = []
+    for site in sites():
+        have = next((offline[h] for h in site.get("hosts", []) if h in (offline or {})), None)
+        if have:
+            log(f"{site['name']}: not searched online, you have all of it offline (pack {have})")
+        else:
+            site_list.append(site)
     f = Fetcher({h for s in site_list for h in s.get("hosts", [])}, opener)
     seen = _seen()
     found_total, reached = 0, False

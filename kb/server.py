@@ -270,7 +270,7 @@ class App:
 
     def start_research(self, automatic: bool = False) -> bool:
         def job(log):
-            ok, msg = research.run(log, ask=self._local_ask())
+            ok, msg = research.run(log, ask=self._local_ask(), offline=research.offline_copies(self.installed()))
             return ok, msg
         return self.builder.enqueue_task("task:research", "Research online" + (" (overnight)" if automatic else ""),
                                          job, yields=automatic)

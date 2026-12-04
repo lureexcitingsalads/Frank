@@ -184,7 +184,9 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
 **🔎 Research** lets Frank look up questions it couldn't answer on a short list of
 reputable sites (MedlinePlus, the Canadian Red Cross, Ready.gov, the National Center for
 Home Food Preservation, Wikipedia, Wikibooks). Sites whose robots.txt asks robots to stay
-away (the American Red Cross, Government of Canada Get Prepared) aren't used.
+away (the American Red Cross, Government of Canada Get Prepared) aren't used. Sites you
+already have in full offline (all of English Wikipedia, all of Wikibooks) aren't searched:
+their pages are already in your library.
 
 - Add a question, or tick **Research overnight**: then questions you mark 👎, or that found
   no sources, are queued and researched between 1 and 5 a.m. while the PC is online.

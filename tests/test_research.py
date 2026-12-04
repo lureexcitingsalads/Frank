@@ -142,6 +142,23 @@ class ResearchTests(unittest.TestCase):
         self.assertIn("using keyword rules instead", lines)
         self.assertIn("found: Tick bites (Ready)", lines)
 
+    def test_sites_you_have_in_full_offline_are_not_searched(self):
+        installed = [{"name": "enwiki", "source_file": "enwiki-20261101-pages-articles-multistream.xml.bz2",
+                      "docs": 6_800_000},
+                     {"name": "enwikipedia-zim", "source_file": "wikipedia_en_medicine_maxi_2026-10.zim", "docs": 61_243},
+                     {"name": "wikibooks-sample", "source_file": "wikibooks_en_all_maxi_2026-09.zim", "docs": 200}]
+        self.assertEqual(research.offline_copies(installed), {"en.wikipedia.org": "enwiki"})
+        self.assertEqual(research.offline_copies(installed[1:]), {})  # WikiMed isn't all of Wikipedia
+        wiki = {"name": "Wikipedia", "kind": "mediawiki", "hosts": ["en.wikipedia.org"]}
+        research.add("How do I remove a tick?")
+        web = self.web()
+        with patch.object(research, "sites", lambda: SITES + [wiki]):
+            research.run(log=lambda *_: None, opener=web, offline={"en.wikipedia.org": "enwiki"})
+        self.assertFalse(any("wikipedia.org" in u for u in web.requested))
+        self.assertIn("Wikipedia: not searched online, you have all of it offline (pack enwiki)",
+                      research.last_run()["lines"])
+        self.assertTrue(research.pending())  # the other sites still were
+
     def test_manner_words_do_not_count_toward_relevance(self):
         words = research.key_words("How do I remove a tick safely?")
         self.assertEqual(research.topic_words(words), ["remove", "tick"])
