@@ -1279,3 +1279,18 @@ Measured on page 64 of January 1988 (three-column saw-blade article) and five pa
 - Remaining: single-letter errors ("erosscut", "colleet"), and photo labels that happen to be real words ("WIZARD"). Not attempted: spelling correction would also "correct" model numbers, names and measurements.
 - Installing the downloaded sdist in the development sandbox was refused, so the word list was extracted and the splitting written into `kb/ocr.py`; tests use a small built-in word list.
 
+## 40. Project N.O.M.A.D.: what overlaps, what we borrowed (2026-12-04)
+
+User: "Are we just rebuilding Project Nomad? And should I just use/copy that?" Read its source (commit 8dcb8ea, 2026-11-24, Apache-2.0) rather than articles about it.
+
+**Overlap is large.** NOMAD is an offline server (Debian/Ubuntu + Docker; Windows only via WSL2) with Kiwix, Ollama chat, Qdrant vector search, document upload, **ZIM embedding into its AI search** (batched, resumable), a model **relevance judge** that drops off-topic retrieved chunks (opt-in, fails open), a retrieval **evaluation harness** scoring each ranking stage, maps, Kolibri/Khan Academy and CyberChef. Articles saying its AI couldn't search Wikipedia are out of date.
+
+**Where Frank still differs:** runs on Windows from a USB drive with nothing installed; lexical full-text search, which indexes all of English Wikipedia (6.8M articles) on an ordinary PC, where embedding all of it is a very long job; cited answers with citation checks; held-out quality tests; autopilot; supervised online research; OCR for scanned magazines. Frank is one person's project, NOMAD has tens of thousands of stars and contributors: for maps, courses and a polished server, NOMAD is the better choice, and Frank shouldn't try to match it.
+
+**Borrowed now:**
+- Its curated Kiwix list: 12 text sources Frank's catalogue lacked (MedlinePlus, CDC, Ready.gov, NHS medicines, US military medicine, water, knots, Hundred Rabbits, CD3WD, woodworking, LibreTexts Medicine, simple-recipe sites), with exact Kiwix book names taken from NOMAD's download URLs (Kiwix isn't reachable from the development environment). Video collections left out.
+- **Starter references**: seven small, high-value ones are marked `essential`. Autopilot downloads them by itself, after gaps and before updates, smallest first, within the space rule (the user asked for Frank to decide what to download). About 4.5 GB in total; at most 4 downloads a night.
+- Research skips MedlinePlus and Ready.gov online once their ZIMs are in the library.
+
+**Ideas noted for later, not built** (no drift): a relevance judge on the passages given to the answer model, not only on research pages (NOMAD makes it opt-in and fail-open, which is the right default); scoring each retrieval stage separately in the quality report, to see whether reranking earns its cost. Both should be decided on the quality report's numbers.
+

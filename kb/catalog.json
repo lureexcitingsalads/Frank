@@ -1,5 +1,5 @@
 {
- "_about": "Known free sources Frank can suggest when tests show missing knowledge. 'installed' is a regex matched against installed pack names; 'kiwix' is a search term for library.kiwix.org; 'get' says where to download other sources. Keep in sync with CATALOG.md.",
+ "_about": "Known free sources Frank can suggest when tests show missing knowledge. 'installed' is a regex matched against installed pack names; 'kiwix' is a search term for library.kiwix.org; 'get' says where to download other sources. Keep in sync with CATALOG.md. 'book' is an exact Kiwix book name; 'essential' sources are small, high-value references autopilot downloads by itself when there's room (after closing gaps).",
  "sources": [
   {
    "id": "enwiki",
@@ -233,6 +233,145 @@
    "installed": "prepper|prepar|post-disaster|disaster|emergenc|survival|zimgit",
    "size": "varies",
    "topics": "emergency disaster power outage blackout water purify food storage preserve shelter heat cold generator first aid evacuation survival"
+  },
+  {
+   "id": "medlineplus",
+   "name": "MedlinePlus (US National Library of Medicine, offline)",
+   "kind": "kiwix",
+   "kiwix": "medlineplus.gov_en_all",
+   "book": "medlineplus.gov_en_all",
+   "installed": "^medlineplus",
+   "size": "1.8 GB",
+   "topics": "medical health symptom disease condition drug medicine medication side effect dose test surgery treatment injury first aid burn infection allergy",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "cdc-health",
+   "name": "CDC health information (offline)",
+   "kind": "kiwix",
+   "kiwix": "wwwnc.cdc.gov_en_all",
+   "book": "wwwnc.cdc.gov_en_all",
+   "installed": "^wwwnc\\.cdc",
+   "size": "170 MB",
+   "topics": "disease prevention infection outbreak vaccine travel health food water safety parasite rabies tick mosquito",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "readygov",
+   "name": "Ready.gov (US FEMA disaster planning, offline)",
+   "kind": "kiwix",
+   "kiwix": "www.ready.gov_en",
+   "book": "www.ready.gov_en",
+   "installed": "(^www\\.ready\\.gov|^ready)",
+   "size": "2.4 GB",
+   "topics": "emergency disaster plan kit flood hurricane tornado earthquake wildfire winter storm power outage evacuation shelter heat",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "zimgit-water",
+   "name": "Water Treatment Library",
+   "kind": "kiwix",
+   "kiwix": "zimgit-water_en",
+   "book": "zimgit-water_en",
+   "installed": "^zimgit-water",
+   "size": "20 MB",
+   "topics": "water purify purification filter boil disinfect chlorine bleach well rainwater storage drinking sanitation",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "zimgit-knots",
+   "name": "A Library of Knots",
+   "kind": "kiwix",
+   "kiwix": "zimgit-knots_en",
+   "book": "zimgit-knots_en",
+   "installed": "^zimgit-knots",
+   "size": "27 MB",
+   "topics": "knot tie rope hitch lashing bowline splice ladder suture",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "nhs-medicines",
+   "name": "NHS medicines A to Z (offline)",
+   "kind": "kiwix",
+   "kiwix": "nhs.uk_en_medicines",
+   "book": "nhs.uk_en_medicines",
+   "installed": "^nhs",
+   "size": "16 MB",
+   "topics": "medicine medication drug dose side effect ibuprofen paracetamol acetaminophen antibiotic pregnancy interaction",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "military-medicine",
+   "name": "US military medicine manuals (irp.fas.org)",
+   "kind": "kiwix",
+   "kiwix": "irp.fas.org_en_military-medicine",
+   "book": "irp.fas.org_en_military-medicine",
+   "installed": "^irp\\.fas",
+   "size": "62 MB",
+   "topics": "first aid field medicine wound bleeding tourniquet fracture splint casualty evacuation trauma combat medic",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)",
+   "essential": true
+  },
+  {
+   "id": "100r",
+   "name": "Hundred Rabbits: low-tech living field notes",
+   "kind": "kiwix",
+   "kiwix": "100r.co_en_all",
+   "book": "100r.co_en_all",
+   "installed": "^100r",
+   "size": "172 MB",
+   "topics": "off grid solar power battery boat sailing water food repair low tech minimal living",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)"
+  },
+  {
+   "id": "cd3wd",
+   "name": "CD3WD appropriate technology library",
+   "kind": "kiwix",
+   "kiwix": "cd3wdproject.org_en_all",
+   "book": "cd3wdproject.org_en_all",
+   "installed": "^cd3wd",
+   "size": "581 MB",
+   "topics": "appropriate technology farming agriculture water sanitation construction building village tools food production well pump",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)"
+  },
+  {
+   "id": "woodworking",
+   "name": "Woodworking Stack Exchange",
+   "kind": "kiwix",
+   "kiwix": "woodworking.stackexchange.com_en_all",
+   "book": "woodworking.stackexchange.com_en_all",
+   "installed": "^woodworking",
+   "size": "100 MB",
+   "topics": "wood woodworking joinery saw chisel plane finish glue lumber furniture router",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)"
+  },
+  {
+   "id": "libretexts-med",
+   "name": "LibreTexts Medicine (textbooks)",
+   "kind": "kiwix",
+   "kiwix": "libretexts.org_en_med",
+   "book": "libretexts.org_en_med",
+   "installed": "^libretexts",
+   "size": "1.1 GB",
+   "topics": "anatomy physiology nursing pharmacology medical textbook disease",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)"
+  },
+  {
+   "id": "foss-cooking",
+   "name": "FOSS Cooking and Based.Cooking (simple recipes)",
+   "kind": "kiwix",
+   "kiwix": "foss.cooking_en_all",
+   "book": "foss.cooking_en_all",
+   "installed": "^(foss\\.cooking|based\\.cooking)",
+   "size": "30 MB",
+   "topics": "recipe cook bake bread soup beans rice simple meal",
+   "credit": "listed in Project N.O.M.A.D.'s curated collections (Apache-2.0)"
   }
  ]
 }

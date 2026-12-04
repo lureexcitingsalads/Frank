@@ -416,7 +416,9 @@ class App:
         quiet = lambda line: log(line) if not self.builder.cancelled() else None
         got, retest = [], []
         for it in items:
-            why = (f"would help {len(it['questions'])} question(s)" if it["reason"] == "gap" else f"newer version ({it['date']})")
+            why = {"gap": f"would help {len(it['questions'])} question(s)",
+                   "starter": "a basic reference worth having offline",
+                   "update": f"newer version ({it['date']})"}[it["reason"]]
             log(f"Downloading {it['file']} ({it['size'] / autopilot.GB:.2f} GB): {why}")
             try:
                 path = autopilot.download(it, zims, quiet, should_stop=self.builder.cancelled)

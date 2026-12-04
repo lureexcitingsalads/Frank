@@ -129,6 +129,30 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([i["file"] for i in items], ["ham.stackexchange.com_en_all_2026-10.zim"])
         self.assertTrue(any("name=ham.stackexchange.com_en_all" in u for u, _ in web.requests))
 
+    def test_starter_references_come_after_gaps_by_exact_book_name(self):
+        cat = dict(CATALOG_XML, **{"zimgit-water_en": "<feed>" + entry("zimgit-water_en_2024-08.zim", 20 << 20) + "</feed>",
+                                   "zimgit-knots_en": "<feed>" + entry("zimgit-knots_en_2024-08.zim", 27 << 20) + "</feed>"})
+        web = FakeKiwix(catalog=cat)
+        src = CATALOG + [{"id": "w", "name": "Water", "kiwix": "zimgit-water_en", "book": "zimgit-water_en",
+                          "installed": "^zimgit-water", "essential": True},
+                         {"id": "k", "name": "Knots", "kiwix": "zimgit-knots_en", "book": "zimgit-knots_en",
+                          "installed": "^zimgit-knots", "essential": True}]
+        items = autopilot.plan(self.report(("ham", 1)), src, ["zimgit-knots"], [self.zims], budget=10 * GB,
+                               opener=web, log=lambda *_: None)
+        self.assertEqual([(i["file"], i["reason"]) for i in items],
+                         [("ham.stackexchange.com_en_all_2026-10.zim", "gap"), ("zimgit-water_en_2024-08.zim", "starter")])
+        self.assertTrue(any("name=zimgit-water_en" in u for u, _ in web.requests))
+        self.assertFalse(any("q=zimgit" in u for u, _ in web.requests))  # exact names, no guessing
+
+    def test_shipped_catalogue_starters_have_exact_book_names(self):
+        import json
+        cat = json.loads((Path(autopilot.__file__).parent / "catalog.json").read_text(encoding="utf-8"))["sources"]
+        starters = [c for c in cat if c.get("essential")]
+        self.assertGreaterEqual(len(starters), 5)
+        for c in starters:
+            self.assertRegex(c["book"], r"^[a-z0-9.\-]+_en(_[a-z0-9\-]+)?$")
+            self.assertTrue(c["installed"] and c["topics"])
+
     def test_nothing_when_no_space(self):
         self.assertEqual(autopilot.plan(self.report(("ham", 5)), CATALOG, [], [self.zims], budget=0,
                                         opener=FakeKiwix(), log=lambda *_: None), [])

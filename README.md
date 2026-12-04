@@ -167,6 +167,9 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
   help per gigabyte first, plus newer versions of ZIMs you already have. Pictures if
   there's room, smaller versions if not. It never uses the last 20 GB or 10% of the drive
   (whichever is more), and takes at most four downloads a night.
+- When there's room after that, it fetches a few small **starter references** worth having
+  before anyone asks: MedlinePlus, CDC, Ready.gov, water treatment, knots, NHS medicines, US
+  military medicine manuals (★ in [CATALOG.md](CATALOG.md); list adapted from Project N.O.M.A.D.).
 - Each download is checked against Kiwix's published SHA-256 before it's used; a partial
   download resumes the next night.
 - After building, Frank re-asks the questions that wanted that source and records whether

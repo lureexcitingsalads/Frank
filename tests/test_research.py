@@ -149,6 +149,9 @@ class ResearchTests(unittest.TestCase):
                      {"name": "wikibooks-sample", "source_file": "wikibooks_en_all_maxi_2026-09.zim", "docs": 200}]
         self.assertEqual(research.offline_copies(installed), {"en.wikipedia.org": "enwiki"})
         self.assertEqual(research.offline_copies(installed[1:]), {})  # WikiMed isn't all of Wikipedia
+        self.assertEqual(research.offline_copies([{"name": "medlineplus.gov", "docs": 9000,
+                                                   "source_file": "medlineplus.gov_en_all_2025-01.zim"}]),
+                         {"medlineplus.gov": "medlineplus.gov"})
         wiki = {"name": "Wikipedia", "kind": "mediawiki", "hosts": ["en.wikipedia.org"]}
         research.add("How do I remove a tick?")
         web = self.web()

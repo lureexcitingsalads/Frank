@@ -531,6 +531,8 @@ def last_run() -> dict | None:
 OFFLINE_COPIES = {
     "en.wikipedia.org": (r"^(enwiki-.*pages-articles|wikipedia_en_all_)", 1_000_000),
     "en.wikibooks.org": (r"^(enwikibooks-.*pages-articles|wikibooks_en_all_)", 1_000),
+    "medlineplus.gov": (r"^medlineplus\.gov_en_all", 500),
+    "www.ready.gov": (r"^www\.ready\.gov_en", 100),
 }
 
 

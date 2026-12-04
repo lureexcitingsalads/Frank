@@ -148,6 +148,30 @@ This is reference only. It's no substitute for medical advice, and in an emergen
 
 ---
 
+## Sources from Project N.O.M.A.D.'s curated list (2026-12-04)
+
+[Project N.O.M.A.D.](https://github.com/Crosstalk-Solutions/project-nomad) (Apache-2.0) keeps a curated list of
+Kiwix ZIMs by category. These text sources from it were missing here; they're in `kb/catalog.json` with their
+exact Kiwix book names. ★ = a **starter**: autopilot downloads it by itself when there's room, after closing gaps.
+Video collections (Canadian Prepper, TED, Learning Self-Reliance) are left out because Frank can't search video.
+
+| Source | Kiwix book | Size |
+|---|---|---|
+| ★ MedlinePlus (US National Library of Medicine) | `medlineplus.gov_en_all` | 1.8 GB |
+| ★ CDC health information | `wwwnc.cdc.gov_en_all` | 170 MB |
+| ★ Ready.gov (FEMA disaster planning) | `www.ready.gov_en` | 2.4 GB |
+| ★ Water Treatment Library | `zimgit-water_en` | 20 MB |
+| ★ A Library of Knots | `zimgit-knots_en` | 27 MB |
+| ★ NHS medicines A to Z | `nhs.uk_en_medicines` | 16 MB |
+| ★ US military medicine manuals | `irp.fas.org_en_military-medicine` | 62 MB |
+| Hundred Rabbits (low-tech living) | `100r.co_en_all` | 172 MB |
+| CD3WD appropriate technology | `cd3wdproject.org_en_all` | 581 MB |
+| Woodworking Stack Exchange | `woodworking.stackexchange.com_en_all` | 100 MB |
+| LibreTexts Medicine | `libretexts.org_en_med` | 1.1 GB |
+| FOSS Cooking / Based.Cooking | `foss.cooking_en_all`, `based.cooking_en_all` | 30 MB |
+
+With MedlinePlus or Ready.gov offline, research stops searching those sites online.
+
 ## Suggested starting library (~60–100 GB)
 
 1. English Wikipedia (base)

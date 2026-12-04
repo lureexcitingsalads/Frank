@@ -145,19 +145,30 @@ def plan(report: dict | None, catalog: list[dict], installed_names: list[str], r
     for s in (report or {}).get("suggestions", []):
         src = by_id.get(s["id"])
         if src and src.get("kiwix") and not any(re.search(src.get("installed", "^$"), n) for n in installed_names):
-            wanted.append({"reason": "gap", "query": src["kiwix"], "source": src["name"],
+            wanted.append({"reason": "gap", "query": src["kiwix"], "book": src.get("book"), "source": src["name"],
                            "questions": s["questions"]})
+    # 1b. starters: small, high-value references (water, first aid, medicines, disaster planning)
+    #     worth having before anyone asks; after gaps, smallest first
+    gap_ids = {w["source"] for w in wanted}
+    for src in catalog:
+        if (src.get("essential") and src.get("book") and src["name"] not in gap_ids
+                and not any(re.search(src.get("installed", "^$"), n) for n in installed_names)):
+            wanted.append({"reason": "starter", "query": src["kiwix"], "book": src["book"], "source": src["name"],
+                           "questions": []})
     # 2. updates: a newer version of a ZIM you already have
     have = local_zims(roots)
     chosen, spent, out = set(), 0, []
     candidates = []
     for w in wanted:
         try:
-            found = kiwix_entries(w["query"], opener)
-            # Kiwix's word search may not match a name like "ham.stackexchange"; its book names are exact
-            for book in (f"{w['query']}.com_en_all", f"{w['query']}_en_all"):
-                if not pick_entry(found, w["query"], 1 << 62):
-                    found += kiwix_entries(opener=opener, name=book)
+            if w.get("book"):  # an exact Kiwix book name: no guessing
+                found = kiwix_entries(opener=opener, name=w["book"])
+            else:
+                found = kiwix_entries(w["query"], opener)
+                # Kiwix's word search may not match a name like "ham.stackexchange"; its book names are exact
+                for book in (f"{w['query']}.com_en_all", f"{w['query']}_en_all"):
+                    if not pick_entry(found, w["query"], 1 << 62):
+                        found += kiwix_entries(opener=opener, name=book)
         except Exception as exc:
             log(f"  catalogue lookup for {w['source']} failed: {type(exc).__name__}: {exc}")
             continue
@@ -183,8 +194,9 @@ def plan(report: dict | None, catalog: list[dict], installed_names: list[str], r
         if newest and newest["date"] > cur["date"]:
             candidates.append({**newest, "reason": "update", "query": query, "source": newest["title"] or name,
                                "questions": [], "replaces": str(cur["path"])})
-    # gaps first, most questions per GB; then updates, smallest first
-    candidates.sort(key=lambda c: (c["reason"] != "gap", -len(c["questions"]) / max(c["size"] / GB, 0.05), c["size"]))
+    # gaps first, most questions per GB; then starter references, then updates, each smallest first
+    order = {"gap": 0, "starter": 1, "update": 2}
+    candidates.sort(key=lambda c: (order[c["reason"]], -len(c["questions"]) / max(c["size"] / GB, 0.05), c["size"]))
     for c in candidates:
         if c["file"] in chosen or spent + c["size"] > budget or len(out) == MAX_PER_NIGHT:
             continue
