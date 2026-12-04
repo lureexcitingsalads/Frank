@@ -42,6 +42,16 @@ def save(data: dict) -> None:
         os.replace(tmp, FILE)
 
 
+def update(**changes) -> None:
+    """Change some settings without losing a change another thread saves at the same moment."""
+    with _lock:
+        data = load()
+        data.update(changes)
+        tmp = FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        os.replace(tmp, FILE)
+
+
 def _hash(password: str, salt: bytes) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000).hex()
 

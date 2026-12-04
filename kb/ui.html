@@ -721,6 +721,14 @@ function autopilotHtml(lib) {
     <div class="hint">Each night (1–6 a.m.) Frank builds anything new in your folders, downloads the Kiwix sources your latest quality report says would help most per gigabyte (plus newer versions of ZIMs you have), checks each download against Kiwix's checksum, builds it, and re-asks the questions that wanted it. It never deletes your files.</div>
     <div class="meta" style="margin-top:6px">Library drive: ${gb(a.space.free)} free · ${gb(a.space.reserve)} always kept spare · up to <b>${gb(a.space.budget)}</b> for downloads</div>
     <div class="field">${job ? `<span class="hint"><b>Working…</b> ${esc(job.progress || "")}</span>` : `<button class="btn" data-act="autopilot-run">Run now</button>`}</div>`;
+  if (a.missed)
+    h += `<div class="card warn" style="margin-top:8px"><b>Autopilot didn't run last night.</b> Frank has to be open and the PC awake at some point between 1 and 6 a.m. Check Windows power settings (Sleep: Never when plugged in), or press Run now.</div>`;
+  if (a.last_run)
+    h += `<div style="margin-top:8px" class="${a.last_run.ok ? "" : "warn"}"><b>Last run</b> ${esc(a.last_run.time)}${a.last_run.automatic ? " (overnight)" : ""}: ${esc(a.last_run.message)}</div>
+      <details><summary class="hint" style="cursor:pointer">Log</summary><div class="logbox">${esc(a.last_run.lines.join("\n"))}</div>
+      <button class="btn" data-act="autopilot-copylog">Copy log</button></details>`;
+  else if (a.on)
+    h += `<div class="hint" style="margin-top:8px">Hasn't run yet. First run: tonight between 1 and 6 a.m., or press Run now.</div>`;
   if (a.superseded.length)
     h += `<div class="hint" style="margin-top:8px"><b>Old versions you can delete</b> (a newer copy is downloaded):</div><div class="list">` + a.superseded.map(o =>
       `<div class="row"><div class="grow"><div class="name">${esc(o.name)}</div><div class="meta">${gb(o.size)} · newer: ${esc(o.newer)}</div></div>
@@ -1099,6 +1107,8 @@ libview.addEventListener("click", e => {
   if (act === "autopilot-delete") return confirm(`Delete ${b.dataset.name}? A newer copy is already downloaded.`) &&
     fetch("/api/autopilot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete_old", file: b.dataset.file }) })
       .then(r => r.json()).then(d => { if (d.error) toast(d.error); pollLibrary(); });
+  if (act === "autopilot-copylog") return fetch("/api/autopilot").then(r => r.json()).then(d =>
+    copyText(d.last_run ? `Autopilot ${d.last_run.time}: ${d.last_run.message}\n` + d.last_run.lines.join("\n") : "Autopilot hasn't run yet."));
   if (act === "research-copylog") return fetch("/api/research").then(r => r.json()).then(d =>
     copyText(d.last_run ? `Research ${d.last_run.time}: ${d.last_run.message}\n` + d.last_run.lines.join("\n") : "No research run yet."));
   if (act === "research-run") { b.disabled = true; return researchAction({ action: "run" }); }

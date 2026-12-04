@@ -290,6 +290,23 @@ def due_tonight(now: time.struct_time | None = None) -> bool:
 
 
 def mark_ran_tonight(now: time.struct_time | None = None) -> None:
+    settings.update(autopilot_last_night=time.strftime("%Y-%m-%d", now or time.localtime()))
+
+
+def save_last_run(entry: dict) -> None:
+    _save("last-run.json", entry)
+
+
+def last_run() -> dict | None:
+    return _load("last-run.json", None)
+
+
+def missed_last_night(now: time.struct_time | None = None) -> bool:
+    """On, past 6 a.m., and no run recorded for last night: Frank was closed or the PC asleep."""
+    now = now or time.localtime()
     data = settings.load()
-    data["autopilot_last_night"] = time.strftime("%Y-%m-%d", now or time.localtime())
-    settings.save(data)
+    if not data.get("autopilot") or now.tm_hour < 6:
+        return False
+    since = data.get("autopilot_on_since", "")
+    today = time.strftime("%Y-%m-%d", now)
+    return since < today and data.get("autopilot_last_night") != today

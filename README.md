@@ -173,17 +173,27 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
   they now pass ("What autopilot did").
 - **It never deletes your files.** Old versions that a newer download replaced are listed
   with their size and a Delete button.
+- Every run, including one with nothing to do, shows under **Last run** with its log
+  (**Copy log**). If autopilot is on and no run happened last night, the card says so: Frank
+  has to be open and the PC awake at some point between 1 and 6 a.m.
+- Without a quality report Frank doesn't know what it's missing, so it only builds and
+  updates. Run the quality tests once to give it a list of gaps.
 
 ### Research: filling gaps while you're online
 
 **🔎 Research** lets Frank look up questions it couldn't answer on a short list of
-reputable sites (MedlinePlus, Government of Canada Get Prepared, the Canadian Red Cross,
-Ready.gov, the National Center for Home Food Preservation, Wikipedia, Wikibooks).
+reputable sites (MedlinePlus, the Canadian Red Cross, Ready.gov, the National Center for
+Home Food Preservation, Wikipedia, Wikibooks). Sites whose robots.txt asks robots to stay
+away (the American Red Cross, Government of Canada Get Prepared) aren't used.
 
 - Add a question, or tick **Research overnight**: then questions you mark 👎, or that found
   no sources, are queued and researched between 1 and 5 a.m. while the PC is online.
   **Research now** does it straight away.
-- Only each question's topic words are sent to those sites. Frank follows robots.txt, reads
+- When a model is installed, it does two jobs on your PC: it turns the question into one or two
+  short search phrases ("water purification"), and it reads the best passage of each page
+  found and says whether it actually helps, with a short reason shown in the log. Without a
+  model, keyword rules do both, less well (they can't tell "without a filter" from "filter").
+- Only those short topic phrases are sent to those sites. Frank follows robots.txt, reads
   only those sites over HTTPS, and keeps each page's text exactly as the site wrote it.
 - **Nothing is used until you keep it.** Found pages wait on the Research page with the
   passage that matched; open the page, then **Keep** or **Discard**. Kept pages become the

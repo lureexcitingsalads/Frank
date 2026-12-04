@@ -195,6 +195,20 @@ class HousekeepingTests(unittest.TestCase):
             self.assertFalse(autopilot.due_tonight(night))
 
 
+class MissedNightTests(unittest.TestCase):
+    def test_warns_only_when_on_since_before_last_night_and_no_run(self):
+        morning = time.strptime("2026-12-05 08:00", "%Y-%m-%d %H:%M")
+        cases = [({"autopilot": True, "autopilot_on_since": "2026-12-04"}, True),
+                 ({"autopilot": True, "autopilot_on_since": "2026-12-04", "autopilot_last_night": "2026-12-05"}, False),
+                 ({"autopilot": True, "autopilot_on_since": "2026-12-05"}, False),  # turned on this morning
+                 ({"autopilot_on_since": "2026-12-01"}, False)]
+        for data, want in cases:
+            with patch("kb.autopilot.settings.load", return_value=data):
+                self.assertEqual(autopilot.missed_last_night(morning), want, data)
+        with patch("kb.autopilot.settings.load", return_value=cases[0][0]):
+            self.assertFalse(autopilot.missed_last_night(time.strptime("2026-12-05 03:00", "%Y-%m-%d %H:%M")))
+
+
 class BuilderTests(unittest.TestCase):
     def test_follow_up_work_does_not_stop_the_automatic_task(self):
         from kb import library

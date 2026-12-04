@@ -1242,3 +1242,22 @@ User: "OCR would be good to add if that's easily possible", plus a large Popular
 - Not done: OCR of scanned PDFs **inside ZIMs**. Collections can hold thousands, and ZIM builds run in a worker pool where hours of OCR would hide behind a progress bar. They're still counted in the build log. Folders are the place for scans.
 - Speed measured here: 0.6 s for a simple synthetic page. Dense magazine pages will be slower, estimated 1–3 s. A collection of hundreds of issues is a multi-night job; the cache makes that safe. Accuracy on real magazine scans (ads, captions, sidebars) is untested: check the first build's citations.
 
+## 37. First overnight run: research worked, autopilot left no trace (2026-12-04)
+
+User: "I don't think autopilot ran", and the Popular Mechanics PDFs weren't imported. Research did run (log at 01:20), so Frank was open and the PC awake.
+
+**Autopilot.** It can't be determined from here whether it ran. Its history recorded only downloads, failures and retests, so a run that found nothing to download looks the same as no run. The PDFs not being built means either the folder wasn't found as a new `packs-src` folder, or autopilot didn't run.
+- Every run now writes **Last run** (time, outcome, full log, Copy log) and a "ran" history line, including "nothing to download". Empty nights say why: with no quality report there's no gap list.
+- If autopilot is on and no run is recorded for last night, the card says so ("Frank has to be open and the PC awake between 1 and 6 a.m.").
+- The clock no longer waits for an idle builder before starting the night's work. It queues behind running builds instead; one long build used to be able to silently skip a whole night.
+- Settings flags are now written with `settings.update()` (read, change and write under one lock). A thread saving a stale copy could otherwise undo "autopilot on". There's no evidence this happened; it was cheap to rule out.
+
+**Research.** The log showed four failure modes:
+1. Get Prepared's robots.txt blocks its hazards index. Removed, like the American Red Cross.
+2. Negation: "without a filter" searched "filter" (found *Ceramic water filter*); "no cell service or internet" found *History of the internet*.
+3. "safely can low-acid vegetables" dropped "can" as a stop word.
+4. Good pages rejected: Red Cross and Ready.gov *Power Outages*, and Ready.gov *Water*. They don't use the question's words.
+
+Keyword fixes: words after without/no are dropped; "can" after I/to/safely/you/we becomes "canning"; keep/prevent/stop/avoid don't count as topic words. The structural fix is the step noted in §34: **the local model writes 1–2 encyclopedia-style search phrases, then judges the best two passages of each candidate page** ("helps": true/false plus a short reason, shown in the log). Keywords now only rule out pages that never mention the topic (below 50%); the model decides the rest. Without a model, or if it stops answering, the old keyword rule applies and the log says so. Only the model's short phrases, filtered to plain words, leave the PC.
+- Tested with a fake model. **Not tested with qwen3 itself** (no Ollama in the development environment): the first real run's log ("skipped (model: …)" and "found: …: reason") is the check.
+

@@ -261,9 +261,16 @@ class App:
         return self.builder.enqueue_task("eval:compare", "Compare search settings", job)
 
     # -- research ---------------------------------------------------------------------
+    def _local_ask(self):
+        """The local model as ask(prompt) -> text for research, or None if there's no model."""
+        if not any("embed" not in m["name"] for m in (ollama_api.models(self.url) or [])):
+            return None
+        sys_msg = {"role": "system", "content": "You help an offline reference app. Reply only with JSON."}
+        return lambda prompt: router._chat_json([sys_msg, {"role": "user", "content": prompt}], self.model, self.url)
+
     def start_research(self, automatic: bool = False) -> bool:
         def job(log):
-            ok, msg = research.run(log)
+            ok, msg = research.run(log, ask=self._local_ask())
             return ok, msg
         return self.builder.enqueue_task("task:research", "Research online" + (" (overnight)" if automatic else ""),
                                          job, yields=automatic)
@@ -297,9 +304,7 @@ class App:
     def research_action(self, req: dict) -> tuple[dict, int]:
         action = req.get("action")
         if action == "set_overnight":
-            data = settings.load()
-            data["research_overnight"] = bool(req.get("on"))
-            settings.save(data)
+            settings.update(research_overnight=bool(req.get("on")))
             return {"ok": True}, 200
         if action == "add":
             return {"ok": research.add(str(req.get("q", "")))}, 200
@@ -329,14 +334,16 @@ class App:
         return {"error": "unknown action"}, 400
 
     def _research_clock(self) -> None:
-        """Overnight work: check every ten minutes; research and autopilot each run once a night."""
+        """Overnight work: check every ten minutes; research and autopilot each run once a night.
+        They join the build queue rather than wait for it to be empty: waiting for an idle builder
+        meant one long build could silently skip a whole night."""
         while True:
             time.sleep(600)
             try:
-                if autopilot.due_tonight() and not self._builds_running():
+                if autopilot.due_tonight():
                     autopilot.mark_ran_tonight()
                     self.start_autopilot(automatic=True)
-                if research.due_tonight() and not self._builds_running():
+                if research.due_tonight():
                     research.mark_ran_tonight()
                     self.start_research(automatic=True)
             except Exception as e:  # never let the clock thread die
@@ -348,7 +355,26 @@ class App:
 
     def start_autopilot(self, automatic: bool = False) -> bool:
         def job(log):
-            return self._autopilot_night(log)
+            # Every run leaves a record, including "nothing to do": a quiet night used to leave
+            # no trace at all, which looks exactly like a night it didn't run.
+            lines: list[str] = []
+            started = time.strftime("%Y-%m-%d %H:%M")
+
+            def logged(line):
+                lines.append(str(line))
+                log(line)
+            ok, msg = False, "Stopped before finishing."
+            try:
+                ok, msg = self._autopilot_night(logged)
+                return ok, msg
+            except Exception as e:
+                msg = f"Failed: {type(e).__name__}: {e}"
+                raise
+            finally:
+                autopilot.save_last_run({"time": started, "ok": ok, "message": msg, "lines": lines[-300:],
+                                         "automatic": automatic})
+                autopilot.record({"action": "ran" if ok else "stopped", "detail": msg,
+                                  "reason": "overnight" if automatic else "Run now"})
         return self.builder.enqueue_task("task:autopilot", "Autopilot" + (" (overnight)" if automatic else ""),
                                          job, yields=automatic)
 
@@ -384,7 +410,9 @@ class App:
         else:
             items = autopilot.plan(report, catalog, [p["name"] for p in state["packs"]], roots, space["budget"], log=log)
         if not items:
-            log("Nothing to download tonight.")
+            log("Nothing to download tonight." + ("" if report else
+                " There's no quality report yet, so Frank doesn't know what it's missing: run the quality "
+                "tests once (Setup → Quality) and autopilot can fill the gaps they find."))
         quiet = lambda line: log(line) if not self.builder.cancelled() else None
         got, retest = [], []
         for it in items:
@@ -417,21 +445,22 @@ class App:
                                   "questions": [x["q"] for x in r["results"]]})
                 return True, f"{s_['passed']} of {s_['tests']} gap question(s) now pass"
             self.builder.enqueue_task("task:autopilot-retest", "Autopilot: re-ask the gap questions", check, yields=True)
-        return True, (f"Downloaded {len(got)} of {len(items)}; {len(new)} new build(s) queued" if items or new
-                      else "Nothing to do tonight")
+        parts = ([f"downloaded {len(got)} of {len(items)}"] if items else ["nothing to download"]) + \
+                ([f"{len(new)} new build(s) queued"] if new else [])
+        return True, "; ".join(parts).capitalize()
 
     def autopilot_state(self) -> dict:
         roots = self._library_roots()
         zims = roots[1] if len(roots) > 1 else roots[0]
         return {"on": bool(settings.load().get("autopilot")), "space": autopilot.disk(zims),
+                "last_run": autopilot.last_run(), "missed": autopilot.missed_last_night(),
                 "history": autopilot.history()[:20], "superseded": autopilot.superseded(roots)}
 
     def autopilot_action(self, req: dict) -> tuple[dict, int]:
         action = req.get("action")
         if action == "set":
-            data = settings.load()
-            data["autopilot"] = bool(req.get("on"))
-            settings.save(data)
+            on = bool(req.get("on"))
+            settings.update(autopilot=on, **({"autopilot_on_since": time.strftime("%Y-%m-%d")} if on else {}))
             return {"ok": True}, 200
         if action == "run":
             return {"queued": self.start_autopilot()}, 200

@@ -100,6 +100,48 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(research.key_words("How do I remove a tick safely from my child?"),
                          ["remove", "tick", "safely", "child"])
 
+    def test_words_after_without_or_no_are_not_searched(self):
+        self.assertEqual(research.key_words("How do I purify water without a filter?"), ["purify", "water"])
+        self.assertEqual(research.key_words("How do I communicate with no cell service or internet?"),
+                         ["communicate"])
+
+    def test_can_as_a_verb_means_canning(self):
+        self.assertIn("canning", research.key_words("How do I safely can low-acid vegetables?"))
+        self.assertNotIn("canning", research.key_words("Can I eat wild mushrooms?"))
+        self.assertNotIn("canning", research.key_words("What can I use instead of bleach?"))
+
+    def test_local_model_writes_the_search_and_judges_each_page(self):
+        research.add("How do I get a tick off my kid?")
+        prompts = []
+
+        def ask(prompt):
+            prompts.append(prompt)
+            if "search phrases" in prompt:
+                return '{"searches": ["tick removal", "Tick bite (first aid)!"]}'
+            helps = "tweezers" in prompt
+            return '{"helps": %s, "reason": "%s"}' % ("true" if helps else "false",
+                                                       "explains removal" if helps else "about a film")
+        web = self.web()
+        ok, _ = research.run(log=lambda *_: None, opener=web, ask=ask)
+        self.assertTrue(ok)
+        lines = "\n".join(research.last_run()["lines"])
+        self.assertIn("sending only: tick removal | tick bite first aid", lines)
+        self.assertIn("found: Tick bites (Ready): explains removal", lines)
+        self.assertIn("skipped (model: about a film): Tick, Tick... Boom! (film)", lines)
+        self.assertNotIn("Floods", lines)  # never mentions ticks: not even shown to the model
+        self.assertFalse(any("kid" in u for u in web.requested))  # the question itself never leaves the PC
+        self.assertIn("kid", prompts[0])  # the local model does see the question: it runs on this PC
+
+    def test_falls_back_to_keywords_when_the_model_fails(self):
+        research.add("How do I remove a tick?")
+
+        def ask(prompt):
+            raise OSError("connection refused")
+        research.run(log=lambda *_: None, opener=self.web(), ask=ask)
+        lines = "\n".join(research.last_run()["lines"])
+        self.assertIn("using keyword rules instead", lines)
+        self.assertIn("found: Tick bites (Ready)", lines)
+
     def test_manner_words_do_not_count_toward_relevance(self):
         words = research.key_words("How do I remove a tick safely?")
         self.assertEqual(research.topic_words(words), ["remove", "tick"])

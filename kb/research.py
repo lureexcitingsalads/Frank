@@ -41,14 +41,12 @@ MIN_CHARS = 300
 SITES = [
     {"name": "MedlinePlus (US National Library of Medicine)", "kind": "medlineplus",
      "hosts": ["wsearch.nlm.nih.gov", "medlineplus.gov"]},
-    {"name": "Government of Canada: Get Prepared", "kind": "index", "hosts": ["www.getprepared.gc.ca"],
-     "start": ["https://www.getprepared.gc.ca/cnt/hzd/index-en.aspx"]},
     {"name": "Canadian Red Cross", "kind": "index", "hosts": ["www.redcross.ca"],
      "start": ["https://www.redcross.ca/how-we-help/emergencies-and-disasters-in-canada/types-of-emergencies"]},
     {"name": "Ready.gov (US FEMA)", "kind": "index", "hosts": ["www.ready.gov"],
      "start": ["https://www.ready.gov/be-informed", "https://www.ready.gov/kit"]},
-    # American Red Cross (redcross.org) removed 2026-12-04: its robots.txt disallows the
-    # preparedness pages, so Frank could never read them.
+    # Removed 2026-12-04 because their robots.txt disallows the pages Frank would read:
+    # American Red Cross (redcross.org) and Government of Canada Get Prepared (getprepared.gc.ca).
     {"name": "National Center for Home Food Preservation", "kind": "index", "hosts": ["nchfp.uga.edu"],
      "start": ["https://nchfp.uga.edu/"]},
     {"name": "Wikipedia", "kind": "mediawiki", "hosts": ["en.wikipedia.org"]},
@@ -91,11 +89,29 @@ def _save(name: str, data) -> None:
     tmp.replace(p)
 
 
+_NEGATE = {"without", "no", "non", "not", "never"}
+_PRONOUN = {"i", "you", "we", "they", "he", "she", "it"}
+
+
 def key_words(question: str) -> list[str]:
-    """The words that leave the PC: the question's topic words, without the small words around them."""
-    words = []
-    for w in _WORD.findall(question.lower()):
-        w = w.strip("'-")
+    """The words that leave the PC: the question's topic words, without the small words around them.
+
+    Words after "without"/"no" are left out: searching "purify water filter" for "without a filter"
+    finds pages about filters. "Can" used as a verb ("how do I safely can beans") becomes "canning".
+    """
+    tokens = [w.strip("'-") for w in _WORD.findall(question.lower())]
+    words, negated = [], False
+    for i, w in enumerate(tokens):
+        if w in _NEGATE:
+            negated = True
+            continue
+        if negated:
+            if w in ("a", "an", "any", "or", "and") or (w not in _STOP and len(w) > 2):
+                continue  # still inside "no cell service or internet"
+            negated = False
+        if w == "can" and i > 0 and tokens[i - 1] in ("i", "to", "safely", "you", "we") \
+                and (i + 1 == len(tokens) or tokens[i + 1] not in _PRONOUN):
+            w = "canning"
         if len(w) > 2 and w not in _STOP and w not in words:
             words.append(w)
     return words[:8]
@@ -417,7 +433,8 @@ def _paragraphs(text: str) -> list[str]:
     return [p.strip() for p in re.split(r"\n+", text) if len(p.strip()) > 60] or [text]
 
 
-_MANNER = {"safely", "safe", "properly", "correctly", "quickly", "easily", "best", "fast", "home",
+_MANNER = {"safely", "safe", "properly", "correctly", "quickly", "easily", "best", "fast", "home", "keep",
+           "prevent", "stop", "avoid",
            "really", "actually", "exactly", "right", "good", "possible"}
 
 
@@ -464,12 +481,53 @@ def add_page(url: str, opener=None) -> dict:
     return _store(f"page you added: {page['title']}", key_words(page["title"]), page)
 
 
+# -- the local model's help (optional) ---------------------------------------------------
+# Keyword rules can't read "without a filter" or know that a page titled "Power Outages" answers
+# "keep a house from freezing". The local model can: it writes the search phrases, then reads the
+# best passage of each page found and says whether it helps. It runs on this PC; only the short
+# topic phrases it writes are sent to the research sites.
+
+def _json_obj(raw: str) -> dict:
+    m = re.search(r"\{.*\}", raw or "", re.S)
+    try:
+        return json.loads(m.group(0)) if m else {}
+    except ValueError:
+        return {}
+
+
+def search_phrases(question: str, ask) -> list[str]:
+    """Up to 2 short encyclopedia-style search phrases for the question's topic, from the model."""
+    raw = ask("Write search phrases for looking up this question in an encyclopedia or a government "
+              "safety website. Use the standard name of the topic (for example \"water purification\", "
+              "\"home canning\", \"frozen pipes\"), 1 to 4 words each, no personal details. "
+              'Reply only with JSON like {"searches": ["...", "..."]}.\n\nQuestion: ' + question)
+    out = []
+    for p in _json_obj(raw).get("searches") or []:
+        p = " ".join(re.sub(r"[^a-z0-9 -]", " ", str(p).lower()).split())
+        if p and len(p) <= 40 and 1 <= len(p.split()) <= 4 and key_words(p) and p not in out:
+            out.append(p)
+    return out[:2]
+
+
+def judge(question: str, page: dict, words: list[str], ask) -> tuple[bool, str]:
+    """Does the page's best passage give practical help with the question? Asked of the model."""
+    paras = sorted(_paragraphs(page["text"]), key=lambda p: -share(topic_words(words), p))[:2]
+    passage = "\n\n".join(paras)[:1600]
+    raw = ask(f"Question: {question}\n\nPassage from \"{page['title']}\" ({page['site']}):\n{passage}\n\n"
+              "Does this passage give practical information that helps answer the question? A passage "
+              "on a related but different topic (history, a news event, a product) does not count. "
+              'Reply only with JSON like {"helps": true, "reason": "under 12 words"}.')
+    got = _json_obj(raw)
+    return got.get("helps") is True, " ".join(str(got.get("reason", "")).split())[:120]
+
+
 def last_run() -> dict | None:
     return _load("last-run.json", None)
 
 
-def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None) -> tuple[bool, str]:
-    """Research the first questions in the queue, keeping a log the Research page shows."""
+def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, ask=None) -> tuple[bool, str]:
+    """Research the first questions in the queue, keeping a log the Research page shows.
+    ``ask(prompt) -> str``: the local model, if there is one (see search_phrases and judge)."""
     lines: list[str] = []
 
     def logged(line):
@@ -477,14 +535,14 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None) -
         log(line)
     ok, msg = False, "Stopped before finishing."
     try:
-        ok, msg = _run(logged, max_questions, per_question, opener)
+        ok, msg = _run(logged, max_questions, per_question, opener, ask)
         return ok, msg
     finally:
         _save("last-run.json", {"time": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "message": msg,
                                 "lines": lines[-300:]})
 
 
-def _run(log, max_questions: int, per_question: int, opener) -> tuple[bool, str]:
+def _run(log, max_questions: int, per_question: int, opener, ask=None) -> tuple[bool, str]:
     todo = queue()[:max_questions]
     if not todo:
         return True, "Nothing in the research queue."
@@ -494,32 +552,56 @@ def _run(log, max_questions: int, per_question: int, opener) -> tuple[bool, str]
     found_total, reached = 0, False
     for i, item in enumerate(todo, 1):
         q = item["q"]
-        words = key_words(q)
-        log(f"[{i}/{len(todo)}] {q}  (sending only: {' '.join(words)})")
+        phrases = []
+        if ask:
+            try:
+                phrases = search_phrases(q, ask)
+            except Exception as e:
+                log(f"(the local model isn't answering: {type(e).__name__}; using keyword rules instead)")
+                ask = None
+        searches = [key_words(p) for p in phrases] or [key_words(q)]
+        log(f"[{i}/{len(todo)}] {q}  (sending only: {' | '.join(' '.join(w) for w in searches)})")
         pages = []
         for site in site_list:
             search = SEARCHERS.get(site.get("kind"))
             if not search:
                 continue
-            try:
-                got = search(site, words, f, log)
-                reached = True
-            except Exception as e:
-                log(f"    {site['name']}: {type(e).__name__}: {e}")
-                continue
-            pages += [p for p in got if p["url"] not in seen]
+            for words in searches:
+                try:
+                    got = search(site, words, f, log)
+                    reached = True
+                except Exception as e:
+                    log(f"    {site['name']}: {type(e).__name__}: {e}")
+                    break
+                pages += [p for p in got if p["url"] not in seen and all(p["url"] != x["url"] for x in pages)]
+        best = lambda p: max(searches, key=lambda w: relevance(w, p["text"]))
+        score = lambda p: relevance(best(p), p["text"])
         keep = []
-        for p in sorted(pages, key=lambda p: -relevance(words, p["text"])):
-            if relevance(words, p["text"]) < MIN_SHARE or any(k["url"] == p["url"] for k in keep):
+        for p in sorted(pages, key=lambda p: -score(p)):
+            if len(keep) == per_question:
+                break
+            if ask:
+                # the model decides; keywords only rule out pages that never mention the topic
+                if score(p) < 0.5:
+                    log(f"    skipped (topic not mentioned): {p['title']} ({p['site']})")
+                    continue
+                try:
+                    helps, why = judge(q, p, best(p), ask)
+                except Exception as e:
+                    log(f"    couldn't judge {p['title']} ({type(e).__name__}); skipped")
+                    continue
+                if not helps:
+                    log(f"    skipped (model: {why or 'does not answer the question'}): {p['title']} ({p['site']})")
+                    continue
+                p["why"] = why
+            elif score(p) < MIN_SHARE:
                 log(f"    skipped (no passage covers the question): {p['title']} ({p['site']})")
                 continue
             keep.append(p)
-            if len(keep) == per_question:
-                break
         for p in keep:
-            _store(q, words, p)
+            _store(q, best(p), p)
             seen.add(p["url"])
-            log(f"    found: {p['title']} ({p['site']})")
+            log(f"    found: {p['title']} ({p['site']})" + (f": {p['why']}" if p.get("why") else ""))
         found_total += len(keep)
         with _lock:
             _save("queue.json", [x for x in queue() if x["q"] != q])
@@ -541,6 +623,4 @@ def due_tonight(now: time.struct_time | None = None) -> bool:
 
 
 def mark_ran_tonight(now: time.struct_time | None = None) -> None:
-    data = settings.load()
-    data["research_last_night"] = time.strftime("%Y-%m-%d", now or time.localtime())
-    settings.save(data)
+    settings.update(research_last_night=time.strftime("%Y-%m-%d", now or time.localtime()))
