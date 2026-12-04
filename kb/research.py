@@ -417,14 +417,26 @@ def _paragraphs(text: str) -> list[str]:
     return [p.strip() for p in re.split(r"\n+", text) if len(p.strip()) > 60] or [text]
 
 
+_MANNER = {"safely", "safe", "properly", "correctly", "quickly", "easily", "best", "fast", "home",
+           "really", "actually", "exactly", "right", "good", "possible"}
+
+
+def topic_words(words: list[str]) -> list[str]:
+    """Words that say what the question is about. "Safely", "quickly" and other -ly words say how,
+    and a passage matching "tick" + "safely" (a cycling badge's first-aid list) never mentioned removal."""
+    core = [w for w in words if w not in _MANNER and not w.endswith("ly")]
+    return core or words
+
+
 def relevance(words: list[str], text: str) -> float:
-    """Share of the key words found together in one passage. Counting them anywhere in a long
+    """Share of the topic words found together in one passage. Counting them anywhere in a long
     article let a film called "Tick, Tick... Boom!" through for "remove a tick safely"."""
-    return max(share(words, p) for p in _paragraphs(text))
+    core = topic_words(words)
+    return max(share(core, p) for p in _paragraphs(text))
 
 
 def _best_snippet(words: list[str], text: str) -> str:
-    return max(_paragraphs(text), key=lambda p: share(words, p))[:500]
+    return max(_paragraphs(text), key=lambda p: share(topic_words(words), p))[:500]
 
 
 def _store(q: str, words: list[str], page: dict) -> dict:

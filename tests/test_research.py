@@ -100,6 +100,14 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(research.key_words("How do I remove a tick safely from my child?"),
                          ["remove", "tick", "safely", "child"])
 
+    def test_manner_words_do_not_count_toward_relevance(self):
+        words = research.key_words("How do I remove a tick safely?")
+        self.assertEqual(research.topic_words(words), ["remove", "tick"])
+        badge = ("B. Show that you know first aid for injuries that could occur while cycling, including cuts, "
+                 "blisters, sunburn, insect stings, tick bites, and snakebite. Explain how to ride safely.")
+        self.assertLess(research.relevance(words, badge), research.MIN_SHARE)
+        self.assertGreaterEqual(research.relevance(words, ARTICLE), research.MIN_SHARE)
+
     def test_queue_add_dedupes_and_rejects_empty_questions(self):
         self.assertTrue(research.add("How do I remove a tick?"))
         self.assertFalse(research.add("how do I remove a tick?"))
