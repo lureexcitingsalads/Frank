@@ -1213,3 +1213,4 @@ Report on 16114a7: 31/31, 25.2 s per answer; search found the expected facts for
 ## 34. First real research run (2026-12-04)
 
 "How do I remove a tick safely?" found three Wikipedia/Wikibooks pages, one of them the film *Tick, Tick... Boom!*. The relevance check counted the key words anywhere in a long article. It now requires at least 60% of them in a single passage, word stems match more forms (remove/removal, ticks/tick), and skipped pages are logged. Nothing came from MedlinePlus, Get Prepared, the Red Cross sites, Ready.gov or NCHFP. The cause is unknown because the run's log wasn't visible; the Research page now keeps and shows the last run's log ("Copy log"). Pages without an `<h1>` now take their title from `<title>`.
+- Follow-up: the American Red Cross's robots.txt disallows its preparedness pages, so redcross.org was removed from the default research sites (not worked around).

@@ -47,8 +47,8 @@ SITES = [
      "start": ["https://www.redcross.ca/how-we-help/emergencies-and-disasters-in-canada/types-of-emergencies"]},
     {"name": "Ready.gov (US FEMA)", "kind": "index", "hosts": ["www.ready.gov"],
      "start": ["https://www.ready.gov/be-informed", "https://www.ready.gov/kit"]},
-    {"name": "American Red Cross", "kind": "index", "hosts": ["www.redcross.org"],
-     "start": ["https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies.html"]},
+    # American Red Cross (redcross.org) removed 2026-12-04: its robots.txt disallows the
+    # preparedness pages, so Frank could never read them.
     {"name": "National Center for Home Food Preservation", "kind": "index", "hosts": ["nchfp.uga.edu"],
      "start": ["https://nchfp.uga.edu/"]},
     {"name": "Wikipedia", "kind": "mediawiki", "hosts": ["en.wikipedia.org"]},
