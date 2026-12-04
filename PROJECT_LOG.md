@@ -1267,3 +1267,15 @@ User: "all we are pulling from online searches is Wikipedia. Didn't we download 
 - What this exposes: when the research question's answer is in Wikipedia (e.g. "Burn" for a second-degree burn), the gap is Frank's retrieval or ranking, not missing knowledge (see §27, WikiMed vs enwiki burying "Thermal burn"). Research can't fix that; quality tests and search settings can.
 - That leaves four online sources (MedlinePlus, Canadian Red Cross, Ready.gov, NCHFP). Adding more (e.g. CDC, NHS, Government of Canada, university extension services) needs each site's robots.txt and page structure checked, which the development environment can't reach. Not added unverified.
 
+## 39. OCR tuned on real Popular Mechanics scans (2026-12-04)
+
+User: "the OCR didn't really do that good of a job", with five 1988 issues attached (130–150 pages each, image-only: no text layer, so all text came from Frank's OCR).
+
+Measured on page 64 of January 1988 (three-column saw-blade article) and five pages of June 1988:
+- Columns were already read in the right order, and most characters were right. The damage was **missing spaces**: "bladewithmanyteeth", "Sawbladesaremost". Full-text search indexes such a run as one word, so "blade" and "teeth" never match those lines. Photo labels ("68 12 14 THE feSunrue WIARD") and ad fine print came out as junk lines.
+- **Resolution**: 150 dpi gave 1,763 words with 231 merged runs (12+ letters) on 5 pages; 300 dpi gave 2,321 words with 88; 400 dpi gave 2,254 with 94 and was slower. Now 300 dpi: about 5 s a page on 4 CPU cores, roughly 12 minutes an issue. The cache key includes the resolution, so earlier 150-dpi reads aren't reused.
+- **Tidying** (applied to cached raw text, so improving it never needs a re-read): runs that aren't dictionary words are split at the most likely word boundaries using Zipf word costs, the method of the `wordninja` package (MIT), whose 126k-word list is installed with the OCR readers. A run is split only if every part is a word and none is a stray single letter, so "transmission" and junk like "Tnuckosinouoret" stay as they are. Lines where under 30% of the words are real words are dropped; 50% also dropped garbled but real sentences. Words hyphenated across lines are rejoined only when the joined word is a real word ("turpen-/tine" → turpentine; "general-/purpose" stays). Merged runs fell from 88 to 31 on the 5 pages, and from 38 to 3 on the article page.
+- `ocr.available()` now also needs `wordninja`, so anyone who installed the readers earlier gets the Install readers card (and autopilot's install) once more.
+- Remaining: single-letter errors ("erosscut", "colleet"), and photo labels that happen to be real words ("WIZARD"). Not attempted: spelling correction would also "correct" model numbers, names and measurements.
+- Installing the downloaded sdist in the development sandbox was refused, so the word list was extracted and the splitting written into `kb/ocr.py`; tests use a small built-in word list.
+

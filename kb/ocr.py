@@ -11,22 +11,27 @@ carries on where it left off, and rebuilding a pack never reads the same page tw
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import importlib.util
 import json
+import math
+import re
 import sys
 from pathlib import Path
 
 from . import settings
 
-DPI = 150           # enough for print-size text; higher is slower for little gain
+DPI = 300           # tested on 1980s magazine scans: 150 dpi merged words and dropped 25% of
+                    # the text; 300 read it; 400 was slower and no better
 MIN_CONFIDENCE = 0.5
 _engine = None
+_costs: dict[str, float] | None = None
 
 
 def available() -> bool:
     importlib.invalidate_caches()
-    return all(importlib.util.find_spec(m) is not None for m in ("pypdfium2", "rapidocr_onnxruntime"))
+    return all(importlib.util.find_spec(m) is not None for m in ("pypdfium2", "rapidocr_onnxruntime", "wordninja"))
 
 
 def _cache_dir() -> Path:
@@ -83,6 +88,72 @@ def reading_order(boxes: list[tuple[float, float, float, float, str]], width: fl
     return out
 
 
+# -- tidying the text --------------------------------------------------------------------
+# The OCR model often leaves out spaces in English ("bladewithmanyteeth"), and search can't
+# find a word inside a run like that. Runs that aren't words are split at the most likely word
+# boundaries (Zipf word costs, the method of the wordninja package, whose word list Frank uses
+# when it's installed). Lines that are mostly not words (photo labels, ad fine print) are dropped.
+
+def _word_costs() -> dict[str, float]:
+    global _costs
+    if _costs is None:
+        _costs = {}
+        spec = importlib.util.find_spec("wordninja")
+        if spec and spec.origin:
+            f = Path(spec.origin).parent / "wordninja" / "wordninja_words.txt.gz"
+            try:
+                words = gzip.decompress(f.read_bytes()).decode("utf-8").split()
+                _costs = {w: math.log((i + 1) * math.log(len(words))) for i, w in enumerate(words)}
+            except OSError:
+                pass
+    return _costs
+
+
+def _known(w: str) -> bool:
+    return w.lower() in _word_costs()
+
+
+def split_run(tok: str) -> str:
+    """'bladewithmanyteeth' -> 'blade with many teeth'; real words and unsplittable junk unchanged."""
+    costs = _word_costs()
+    if len(tok) < 8 or not costs or tok.lower() in costs:
+        return tok
+    s, longest = tok.lower(), 20
+    best = [(0.0, 0)]
+    for i in range(1, len(s) + 1):
+        best.append(min((best[j][0] + costs.get(s[j:i], 9e99), j) for j in range(max(0, i - longest), i)))
+    parts, i = [], len(s)
+    while i > 0:
+        j = best[i][1]
+        parts.append(tok[j:i])
+        i = j
+    parts.reverse()
+    if len(parts) < 2 or best[-1][0] >= 9e99 or any(len(p) == 1 and p.lower() not in "ai" for p in parts):
+        return tok
+    return " ".join(parts)
+
+
+def tidy(text: str) -> str:
+    if not _word_costs():
+        return text
+    out = []
+    for line in text.splitlines():
+        line = re.sub(r"[A-Za-z]+", lambda m: split_run(m.group(0)), line)
+        words = [w for w in re.findall(r"[A-Za-z]+", line) if len(w) > 1]
+        if not words:
+            if len(line.strip()) >= 8:
+                out.append(line)  # numbers worth keeping: measurements, phone numbers, tables
+            continue
+        if sum(_known(w) for w in words) / len(words) < 0.3:
+            continue  # strict enough for ad fine print and photo labels, not garbled sentences
+        out.append(line)
+    # words broken across lines: "turpen-" + "tine" -> "turpentine", but "general-" + "purpose" stays
+    joined = "\n".join(out)
+    return re.sub(r"\b([a-z]{2,})[-.]\n([a-z]{2,})\b",
+                  lambda m: m.group(1) + m.group(2) if _known(m.group(1) + m.group(2))
+                  else f"{m.group(1)}-\n{m.group(2)}", joined)
+
+
 def _get_engine():
     global _engine
     if _engine is None:
@@ -93,7 +164,7 @@ def _get_engine():
 
 def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
     """OCR the given 1-based page numbers of a PDF. Returns {page: text}; cached on disk."""
-    cache_file = _cache_dir() / f"{file_key(path)}.json"
+    cache_file = _cache_dir() / f"{file_key(path)}-{DPI}.json"  # a new resolution reads pages again
     try:
         cache = json.loads(cache_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -120,4 +191,4 @@ def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
                     print(f"  OCR {path.name}: {i}/{len(todo)} pages", file=sys.stderr)
         finally:
             pdf.close()
-    return {n: cache.get(str(n), "") for n in pages}
+    return {n: tidy(cache.get(str(n), "")) for n in pages}  # cached raw, so better tidying needs no re-read

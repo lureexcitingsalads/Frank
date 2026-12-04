@@ -349,10 +349,13 @@ python3 -m kb build-pack packs-src/hdm-hydraulics
 
 - **Scanned PDFs** (magazine archives, old manuals: pictures of pages with no text inside) are
   read with OCR. Library offers **Install readers** when a folder needs it, and autopilot
-  installs them itself before a nightly build. OCR runs on the CPU at roughly 1–3 seconds a
-  page, so a few hundred magazine issues can take more than one night. Every page is saved as
+  installs them itself before a nightly build. OCR runs on the CPU at roughly 3–6 seconds a
+  page (about 10 minutes for a 140-page magazine issue), so a large collection takes several
+  nights. Every page is saved as
   it's read, so a build that's stopped carries on where it left off, and rebuilding never reads
-  a page twice. Columns are read in order (left column, then right). OCR still makes mistakes:
+  a page twice. Columns are read in order (left column, then right). Words the OCR ran together
+  ("bladewithmanyteeth") are split again, words broken across lines are rejoined, and lines
+  that are mostly not words (photo labels, ad fine print) are dropped. OCR still makes mistakes:
   ads, captions and odd layouts come out messy, and OCR pages are labelled "(scanned; read by
   OCR)" in citations, so you can tell where text came from.
 - **Markdown is split on headings**, so search results read like `Hydraulics Basics > Cavitation versus aeration`. Well-structured notes give the best results.

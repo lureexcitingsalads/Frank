@@ -1,5 +1,6 @@
 """OCR for scanned PDFs: column reading order, page labelling, and resumable caching."""
 import glob
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,6 +24,34 @@ class ReadingOrderTests(unittest.TestCase):
     def test_single_column_stays_top_to_bottom(self):
         boxes = [(100, 50, 600, 70, "b"), (100, 10, 600, 30, "a"), (120, 90, 600, 110, "c")]
         self.assertEqual(ocr.reading_order(boxes, 1000), ["a", "b", "c"])
+
+
+WORDS = ("the a of to and is with blade many teeth saw blades are most effective when sharp soak in "
+         "turpentine general purpose transmission relationship crosscut cut").split()
+
+
+class TidyTests(unittest.TestCase):
+    def setUp(self):
+        costs = {w: math.log((i + 1) * math.log(len(WORDS))) for i, w in enumerate(WORDS)}
+        p = patch.object(ocr, "_costs", costs)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_runs_of_words_are_split_keeping_their_letters(self):
+        self.assertEqual(ocr.split_run("bladewithmanyteeth"), "blade with many teeth")
+        self.assertEqual(ocr.split_run("Sawbladesaremost"), "Saw blades are most")
+        self.assertEqual(ocr.split_run("transmission"), "transmission")  # a real word stays whole
+        self.assertEqual(ocr.split_run("Tnuckosinouoret"), "Tnuckosinouoret")  # junk isn't chopped into letters
+
+    def test_junk_lines_go_and_broken_words_are_joined(self):
+        page = ("Sawbladesaremost effective when sharp.\n68 12\nfeSunrue WIARD WZARD THE\n"
+                "Soak the blade in turpen-\ntine. A general-\npurpose blade.\nModel 1050-B, 3/8 in. x 24 in.")
+        self.assertEqual(ocr.tidy(page), "Saw blades are most effective when sharp.\nSoak the blade in turpentine"
+                                         ". A general-\npurpose blade.\nModel 1050-B, 3/8 in. x 24 in.")
+
+    def test_nothing_changes_without_the_word_list(self):
+        with patch.object(ocr, "_costs", {}):
+            self.assertEqual(ocr.tidy("bladewithmanyteeth\n68 12"), "bladewithmanyteeth\n68 12")
 
 
 class FolderScanTests(unittest.TestCase):
