@@ -124,12 +124,12 @@ def discover(packs_dir: Path, installed: list[dict]) -> list[dict]:
     seen: set[Path] = set()
 
     def add(kind: str, path: Path, pack: str, label: str):
-        size = path.stat().st_size if path.is_file() else sum(
-            f.stat().st_size for f in path.rglob("*") if f.is_file())
+        files = [path] if path.is_file() else [f for f in path.rglob("*") if f.is_file()]
         items.append({
             "id": f"{kind}:{path}", "kind": kind, "path": str(path), "label": label,
-            "size": _human(size), "pack": pack,
+            "size": _human(sum(f.stat().st_size for f in files)), "pack": pack,
             "built": pack in built_names or path.name in built_sources,
+            "pdfs": sum(f.suffix.lower() == ".pdf" for f in files) if kind == "folder" else 0,
         })
 
     for root in library_roots(packs_dir):
@@ -190,9 +190,9 @@ class Builder:
         self._wake.set()
         return True
 
-    def enqueue_install_libzim(self) -> bool:
-        return self.enqueue({"id": "pip:libzim", "kind": "pip", "label": "Install readers for ZIM files and PDFs",
-                             "pack": None, "path": ""})
+    def enqueue_install_libzim(self, preempt: bool = True) -> bool:
+        return self.enqueue({"id": "pip:libzim", "kind": "pip", "label": "Install readers for ZIM files, PDFs and scans",
+                             "pack": None, "path": ""}, preempt=preempt)
 
     def enqueue_portable(self) -> bool:
         return self.enqueue({"id": "portable:setup", "kind": "portable", "pack": None, "path": "",
@@ -247,7 +247,8 @@ class Builder:
     def _command(self, job: dict) -> list[str]:
         py = [sys.executable, "-m"]
         if job["kind"] == "pip":
-            return py + ["pip", "install", "--disable-pip-version-check", "libzim", "pypdf"]
+            return py + ["pip", "install", "--disable-pip-version-check", "libzim", "pypdf",
+                         "pypdfium2", "rapidocr_onnxruntime"]  # last two: OCR for scanned PDFs
         if job["kind"] == "portable":
             return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(APP_DIR / "Make-Portable.ps1")]

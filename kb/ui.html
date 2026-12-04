@@ -501,6 +501,7 @@ function renderLibrary(d) {
   const done = d.sources.filter(s => s.built && s.kind !== "folder");
   const folders = d.sources.filter(s => s.kind === "folder");
   const needsZim = !d.libzim && d.sources.some(s => s.kind === "zim");
+  const needsOcr = !needsZim && d.ocr === false && folders.some(s => s.pdfs);
   let h = `<div class="lib"><div class="libhead"><h2>Library</h2><div style="display:flex;gap:8px">
       <button class="btn" data-act="copysummary" title="Copy a summary of all packs, to paste when asking which are worth keeping">Copy summary</button>
       <button class="btn" data-act="close">← Back to chat</button></div></div>
@@ -523,6 +524,10 @@ function renderLibrary(d) {
   }
   if (needsZim) {
     h += `<div class="card warn" style="margin-top:16px"><b>ZIM files need the ZIM reader</b> (and PDFs inside them the PDF reader). One-time install (needs internet).
+      <div style="margin-top:8px"><button class="btn primary" data-act="install_libzim">Install readers</button></div></div>`;
+  }
+  if (needsOcr) {
+    h += `<div class="card warn" style="margin-top:16px"><b>Your folders have PDFs: install the PDF readers</b>, including OCR, which reads scanned pages (pictures of text). One-time install (needs internet, about 150 MB). Autopilot installs them by itself overnight. Rebuild folders you built before installing.
       <div style="margin-top:8px"><button class="btn primary" data-act="install_libzim">Install readers</button></div></div>`;
   }
   h += `<div class="libhead"><h3>Ready to build</h3>${fresh.some(s => !isBusy(s)) ? `<button class="btn primary" data-act="build_all">Build all new</button>` : ""}</div>`;

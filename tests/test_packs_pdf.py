@@ -55,11 +55,41 @@ class PdfPageExtractionTests(unittest.TestCase):
             path.write_bytes(b"%PDF placeholder")
             reader = SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda: "")])
             stderr = io.StringIO()
-            with patch("pypdf.PdfReader", return_value=reader), contextlib.redirect_stderr(stderr):
+            with patch("pypdf.PdfReader", return_value=reader), contextlib.redirect_stderr(stderr), \
+                    patch("kb.ocr.available", return_value=False):
                 _, sections = packs.load_document(path)
         self.assertEqual(sections, [])
         self.assertIn("OCR was not performed", stderr.getvalue())
+        self.assertIn("install the OCR reader", stderr.getvalue())
         self.assertIn("no searchable text extracted", stderr.getvalue())
+
+    def test_failed_ocr_is_reported_as_not_performed(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "scan.pdf"
+            path.write_bytes(b"%PDF placeholder")
+            reader = SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda: "Digitized by")])
+            stderr = io.StringIO()
+            with patch("pypdf.PdfReader", return_value=reader), contextlib.redirect_stderr(stderr), \
+                    patch("kb.ocr.available", return_value=True), \
+                    patch("kb.ocr.read_pages", side_effect=RuntimeError("bad file")):
+                _, sections = packs.load_document(path)
+        self.assertEqual(sections, [])
+        self.assertIn("OCR failed (RuntimeError: bad file)", stderr.getvalue())
+        self.assertIn("OCR was not performed", stderr.getvalue())
+
+    def test_scanned_pages_are_read_with_ocr_in_page_order(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "issue.pdf"
+            path.write_bytes(b"%PDF placeholder")
+            text = "Changing a tire: loosen the lug nuts before jacking up the car. " * 2
+            reader = SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda: ""),
+                                            SimpleNamespace(extract_text=lambda: text),
+                                            SimpleNamespace(extract_text=lambda: "")])
+            with patch("pypdf.PdfReader", return_value=reader), contextlib.redirect_stderr(io.StringIO()), \
+                    patch("kb.ocr.available", return_value=True), \
+                    patch("kb.ocr.read_pages", return_value={1: "COVER STORY: Build a shed this weekend", 3: "ad"}):
+                _, sections = packs.load_document(path)
+        self.assertEqual([s[0] for s in sections], ["Page 1 (scanned; read by OCR)", "Page 2"])
 
 
 if __name__ == "__main__":

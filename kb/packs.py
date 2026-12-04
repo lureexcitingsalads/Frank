@@ -77,8 +77,8 @@ def _read_pdf(path: Path) -> list[tuple[str, str]]:
     """Extract selectable PDF text as page-scoped sections.
 
     Page boundaries are retrieval metadata: never merge adjacent pages into one
-    anonymous text stream. Image-only pages remain unindexed and are reported so
-    the build log does not imply OCR took place.
+    anonymous text stream. Pages with no text layer (scans) are read with OCR when
+    the OCR reader is installed, and reported as unindexed when it isn't.
     """
     try:
         from pypdf import PdfReader  # optional dependency
@@ -101,15 +101,37 @@ def _read_pdf(path: Path) -> list[tuple[str, str]]:
             failed_pages.append((number, type(exc).__name__))
             continue
         text = re.sub(r"[ \t]+", " ", text).strip()
-        if text:
+        # Scans often carry only a stamp like "Digitized by Google": treat that as no text.
+        if len(text) >= 40:
             sections.append((f"Page {number}", text))
         else:
             empty_pages.append(number)
 
+    from . import ocr
+    ocr_used = bool(empty_pages) and ocr.available()
+    if ocr_used:
+        try:
+            read = ocr.read_pages(path, empty_pages)
+        except Exception as exc:
+            print(f"  warning: {path.name}: OCR failed ({type(exc).__name__}: {exc})", file=sys.stderr)
+            read, ocr_used = {}, False
+        for number, text in read.items():
+            if len(text.strip()) >= 20:
+                sections.append((f"Page {number} (scanned; read by OCR)", text.strip()))
+        done = {n for n, t in read.items() if len(t.strip()) >= 20}
+        if done:
+            print(f"  {path.name}: read {len(done)} scanned page(s) with OCR", file=sys.stderr)
+        empty_pages = [n for n in empty_pages if n not in done]
+        sections.sort(key=lambda s_: int(re.match(r"Page (\d+)", s_[0]).group(1)))
+    elif empty_pages:
+        print(f"  note: {path.name}: install the OCR reader (Library → Install readers) to read scanned pages",
+              file=sys.stderr)
+
     if empty_pages:
         print(
-            f"  note: {path.name}: {len(empty_pages)} page(s) had no selectable text "
-            f"(possibly scanned/image-only); OCR was not performed. Pages: "
+            f"  note: {path.name}: {len(empty_pages)} page(s) had no selectable text"
+            + ("; OCR found no readable text on them" if ocr_used else " (possibly scanned/image-only); OCR was not performed")
+            + ". Pages: "
             + ", ".join(map(str, empty_pages[:20]))
             + (" ..." if len(empty_pages) > 20 else ""),
             file=sys.stderr,

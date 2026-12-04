@@ -292,9 +292,11 @@ py -m kb ingest-zim S:\OLLM\zims\mechanics.stackexchange.com_en_all_2026-10.zim
 are collections of PDFs, e-books and text files with a list as their home page) are
 indexed document by document: PDFs page by page, with each document's title and
 description. **🖼 Open page** opens the document itself from the ZIM. This needs the PDF
-reader (Library or Setup offers to install it). Scanned PDFs (pictures of pages) have no
-text inside and are counted in the build log; links to online videos and websites are
-counted too, since they aren't in the file and won't work offline.
+reader (Library or Setup offers to install it). Scanned PDFs inside a ZIM (pictures of
+pages) are counted in the build log but not read: a collection can hold thousands, and
+reading them all would turn a minutes-long build into days. Put scans you care about in a
+document folder instead (below), where OCR reads them. Links to online videos and websites
+are counted too, since they aren't in the file and won't work offline.
 
 Stack Exchange imports keep only question pages. Each answer is labelled with
 its vote score and whether it was accepted, and downvoted answers are dropped.
@@ -314,7 +316,7 @@ packs-src/hdm-hydraulics/
     pack.json
     pumps.md
     valves/relief-valves.md
-    cat-320-service-manual.pdf      # pip install pypdf
+    cat-320-service-manual.pdf      # text PDFs and scans (OCR) both work
     notes.txt
     saved-page.html
 ```
@@ -333,6 +335,14 @@ packs-src/hdm-hydraulics/
 python3 -m kb build-pack packs-src/hdm-hydraulics
 ```
 
+- **Scanned PDFs** (magazine archives, old manuals: pictures of pages with no text inside) are
+  read with OCR. Library offers **Install readers** when a folder needs it, and autopilot
+  installs them itself before a nightly build. OCR runs on the CPU at roughly 1–3 seconds a
+  page, so a few hundred magazine issues can take more than one night. Every page is saved as
+  it's read, so a build that's stopped carries on where it left off, and rebuilding never reads
+  a page twice. Columns are read in order (left column, then right). OCR still makes mistakes:
+  ads, captions and odd layouts come out messy, and OCR pages are labelled "(scanned; read by
+  OCR)" in citations, so you can tell where text came from.
 - **Markdown is split on headings**, so search results read like `Hydraulics Basics > Cavitation versus aeration`. Well-structured notes give the best results.
 - **`weight`** gives a pack a modest edge. Results are ranked by how well they match the question across all packs, and the weight multiplies that score. With 1.2, your pack wins when it matches about as well as Wikipedia, but a weak match in your pack won't bury a strong Wikipedia article. Wikipedia defaults to 1.0; keep weights between about 1.0 and 1.5.
 - The output `packs/<name>.kbpack` is one self-contained SQLite file. Copy it to a USB stick and share it, and it works on any other install.

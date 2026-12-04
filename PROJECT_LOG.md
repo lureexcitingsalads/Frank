@@ -1228,3 +1228,17 @@ User: "I barely want to click on anything… Yours/Frank's call to decide what t
 5. **Never deletes.** Superseded versions are listed with their size and a Delete button. Deletion stays the user's decision; it's the one irreversible step.
 
 Sources without a Kiwix download (the canning guide, the survival manual, Hesperian) aren't fetched by autopilot; that's the job of research and its review. Tested with a fake Kiwix catalogue and mirrors, including a whole night inside a real App instance; **not tested against the live Kiwix catalogue** (unreachable from the development environment), so the first real night's log is the real test.
+
+## 36. OCR for scanned PDFs (2026-12-04)
+
+User: "OCR would be good to add if that's easily possible", plus a large Popular Mechanics collection to add.
+
+`kb/ocr.py`: pypdfium2 renders a page at 150 DPI and RapidOCR (ONNX runtime, CPU only) reads it. Both are pip wheels for Windows and Linux that install into Frank's own Python, so a USB copy stays self-contained, with no Tesseract install and no GPU. Chosen over Tesseract because Tesseract needs a separate system install, which breaks "nothing to install".
+- A PDF page with less than 40 characters of text counts as a scan (scans often carry only a "Digitized by…" stamp). Only those pages are OCR'd; pages with a text layer use it.
+- **Reading order**: raw OCR output is top to bottom, which interleaves the lines of side-by-side magazine columns (seen in testing). Boxes wider than 60% of the page (headlines) split the page into bands, and within a band boxes are grouped into columns by left edge.
+- Boxes below 0.5 confidence are dropped. OCR pages are titled "Page N (scanned; read by OCR)", so a citation says where its text came from.
+- **Cache** per file (sha1 of the first MB plus the size) in `ocr-cache/`, written every 10 pages: a stopped build resumes there, and rebuilding a pack never re-reads a page.
+- Install: the existing "Install readers" task now also installs the OCR packages. Library shows a card when a folder has scans and OCR isn't installed; autopilot installs the readers before its build step when a ZIM or an unbuilt folder needs them.
+- Not done: OCR of scanned PDFs **inside ZIMs**. Collections can hold thousands, and ZIM builds run in a worker pool where hours of OCR would hide behind a progress bar. They're still counted in the build log. Folders are the place for scans.
+- Speed measured here: 0.6 s for a simple synthetic page. Dense magazine pages will be slower, estimated 1–3 s. A collection of hundreds of issues is a multi-night job; the cache makes that safe. Accuracy on real magazine scans (ads, captions, sidebars) is untested: check the first build's citations.
+

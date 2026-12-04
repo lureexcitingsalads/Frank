@@ -37,7 +37,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -354,6 +354,13 @@ class App:
 
     def _autopilot_night(self, log) -> tuple[bool, str]:
         state = self.library_state()
+        # 0. readers: ZIMs need libzim, scanned PDFs need OCR. Installing them needs internet,
+        #    which overnight is when Frank has it, so do it rather than wait for a click.
+        unbuilt = [s_ for s_ in state["sources"] if not s_["built"]]
+        if ((not state["libzim"] and any(s_["kind"] == "zim" for s_ in state["sources"]))
+                or (not state["ocr"] and any(s_["kind"] == "folder" and s_["pdfs"] for s_ in unbuilt))):
+            if self.builder.enqueue_install_libzim(preempt=False):
+                log("Installing the readers for ZIM files, PDFs and scans first")
         # 1. build anything new that's already on disk (your downloads, your folders)
         new = [s_ for s_ in state["sources"] if not s_["built"] and not (s_["kind"] == "zim" and not state["libzim"])]
         for src in new:
@@ -810,7 +817,7 @@ class App:
         self.refresh()
         installed = self.installed()
         return {"roots": [str(r) for r in library.library_roots(self.packs_dir)],
-                "packs_dir": str(self.packs_dir), "libzim": library.libzim_installed(),
+                "packs_dir": str(self.packs_dir), "libzim": library.libzim_installed(), "ocr": ocr.available(),
                 "sources": library.discover(self.packs_dir, installed), "packs": installed,
                 "busy": sorted(self.builder.busy_packs()), "jobs": self.builder.status()}
 
