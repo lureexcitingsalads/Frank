@@ -607,6 +607,11 @@ async function renderResearch() {
       <div style="display:flex;flex-direction:column;gap:6px"><button class="btn primary" data-act="research-keep" data-id="${p.id}">Keep</button>
       <button class="btn" data-act="research-discard" data-id="${p.id}">Discard</button></div></div>`).join("") + `</div>`
     : `<div class="empty-note">Nothing waiting. Open a page before keeping it: Frank will cite it as a source.</div>`);
+  if (d.last_run)
+    h += `<h3>Last run</h3><div class="card"><div class="${d.last_run.ok ? "" : "warn"}">${esc(d.last_run.message)} <span class="meta">· ${esc(d.last_run.time)}</span></div>
+      <details><summary class="hint" style="cursor:pointer">What Frank did (paste this when something looks wrong)</summary>
+      <div class="logbox">${esc(d.last_run.lines.join("\n"))}</div>
+      <button class="btn" data-act="research-copylog">Copy log</button></details></div>`;
   if (d.history.length)
     h += `<h3>Recently researched</h3><div class="list">` + d.history.map(x => `<div class="row"><div class="grow"><div class="name">${esc(x.q)}</div>
       <div class="meta">${x.found ? `${x.found} page(s) found` : "nothing reliable found"} · ${esc(x.date)}</div></div></div>`).join("") + `</div>`;
@@ -1058,6 +1063,8 @@ libview.addEventListener("click", e => {
   if (act === "memory-import") return libview.querySelector("#memoryImportFile")?.click();
   if (act === "memory-edit") { memoryEditId = Number(b.dataset.id); return renderMemory(); }
   if (act === "memory-cancel") { memoryEditId = null; return renderMemory(); }
+  if (act === "research-copylog") return fetch("/api/research").then(r => r.json()).then(d =>
+    copyText(d.last_run ? `Research ${d.last_run.time}: ${d.last_run.message}\n` + d.last_run.lines.join("\n") : "No research run yet."));
   if (act === "research-run") { b.disabled = true; return researchAction({ action: "run" }); }
   if (act === "research-remove") return researchAction({ action: "remove", q: b.dataset.q });
   if (act === "research-keep" || act === "research-discard") { b.disabled = true; return researchAction({ action: act.slice(9), id: b.dataset.id }); }

@@ -33,7 +33,7 @@ from . import htmltext, settings
 PACK_NAME = "frank-research"
 UA = "Frank-offline-reference/1.0 (https://github.com/lureexcitingsalads/Frank; personal research)"
 MAX_BYTES = 2_000_000
-MIN_SHARE = 0.6        # a page must contain at least this share of the question's key words
+MIN_SHARE = 0.6        # one passage of the page must contain at least this share of the key words
 MIN_CHARS = 300
 
 # Reputable, stable sources. "index" sites have no search Frank can use, so Frank reads their
@@ -102,8 +102,9 @@ def key_words(question: str) -> list[str]:
 
 
 def _stem(w: str) -> str:
-    for suf in ("ing", "ed", "es", "s"):
-        if len(w) > len(suf) + 3 and w.endswith(suf):
+    """remove/removal/removing -> remov, safely -> safe, ticks -> tick."""
+    for suf in ("ingly", "edly", "ing", "ed", "es", "ly", "al", "s", "e"):
+        if len(w) >= len(suf) + 4 and w.endswith(suf):
             return w[: -len(suf)]
     return w
 
@@ -316,6 +317,10 @@ def _page(html: str, url: str, site: str) -> dict | None:
     text = "\n\n".join(t for _, t in secs)
     if len(text) < MIN_CHARS:
         return None
+    if not title:  # the extractor skips <head>, so pages without an <h1> need their <title>
+        import html as html_mod
+        m = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+        title = " ".join(html_mod.unescape(m.group(1)).split()) if m else ""
     return {"url": url, "title": (title or url).split(" | ")[0].split(" - ")[0].strip()[:200],
             "site": site, "sections": secs, "text": text}
 
@@ -408,17 +413,25 @@ def sites() -> list[dict]:
     return custom if isinstance(custom, list) and custom else SITES
 
 
+def _paragraphs(text: str) -> list[str]:
+    return [p.strip() for p in re.split(r"\n+", text) if len(p.strip()) > 60] or [text]
+
+
+def relevance(words: list[str], text: str) -> float:
+    """Share of the key words found together in one passage. Counting them anywhere in a long
+    article let a film called "Tick, Tick... Boom!" through for "remove a tick safely"."""
+    return max(share(words, p) for p in _paragraphs(text))
+
+
 def _best_snippet(words: list[str], text: str) -> str:
-    paras = [p.strip() for p in text.split("\n\n") if len(p.strip()) > 60] or [text]
-    best = max(paras, key=lambda p: share(words, p))
-    return best[:500]
+    return max(_paragraphs(text), key=lambda p: share(words, p))[:500]
 
 
 def _store(q: str, words: list[str], page: dict) -> dict:
     pid = hashlib.sha1(page["url"].encode()).hexdigest()[:12]
     rec = {"id": pid, "q": q, "url": page["url"], "title": page["title"], "site": page["site"],
            "fetched": time.strftime("%Y-%m-%d"), "snippet": _best_snippet(words, page["text"]),
-           "share": round(share(words, page["text"]), 2), "sections": page["sections"]}
+           "share": round(relevance(words, page["text"]), 2), "sections": page["sections"]}
     d = _dir() / "pending"
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{pid}.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
@@ -439,8 +452,27 @@ def add_page(url: str, opener=None) -> dict:
     return _store(f"page you added: {page['title']}", key_words(page["title"]), page)
 
 
+def last_run() -> dict | None:
+    return _load("last-run.json", None)
+
+
 def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None) -> tuple[bool, str]:
-    """Research the first questions in the queue. Found pages wait for the user's review."""
+    """Research the first questions in the queue, keeping a log the Research page shows."""
+    lines: list[str] = []
+
+    def logged(line):
+        lines.append(str(line))
+        log(line)
+    ok, msg = False, "Stopped before finishing."
+    try:
+        ok, msg = _run(logged, max_questions, per_question, opener)
+        return ok, msg
+    finally:
+        _save("last-run.json", {"time": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "message": msg,
+                                "lines": lines[-300:]})
+
+
+def _run(log, max_questions: int, per_question: int, opener) -> tuple[bool, str]:
     todo = queue()[:max_questions]
     if not todo:
         return True, "Nothing in the research queue."
@@ -465,8 +497,9 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None) -
                 continue
             pages += [p for p in got if p["url"] not in seen]
         keep = []
-        for p in sorted(pages, key=lambda p: -share(words, p["text"])):
-            if share(words, p["text"]) < MIN_SHARE or any(k["url"] == p["url"] for k in keep):
+        for p in sorted(pages, key=lambda p: -relevance(words, p["text"])):
+            if relevance(words, p["text"]) < MIN_SHARE or any(k["url"] == p["url"] for k in keep):
+                log(f"    skipped (no passage covers the question): {p['title']} ({p['site']})")
                 continue
             keep.append(p)
             if len(keep) == per_question:

@@ -15,8 +15,16 @@ upward with steady, even pressure. Do not twist or jerk the tick. After removing
 area and your hands with rubbing alcohol or soap and water.</p><p>Watch for a rash or fever over the next
 several weeks and see a doctor if either develops. Ticks can carry Lyme disease.</p></main></body></html>"""
 
-INDEX = """<html><body><a href="/tick-bites">Tick bites</a> <a href="/floods">Floods</a>
+INDEX = """<html><body><a href="/tick-bites">Tick bites</a> <a href="/floods">Floods</a> <a href="/tick-film">Tick film</a>
 <a href="https://evil.example/tick-bites">Tick bites elsewhere</a></body></html>"""
+
+FILM = ("<html><head><title>Tick, Tick... Boom! (film)</title></head><body><main>"
+        "<p>Tick, Tick... Boom! is a 2021 musical drama film about a composer in New York who worries about "
+        "turning thirty and whether his work will ever be staged.</p>"
+        "<p>Several songs were removed from the stage version during editing, and the cast rehearsed for weeks "
+        "before shooting began in the spring.</p>"
+        "<p>Critics praised the lead performance, and the film safely recovered its budget through streaming "
+        "and festival screenings around the world.</p></main></body></html>")
 
 OFF_TOPIC = "<html><body><main><p>" + "Floods happen when rivers rise. " * 30 + "</p></main></body></html>"
 
@@ -83,6 +91,7 @@ class ResearchTests(unittest.TestCase):
 
     def web(self, **extra):
         pages = {"https://www.ready.gov/be-informed": INDEX, "https://www.ready.gov/tick-bites": ARTICLE,
+                 "https://www.ready.gov/tick-film": FILM,
                  "https://www.ready.gov/floods": OFF_TOPIC, "https://wsearch.nlm.nih.gov/ws/query": MEDLINE}
         pages.update(extra)
         return FakeWeb(pages)
@@ -107,6 +116,9 @@ class ResearchTests(unittest.TestCase):
         self.assertIn("https://www.ready.gov/tick-bites", urls)
         self.assertIn("https://medlineplus.gov/tickbites.html", urls)
         self.assertNotIn("https://www.ready.gov/floods", urls)  # off-topic pages aren't followed or kept
+        self.assertNotIn("https://www.ready.gov/tick-film", urls)  # the words appear, but never together
+        self.assertIn("skipped (no passage covers the question): Tick, Tick... Boom! (film)",
+                      "\n".join(research.last_run()["lines"]))
         self.assertFalse(any("evil.example" in u for u in web.requested))
         self.assertEqual(research.queue(), [])
         self.assertEqual(research.history()[0]["found"], len(found))

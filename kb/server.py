@@ -290,7 +290,7 @@ class App:
     def research_state(self) -> dict:
         data = settings.load()
         return {"overnight": bool(data.get("research_overnight")), "queue": research.queue(),
-                "pending": research.pending(), "history": research.history()[:10],
+                "pending": research.pending(), "history": research.history()[:10], "last_run": research.last_run(),
                 "approved": [{k: p[k] for k in ("id", "title", "site", "url", "fetched")} for p in research.approved()],
                 "sites": [{"name": s_["name"], "hosts": s_.get("hosts", [])} for s_ in research.sites()]}
 
