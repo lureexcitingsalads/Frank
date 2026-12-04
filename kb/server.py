@@ -37,7 +37,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import autopilot, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -329,15 +329,115 @@ class App:
         return {"error": "unknown action"}, 400
 
     def _research_clock(self) -> None:
-        """Overnight research: check every ten minutes; runs once a night when it's on."""
+        """Overnight work: check every ten minutes; research and autopilot each run once a night."""
         while True:
             time.sleep(600)
             try:
+                if autopilot.due_tonight() and not self._builds_running():
+                    autopilot.mark_ran_tonight()
+                    self.start_autopilot(automatic=True)
                 if research.due_tonight() and not self._builds_running():
                     research.mark_ran_tonight()
                     self.start_research(automatic=True)
             except Exception as e:  # never let the clock thread die
-                print(f"Frank research schedule: {type(e).__name__}: {e}")
+                print(f"Frank overnight schedule: {type(e).__name__}: {e}")
+
+    # -- autopilot ----------------------------------------------------------------------
+    def _library_roots(self) -> list[Path]:
+        return library.library_roots(self.packs_dir)
+
+    def start_autopilot(self, automatic: bool = False) -> bool:
+        def job(log):
+            return self._autopilot_night(log)
+        return self.builder.enqueue_task("task:autopilot", "Autopilot" + (" (overnight)" if automatic else ""),
+                                         job, yields=automatic)
+
+    def _autopilot_night(self, log) -> tuple[bool, str]:
+        state = self.library_state()
+        # 1. build anything new that's already on disk (your downloads, your folders)
+        new = [s_ for s_ in state["sources"] if not s_["built"] and not (s_["kind"] == "zim" and not state["libzim"])]
+        for src in new:
+            self.builder.enqueue(src, preempt=False)
+        if new:
+            log(f"Queued {len(new)} new download(s)/folder(s) to build: " + ", ".join(s_["label"] for s_ in new))
+        # 2. decide what to download, within the space left
+        roots = self._library_roots()
+        zims = roots[1] if len(roots) > 1 else roots[0]
+        space = autopilot.disk(zims)
+        log(f"Space: {space['free'] / autopilot.GB:.0f} GB free, keeping {space['reserve'] / autopilot.GB:.0f} GB spare"
+            f" → up to {space['budget'] / autopilot.GB:.1f} GB for downloads tonight")
+        try:
+            catalog = json.loads(evaluate.CATALOG.read_text(encoding="utf-8"))["sources"]
+        except (OSError, ValueError, KeyError):
+            catalog = []
+        report = evaluate.latest()
+        if not state["libzim"]:
+            log("The ZIM reader isn't installed, so nothing new can be built from Kiwix files: skipping downloads.")
+            items = []
+        else:
+            items = autopilot.plan(report, catalog, [p["name"] for p in state["packs"]], roots, space["budget"], log=log)
+        if not items:
+            log("Nothing to download tonight.")
+        quiet = lambda line: log(line) if not self.builder.cancelled() else None
+        got, retest = [], []
+        for it in items:
+            why = (f"would help {len(it['questions'])} question(s)" if it["reason"] == "gap" else f"newer version ({it['date']})")
+            log(f"Downloading {it['file']} ({it['size'] / autopilot.GB:.2f} GB): {why}")
+            try:
+                path = autopilot.download(it, zims, quiet, should_stop=self.builder.cancelled)
+            except InterruptedError:
+                autopilot.record({"action": "stopped", "file": it["file"], "detail": "stopped; resumes next night"})
+                return False, "Stopped. Partial downloads resume next night."
+            except Exception as e:
+                log(f"  failed: {e}")
+                autopilot.record({"action": "failed", "file": it["file"], "detail": str(e)})
+                continue
+            got.append(it)
+            autopilot.record({"action": "downloaded", "file": it["file"], "size": it["size"], "reason": why,
+                              "questions": it["questions"], "replaces": it.get("replaces")})
+            src = next((s_ for s_ in library.discover(self.packs_dir, self.installed()) if s_["path"] == str(path)), None)
+            if src:
+                self.builder.enqueue(src, overwrite=src["built"], preempt=False)
+            retest += it["questions"]
+        # 3. after the builds, re-ask the questions that asked for these sources
+        if retest and report:
+            ids = [r["id"] for r in report["results"] if r["q"] in retest and not r.get("heldout")]
+            def check(log2):
+                r = evaluate.run(self, self.model, log2, only=ids, save_dir=autopilot._dir() / "retests",
+                                 heldout=False, label="autopilot retest")
+                s_ = r["summary"]
+                autopilot.record({"action": "retested", "detail": f"{s_['passed']} of {s_['tests']} gap question(s) now pass",
+                                  "questions": [x["q"] for x in r["results"]]})
+                return True, f"{s_['passed']} of {s_['tests']} gap question(s) now pass"
+            self.builder.enqueue_task("task:autopilot-retest", "Autopilot: re-ask the gap questions", check, yields=True)
+        return True, (f"Downloaded {len(got)} of {len(items)}; {len(new)} new build(s) queued" if items or new
+                      else "Nothing to do tonight")
+
+    def autopilot_state(self) -> dict:
+        roots = self._library_roots()
+        zims = roots[1] if len(roots) > 1 else roots[0]
+        return {"on": bool(settings.load().get("autopilot")), "space": autopilot.disk(zims),
+                "history": autopilot.history()[:20], "superseded": autopilot.superseded(roots)}
+
+    def autopilot_action(self, req: dict) -> tuple[dict, int]:
+        action = req.get("action")
+        if action == "set":
+            data = settings.load()
+            data["autopilot"] = bool(req.get("on"))
+            settings.save(data)
+            return {"ok": True}, 200
+        if action == "run":
+            return {"queued": self.start_autopilot()}, 200
+        if action == "delete_old":
+            target = str(req.get("file", ""))
+            old = next((o for o in autopilot.superseded(self._library_roots()) if o["file"] == target), None)
+            if not old:
+                return {"error": "That file isn't an old version Frank can delete."}, 404
+            Path(old["file"]).unlink()
+            autopilot.record({"action": "deleted", "file": old["name"], "size": old["size"],
+                              "detail": f"older copy of {old['newer']}, deleted by you"})
+            return {"ok": True}, 200
+        return {"error": "unknown action"}, 400
 
     def _eval_after_update(self) -> None:
         try:
@@ -1097,6 +1197,10 @@ def make_handler(app: App, password: str | None = None):
                 self._json(app.library_state())
             elif u.path == "/api/setup":
                 self._json(app.setup_state(local=self._local()))
+            elif u.path == "/api/autopilot":
+                if not self._local():
+                    return self._json({"error": "Autopilot is managed on the computer running Frank."}, 403)
+                self._json(app.autopilot_state())
             elif u.path == "/api/research":
                 if not self._local():
                     return self._json({"error": "Research can only be managed on the computer running Frank."}, 403)
@@ -1125,7 +1229,7 @@ def make_handler(app: App, password: str | None = None):
                 return
             path = urlparse(self.path).path
             if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback",
-                            "/api/memory", "/api/research"):
+                            "/api/memory", "/api/research", "/api/autopilot"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -1136,6 +1240,11 @@ def make_handler(app: App, password: str | None = None):
                 return self._json(body, status)
             if path == "/api/setup":
                 body, status = app.setup_action(req, local=self._local())
+                return self._json(body, status)
+            if path == "/api/autopilot":
+                if not self._local():
+                    return self._json({"error": "Autopilot is managed on the computer running Frank."}, 403)
+                body, status = app.autopilot_action(req)
                 return self._json(body, status)
             if path == "/api/research":
                 if not self._local():

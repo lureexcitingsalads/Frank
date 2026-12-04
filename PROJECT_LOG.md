@@ -1215,3 +1215,16 @@ Report on 16114a7: 31/31, 25.2 s per answer; search found the expected facts for
 "How do I remove a tick safely?" found three Wikipedia/Wikibooks pages, one of them the film *Tick, Tick... Boom!*. The relevance check counted the key words anywhere in a long article. It now requires at least 60% of them in a single passage, word stems match more forms (remove/removal, ticks/tick), and skipped pages are logged. Nothing came from MedlinePlus, Get Prepared, the Red Cross sites, Ready.gov or NCHFP. The cause is unknown because the run's log wasn't visible; the Research page now keeps and shows the last run's log ("Copy log"). Pages without an `<h1>` now take their title from `<title>`.
 - Follow-up: the American Red Cross's robots.txt disallows its preparedness pages, so redcross.org was removed from the default research sites (not worked around).
 - Follow-up: a Wikibooks cycling merit-badge page passed for "remove a tick safely": its first-aid list mentioned "tick bites", and "safely" made 2 of 3 words. Relevance now ignores manner words ("safely", "quickly", other -ly words), so here both "remove" and "tick" must appear in one passage. Keyword matching will keep letting some near-misses through; the user's review is the real filter. A cheap next step if noise stays high: ask the local model whether the matched passage answers the question before showing it.
+
+## 35. Autopilot (2026-12-04)
+
+User: "I barely want to click on anything… Yours/Frank's call to decide what to download." Frank already found gaps and named sources, but none of the 26 catalogue entries had a download address, so every fix ended at "download it yourself".
+
+`kb/autopilot.py` plus a Setup card (one switch, off by default). Nightly, 1–6 a.m.:
+1. **Build** everything new on disk (queued with `preempt=False`, so an automatic task's follow-up work doesn't count as the user interrupting it).
+2. **Plan** downloads: the latest report's suggestions that have a Kiwix name, resolved through the Kiwix OPDS catalogue (word search, then exact book names `<name>.com_en_all` / `<name>_en_all`), plus newer dates of ZIMs already on disk (exact book name). Gaps come first, ranked by questions helped per GB; then updates, smallest first; maxi if it fits, then nopic, then mini; at most 4 a night. **Space rule: never use the reserve, the larger of 20 GB or 10% of the drive.**
+3. **Download** via the `.meta4`: HTTPS mirrors first, resume with Range, and refuse to use any file without a published SHA-256 or that doesn't match it.
+4. **Build and retest**: the new pack is queued to build, then a yielding task re-asks the report questions that asked for that source. Results go to `autopilot/retests`, not the main report history, and are recorded in "What autopilot did".
+5. **Never deletes.** Superseded versions are listed with their size and a Delete button. Deletion stays the user's decision; it's the one irreversible step.
+
+Sources without a Kiwix download (the canning guide, the survival manual, Hesperian) aren't fetched by autopilot; that's the job of research and its review. Tested with a fake Kiwix catalogue and mirrors, including a whole night inside a real App instance; **not tested against the live Kiwix catalogue** (unreachable from the development environment), so the first real night's log is the real test.

@@ -158,6 +158,22 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
   hidden on purpose. If the held-out score lags the main one, Frank is being tuned to the
   main questions rather than getting better.
 
+### Autopilot: Frank fills its own gaps overnight
+
+**⚙ Setup → Autopilot → Let Frank fill its own gaps overnight.** Each night (1–6 a.m.):
+
+- Anything new in your folders (ZIMs, dumps, `packs-src` document folders) is built.
+- Frank downloads the Kiwix sources your latest quality report says would help, cheapest
+  help per gigabyte first, plus newer versions of ZIMs you already have. Pictures if
+  there's room, smaller versions if not. It never uses the last 20 GB or 10% of the drive
+  (whichever is more), and takes at most four downloads a night.
+- Each download is checked against Kiwix's published SHA-256 before it's used; a partial
+  download resumes the next night.
+- After building, Frank re-asks the questions that wanted that source and records whether
+  they now pass ("What autopilot did").
+- **It never deletes your files.** Old versions that a newer download replaced are listed
+  with their size and a Delete button.
+
 ### Research: filling gaps while you're online
 
 **🔎 Research** lets Frank look up questions it couldn't answer on a short list of

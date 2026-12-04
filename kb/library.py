@@ -173,14 +173,17 @@ class Builder:
         threading.Thread(target=self._loop, daemon=True).start()
 
     # -- public ----------------------------------------------------------
-    def enqueue(self, item: dict, overwrite: bool = False) -> bool:
+    def enqueue(self, item: dict, overwrite: bool = False, preempt: bool = True) -> bool:
+        """``preempt``: False when a running automatic task queues follow-up work itself, which
+        must not count as the user starting something (that would stop the task)."""
         with self._lock:
             busy = {j["id"] for j in self.queue} | ({self.current["id"]} if self.current else set())
             if item["id"] in busy:
                 return False
             self.queue.append({**item, "overwrite": overwrite})
             # Automatic tests (after an update) step aside for anything the user starts.
-            yield_now = (self.current is not None and self.current.get("yields") and not item.get("yields"))
+            yield_now = (preempt and self.current is not None and self.current.get("yields")
+                         and not item.get("yields"))
             if yield_now:
                 self._cancelled = True
                 self.current["yielded"] = True
@@ -218,6 +221,10 @@ class Builder:
             proc = self._proc
         if proc and proc.poll() is None:
             _kill_tree(proc)
+
+    def cancelled(self) -> bool:
+        """For long tasks that can't call log() often (downloads): has Cancel been pressed?"""
+        return self._cancelled
 
     def busy_packs(self) -> set[str]:
         with self._lock:
