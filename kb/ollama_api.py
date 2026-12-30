@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -10,6 +11,9 @@ from . import llm
 
 # Shown in the UI's "Models" section. Sizes are approximate downloads.
 RECOMMENDED = [
+    {"name": "qwen3.6:35b", "size": "24 GB", "about": "Best answers. Needs 32 GB of RAM; on an 8 GB graphics card most of it "
+                                                    "runs on the processor, so it's slower. Frank falls back to a smaller "
+                                                    "model if it doesn't fit."},
     {"name": "qwen3:8b", "size": "5.2 GB", "about": "Main answer model. Best fit for 8 GB graphics cards."},
     {"name": "qwen3:4b", "size": "2.5 GB", "about": "Smaller and faster. For PCs without a good graphics card."},
     {"name": "nomic-embed-text", "size": "0.3 GB", "about": "Smart ranking: finds passages by meaning. Small, recommended."},
@@ -74,3 +78,26 @@ def delete(name: str, url: str | None = None) -> None:
             pass
     except urllib.error.HTTPError as e:
         raise RuntimeError(e.read().decode(errors="replace")[:300]) from e
+
+
+def drive_models(models_dir) -> list[str]:
+    """Model names stored in an Ollama models folder (the drive's), read from its manifests."""
+    root = Path(models_dir) / "manifests"
+    out = []
+    if root.is_dir():
+        for tag in root.glob("*/*/*/*"):
+            if not tag.is_file():
+                continue
+            host, ns, repo = tag.parts[-4], tag.parts[-3], tag.parts[-2]
+            prefix = "" if host == "registry.ollama.ai" and ns == "library" else \
+                f"{ns}/" if host == "registry.ollama.ai" else f"{host}/{ns}/"
+            out.append(f"{prefix}{repo}:{tag.name}")
+    return sorted(out)
+
+
+def folder_gb(folder) -> float:
+    try:
+        return sum(f.stat().st_size for f in Path(folder).rglob("*") if f.is_file()) / 1e9
+    except OSError:
+        return 0.0
+

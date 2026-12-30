@@ -334,16 +334,33 @@ async function loadPacks() {
   if (view === "browse" && !browsePack) renderBrowse();
 }
 
+let modelRetry = null;
 async function loadModels() {
-  const { default: def, models, smart, embed_model } = await (await fetch("/api/models")).json();
+  clearTimeout(modelRetry);
+  const { default: def, models: all, smart, embed_model, server } = await (await fetch("/api/models")).json();
+  const models = all.filter(m => !/embed/i.test(m));  // the search model can't write answers
   $("#smarthint").innerHTML = smart
     ? `<span style="color:var(--accent)">●</span> Smart ranking on`
-    : `○ Smart ranking off. Download <b>${esc(embed_model)}</b> in <a href="#" data-open="setup">⚙ Setup</a> for better results.`;
-  const sel = $("#model"), saved = store.get("model", def);
-  const list = models.length ? models : [def];
-  if (!list.includes(saved)) list.unshift(saved);
+    : server === false ? "" : `○ Smart ranking off. Download <b>${esc(embed_model)}</b> in <a href="#" data-open="setup">⚙ Setup</a> for better results.`;
+  const sel = $("#model");
+  let saved = store.get("model", def);
+  // A remembered model that's no longer installed: use Frank's default if installed, else the first installed one.
+  if (models.length && !models.includes(saved)) saved = models.includes(def) ? def : models[0];
+  const list = models.length ? [...models] : [saved];
   sel.innerHTML = list.map(m => `<option ${m === saved ? "selected" : ""}>${esc(m)}</option>`).join("");
+  if (server === false) {
+    // Right after the PC starts, Ollama takes a while to answer: don't look like the models are gone.
+    $("#modelhint").innerHTML = '<span class="thinking">Model server starting…</span> (can take a minute after a restart)';
+    modelRetry = setTimeout(loadModels, 5000);
+    return;
+  }
   $("#modelhint").innerHTML = models.length ? "" : 'No answer model yet. Get one in <a href="#" data-open="setup">⚙ Setup</a>. Search works without it.';
+  store.set("model", saved);
+  if (models.length && saved !== def)
+    // The menu shows this model, so on the PC make it Frank's default too (tests, overnight work, health check).
+    // A phone gets "PC only" back and keeps its own choice, which is fine.
+    fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_model", model: saved }) }).then(r => { if (r.ok) loadHealth(); }).catch(() => {});
   sel.onchange = async () => {
     store.set("model", sel.value);
     // On the PC this becomes Frank's model for everything, overnight work included.
@@ -975,6 +992,11 @@ function renderSetup(d, lib) {
         One-time download of about 2 GB into <code>${esc(d.data_root)}\\runtime</code>.
         <div class="field"><button class="btn primary" data-act="prepare_portable">Prepare this folder for a USB drive</button></div>`;
     }
+    const onDrive = d.drive_models || [], notOnDrive = (d.models || []).map(m => m.name).filter(n => !onDrive.includes(n));
+    h += `<div class="hint" style="margin-top:8px">${onDrive.length
+        ? `Models on this drive (${d.drive_models_gb} GB), they travel with it: <b>${onDrive.map(esc).join("</b>, <b>")}</b>.`
+        : "No models stored on this drive yet."}${notOnDrive.length
+        ? ` <span class="warn">Not on the drive (they're in this PC's own Ollama, so a USB copy won't have them): ${notOnDrive.map(esc).join(", ")}.</span>` : ""}</div>`;
     h += `</div>`;
   }
   h += `<h3>Phone &amp; tablet</h3><div class="card">`;

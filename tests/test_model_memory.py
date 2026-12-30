@@ -2,6 +2,7 @@
 import io
 import json
 import unittest
+from pathlib import Path
 import urllib.error
 from unittest.mock import patch
 
@@ -37,6 +38,33 @@ class ModelMemoryTests(unittest.TestCase):
                                      "detected an overrun... CUDA error: a PTX JIT compilation failed", "qwen3:8b")
         self.assertIn("Update the NVIDIA driver", str(err))
         self.assertNotIsInstance(err, llm.ModelTooBig)  # a smaller model wouldn't help
+
+    def test_models_stored_on_the_drive_are_listed_by_their_ollama_names(self):
+        import tempfile
+        from kb import ollama_api
+        with tempfile.TemporaryDirectory() as d:
+            m = Path(d) / "manifests"
+            for parts in (("registry.ollama.ai", "library", "qwen3.6", "35b"),
+                          ("hf.co", "mradermacher", "Huihui-Qwen3-8B-abliterated-v2-GGUF", "Q4_K_M"),
+                          ("registry.ollama.ai", "batiai", "qwen3.6-35b", "q6")):
+                f = m.joinpath(*parts)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text("{}")
+            self.assertEqual(ollama_api.drive_models(d), [
+                "batiai/qwen3.6-35b:q6", "hf.co/mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF:Q4_K_M", "qwen3.6:35b"])
+        self.assertEqual(ollama_api.drive_models("/nonexistent"), [])
+
+    def test_hidden_thinking_is_off_for_qwen3_models_from_hugging_face_too(self):
+        sent = []
+
+        class Op:
+            def open(self, req, timeout=None):
+                sent.append(json.loads(req.data))
+                return io.BytesIO(b"data: [DONE]\n")
+        with patch("urllib.request.build_opener", return_value=Op()):
+            for name in ("hf.co/Bahushruth/Qwen3.6-35B-A3B-abliterated-v4-GGUF:Q4_K_M", "qwen3.6:35b", "gemma3:4b"):
+                list(llm.chat_stream([{"role": "user", "content": "x"}], model=name))
+        self.assertEqual([("think" in p) for p in sent], [True, True, False])
 
     def test_other_server_errors_stay_as_they_were(self):
         err = llm._server_error(500, "something else broke", "m")

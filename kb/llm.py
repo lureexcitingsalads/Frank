@@ -55,7 +55,7 @@ def chat_stream(
     # exposes concise, auditable rationale in its answer rather than private
     # chain-of-thought; disabling the hidden channel also avoids delaying the
     # first visible token while that internal trace is generated.
-    if model.split(":", 1)[0].lower().startswith("qwen3"):  # qwen3, qwen3.5, ...
+    if "qwen3" in model.split(":", 1)[0].lower():  # qwen3, qwen3.6, hf.co/.../Qwen3.6-35B-...-GGUF
         payload["think"] = False
     if seed is not None:
         payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)

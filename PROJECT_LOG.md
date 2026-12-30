@@ -1321,3 +1321,12 @@ User's first qwen3.5:35b answer failed: Ollama couldn't allocate a 2.6 GB buffer
 
 Next error on the user's RTX 2070: llama-server exit 0xc0000409 with "CUDA error: a PTX JIT compilation failed", i.e. the NVIDIA driver is older than the CUDA build of this Ollama. `llm._server_error` now recognises driver/CUDA-kernel errors and tells the user to update the NVIDIA driver; no smaller-model fallback for these (it would crash the same way). Possible follow-up if driver updates aren't an option: a CPU-only switch for the drive's Ollama.
 
+## 45. The model in the menu is Frank's default; models on the drive shown (2026-12-30)
+
+The user's Frank kept nagging to download qwen3:8b although they had chosen their own models (hf.co/Bahushruth/Qwen3.6-35B-A3B-abliterated-v4-GGUF:Q4_K_M and hf.co/mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF:Q4_K_M): the browser remembered the choice, but the server saved it only when the menu *changed*, so `app.model` stayed the built-in default.
+- On load, the PC's page now tells the server the model the menu shows (`set_model`); a remembered model that's no longer installed is replaced by Frank's default or the first installed one. The embedding model is no longer offered as an answer model.
+- `/api/models` reports `server: false` while Ollama isn't answering; the page shows "Model server starting…" and retries every 5 s instead of an empty list (after a reboot the user thought the models were gone).
+- Qwen's no-hidden-thinking switch now matches "qwen3" anywhere in the model name (Hugging Face GGUF names).
+- Setup recommends the official `qwen3.6:35b` (with an honest note on memory) alongside qwen3:8b and qwen3:4b. The built-in default stays qwen3:8b so a fresh install on a modest PC works; each user's chosen model overrides it.
+- USB card lists the models stored on the drive (read from `<data>/models/manifests`) and warns about installed models that live only in the PC's own Ollama and so won't travel.
+

@@ -810,7 +810,9 @@ class App:
                 "windows": os.name == "nt",
                 "portable": (settings.DATA_ROOT / "runtime" / "python" / "python.exe").exists()
                             and (settings.DATA_ROOT / "runtime" / "ollama" / "ollama.exe").exists(),
-                "preparing": "portable:setup" in busy}
+                "preparing": "portable:setup" in busy,
+                "drive_models": ollama_api.drive_models(settings.DATA_ROOT / "models") if local else [],
+                "drive_models_gb": round(ollama_api.folder_gb(settings.DATA_ROOT / "models" / "blobs"), 1) if local else 0}
 
     def setup_action(self, req: dict, local: bool) -> tuple[dict, int]:
         action = req.get("action")
@@ -1304,7 +1306,9 @@ def make_handler(app: App, password: str | None = None):
             elif u.path == "/api/models":
                 app.embedder._down_until = 0  # re-check on page load
                 smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
-                self._json({"default": app.model, "models": app.models(),
+                installed = ollama_api.models(app.url)
+                self._json({"default": app.model, "server": installed is not None,
+                            "models": sorted(m["name"] for m in installed or []),
                             "smart": smart, "embed_model": app.embedder.model})
             elif u.path == "/manifest.webmanifest" or u.path.startswith("/static/"):
                 name = "manifest.webmanifest" if u.path == "/manifest.webmanifest" else u.path[8:]
