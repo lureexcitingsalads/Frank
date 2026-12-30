@@ -1311,3 +1311,9 @@ User asked for online search with a larger local model (qwen3.5:35b) while keepi
 - `llm.py`: `think: false` for every qwen3* family (qwen3.5 included), retried without it if a model rejects the switch.
 - Known limits: pages are read as HTML only (no PDFs); the question text goes to the user's SearXNG and on to its engines; the web pack has no size cap yet.
 
+## 43. A model too big for memory falls back instead of dead-ending (2026-12-30)
+
+User's first qwen3.5:35b answer failed: Ollama couldn't allocate a 2.6 GB buffer (RTX 2070 8 GB + 32 GB RAM, and drive C: nearly full, which also caps Windows' page file and so the memory programs can reserve). Frank showed "The model isn't reachable" with the raw error.
+- `llm.ModelTooBig` for out-of-memory errors, with a plain explanation (close programs, wait for builds, smaller model, free space on C:).
+- `/api/ask`: if the chosen model doesn't fit and no text has streamed yet, the answer is retried with `App.smaller_model()` (the largest installed answer model at most half the size, else the smallest) and a `notice` event says so above the answer.
+

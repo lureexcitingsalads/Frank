@@ -20,6 +20,23 @@ class LLMUnavailable(RuntimeError):
     pass
 
 
+class ModelTooBig(LLMUnavailable):
+    """The model server is running but couldn't fit this model in memory."""
+
+
+_NO_MEMORY = ("unable to allocate", "failed to allocate", "out of memory", "cudamalloc failed",
+              "requires more system memory", "insufficient memory", "not enough memory")
+
+
+def _server_error(code: int, detail: str, model: str) -> LLMUnavailable:
+    if any(k in detail.lower() for k in _NO_MEMORY):
+        return ModelTooBig(
+            f"{model} doesn't fit in this PC's free memory right now. Close other programs, wait for big "
+            f"pack builds to finish, or pick a smaller model (qwen3:8b) in the Model menu. If drive C: is "
+            f"nearly full, free some space there: Windows needs room on C: to lend programs extra memory.")
+    return LLMUnavailable(f"model server returned {code}: {detail}")
+
+
 def chat_stream(
     messages: list[dict], model: str = DEFAULT_MODEL, base_url: str = DEFAULT_URL,
     temperature: float = 0.2, timeout: float = 600, seed: int | None = None,
@@ -52,11 +69,11 @@ def chat_stream(
             try:
                 resp = opener.open(req, timeout=timeout)
             except urllib.error.HTTPError as e2:
-                raise LLMUnavailable(f"model server returned {e2.code}: {e2.read().decode(errors='replace')[:300]}") from e2
+                raise _server_error(e2.code, e2.read().decode(errors="replace")[:300], model) from e2
             except (urllib.error.URLError, ConnectionError, TimeoutError) as e2:
                 raise LLMUnavailable(f"no model server at {base_url} ({e2})") from e2
         else:
-            raise LLMUnavailable(f"model server returned {e.code}: {detail}") from e
+            raise _server_error(e.code, detail, model) from e
     except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
         raise LLMUnavailable(
             f"no model server at {base_url} ({e}).\n"

@@ -270,6 +270,22 @@ class App:
         return self.builder.enqueue_task("eval:compare", "Compare search settings", job)
 
     # -- research ---------------------------------------------------------------------
+    def smaller_model(self, model: str) -> str | None:
+        """Another installed answer model for when ``model`` doesn't fit in memory: the largest at most
+        half its size (qwen3:8b rather than qwen3:4b after a 35B fails), else the smallest."""
+        def gb(m):
+            try:
+                return float(m["size"].split()[0])
+            except (KeyError, ValueError, IndexError):
+                return 1e9
+        installed = ollama_api.models(self.url) or []
+        others = [m for m in installed if "embed" not in m["name"] and m["name"] != model]
+        if not others:
+            return None
+        failed = next((gb(m) for m in installed if m["name"] == model), 1e9)
+        half = [m for m in others if gb(m) <= failed / 2]
+        return (max(half, key=gb) if half else min(others, key=gb))["name"]
+
     def working_model(self) -> str | None:
         """The answer model for Frank's own work: the chosen one if it's installed, otherwise any
         installed answer model (so removing the chosen model doesn't silently break overnight work)."""
@@ -1495,11 +1511,21 @@ def make_handler(app: App, password: str | None = None):
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
                                                   memories=memories)
-                stream = llm.chat_stream(messages, model=model, base_url=app.url)
                 answer_parts = []
-                for piece in ask_mod.strip_thinking(stream):
-                    answer_parts.append(piece)
-                    send("token", piece)
+                try:
+                    for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=model, base_url=app.url)):
+                        answer_parts.append(piece)
+                        send("token", piece)
+                except llm.ModelTooBig as e:
+                    # The chosen model didn't fit in memory: answer with a smaller installed one, and say so.
+                    smaller = app.smaller_model(model)
+                    if answer_parts or not smaller:
+                        raise
+                    send("notice", f"{model} didn't fit in this PC's free memory, so {smaller} answered instead. "
+                                   f"{str(e).split('. ', 1)[1] if '. ' in str(e) else ''}")
+                    for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=smaller, base_url=app.url)):
+                        answer_parts.append(piece)
+                        send("token", piece)
                 send("done", {})
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)
