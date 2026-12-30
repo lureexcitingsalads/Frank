@@ -187,8 +187,8 @@ class FrankBatTidyTests(unittest.TestCase):
         self.assertIn("tidy-only", out)  # and it still carried on
 
     def test_the_whole_launcher_runs_to_the_end(self):
-        # Past the tidy-up too: finding Python/Ollama in Program\runtime and trying to start them
-        # (they're empty stand-ins, so starting fails; the launcher must still finish, not hang).
+        # Past the tidy-up too: finding Python/Ollama in Program\runtime and starting them (stand-ins
+        # that exit at once, so Frank doesn't really start; the launcher must still finish, not hang).
         root = self.drive()
         with patch.dict(os.environ, {"FRANK_TRACE": "1"}):  # print each line as it runs, for the failure message
             out = self.run_launcher(root, tidy_only=False)

@@ -55,12 +55,16 @@ def format_sources(hits: list[Hit], max_words: int = 300) -> str:
     return "\n\n".join(blocks)
 
 
+DEEP_RULES = """IN-DEPTH ANSWER: the user pressed "Go deeper" for a fuller answer than the quick one. Use every source that bears on the question. Give the steps in order with the reasons behind them, the amounts, times and limits the sources state, the common mistakes and when to stop and get help, and alternatives when the usual way isn't possible. Point out where sources disagree. Still cite every fact, and still say plainly what the sources don't cover."""
+
+
 def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None,
                    about: str | None = None, self_question: bool = False, urgent: bool = False,
-                   memories: list[dict] | None = None) -> list[dict]:
+                   memories: list[dict] | None = None, deep: bool = False) -> list[dict]:
     from . import safety, memory as memory_mod
     memory_context = memory_mod.format_context(memories or [])
     system = SYSTEM_PROMPT + (f"\n\n{safety.PROMPT}" if urgent else "") \
+        + (f"\n\n{DEEP_RULES}" if deep else "") \
         + (f"\n\n{WEB_RULES}" if any(h.pack == WEB_PACK for h in hits) else "") \
         + (f"\n\nABOUT YOU (current, accurate):\n{about}" if about else "") \
         + (f"\n\n{memory_context}" if memory_context else "")

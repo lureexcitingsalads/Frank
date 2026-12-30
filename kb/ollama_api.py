@@ -46,6 +46,31 @@ def models(url: str | None = None) -> list[dict] | None:
         return None
 
 
+def loaded(url: str | None = None) -> list[str]:
+    """Models in memory right now ([] if Ollama can't say)."""
+    try:
+        with _req("/api/ps", url, timeout=3) as r:
+            return [m["name"] for m in json.load(r).get("models", [])]
+    except Exception:
+        return []
+
+
+def unload(name: str, url: str | None = None) -> None:
+    """Free a model's memory now instead of after Ollama's idle timeout. Never raises."""
+    try:
+        with _req("/api/generate", url, {"model": name, "keep_alive": 0}, timeout=30):
+            pass
+    except Exception:
+        pass
+
+
+def size_gb(entry: dict) -> float:
+    try:
+        return float(entry["size"].split()[0])
+    except (KeyError, ValueError, IndexError):
+        return 1e9
+
+
 def pull(name: str, url: str | None = None, should_stop=lambda: False):
     """Download a model; yields progress text. Raises RuntimeError on failure."""
     try:

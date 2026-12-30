@@ -1382,3 +1382,12 @@ User: "The new V2 should be organized better and more cleanly in Windows Explore
 - The old top launcher is rewritten by Python during the update restart. Windows resumes a running .bat by byte offset after `call` returns, so the new text is padded to put `if defined FRANK_APP exit /b` exactly at the old file's end; the new launcher's `call … & exit /b` lines are immune to later rewrites.
 - Verified: unit tests for migration, clashes, re-runs, paths and launcher padding; a live run on a simulated old drive (pack found and cited from `Library\Packs`, settings kept, upload into `From the chat`, launcher rewritten); Windows-only tests run the real `Frank.bat` on a fake drive in CI, including a refused move that must roll back.
 
+## 54. V2 step 2: everyday model + Go deeper (2026-12-30)
+
+User's V2 idea: "run the 8B model first, and use the 35B if the user requests more in depth information". The user moved the drive to `S:\Frank` (leftovers in `S:\OLLM` were old diagnostic scripts and logs).
+- `App.deep_model()`: the model chosen under "Go deeper with" (setting `deep_model`, PC-only `set_deep_model`), else the biggest installed answer model more than 1.5× the everyday one's size; None when there's nothing bigger.
+- `/api/ask` with `deep: true`: that model, 10 sources instead of 6, `ask.DEEP_RULES` (steps with reasons, stated amounts/limits, mistakes, when to get help, alternatives, disagreements; still cite everything).
+- `App.make_room(model)`: before every answer, unload other answer models via Ollama (`/api/generate` keep_alive 0; `/api/ps` to see what's loaded); the embedding model stays. 8 GB VRAM + 32 GB RAM can't hold an 8B and a 35B together (the earlier CUDA_Host/bad_alloc crashes). Cost: switching reloads (8B seconds, 35B 1–2 min); a `loading` event tells the page, which says so.
+- UI: "🔍 Go deeper with" menu under Model; **🔍 Go deeper** button under answers (not under deep answers, and only when a bigger model exists). Verified in Chromium against a fake two-model Ollama.
+- Next (not done): use the big model for overnight work (judging sources, research) where waiting doesn't matter.
+

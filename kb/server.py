@@ -271,14 +271,32 @@ class App:
         return self.builder.enqueue_task("eval:compare", "Compare search settings", job)
 
     # -- research ---------------------------------------------------------------------
+    def deep_model(self, everyday: str | None = None) -> str | None:
+        """The model for "Go deeper": the one chosen for it, else the biggest installed answer model
+        clearly bigger than the everyday one. None if there's nothing bigger to go to."""
+        everyday = everyday or self.model
+        installed = [m for m in ollama_api.models(self.url) or [] if "embed" not in m["name"]]
+        names = {m["name"] for m in installed}
+        chosen = settings.load().get("deep_model")
+        if chosen in names and chosen != everyday:
+            return chosen
+        base = next((ollama_api.size_gb(m) for m in installed if m["name"] == everyday), 0)
+        bigger = [m for m in installed if m["name"] != everyday and ollama_api.size_gb(m) > base * 1.5]
+        return max(bigger, key=ollama_api.size_gb)["name"] if bigger else None
+
+    def make_room(self, model: str) -> bool:
+        """Before answering with ``model``, unload other answer models (an 8B and a 35B together don't
+        fit in this kind of PC's memory). True if ``model`` itself still has to be loaded (slow)."""
+        now = ollama_api.loaded(self.url)
+        for other in now:
+            if other != model and "embed" not in other:
+                ollama_api.unload(other, self.url)
+        return model not in now
+
     def smaller_model(self, model: str) -> str | None:
         """Another installed answer model for when ``model`` doesn't fit in memory: the largest at most
         half its size (qwen3:8b rather than qwen3:4b after a 35B fails), else the smallest."""
-        def gb(m):
-            try:
-                return float(m["size"].split()[0])
-            except (KeyError, ValueError, IndexError):
-                return 1e9
+        gb = ollama_api.size_gb
         installed = ollama_api.models(self.url) or []
         others = [m for m in installed if "embed" not in m["name"] and m["name"] != model]
         if not others:
@@ -885,6 +903,14 @@ class App:
             settings.save(data)
             self._about_cache = (0.0, None, "")
             return {"ok": True}, 200
+        if action == "set_deep_model":
+            if not local:
+                return {"error": "Chosen on the PC; this device keeps its own choice."}, 403
+            name = str(req.get("model", "")).strip()
+            if name and not re.fullmatch(r"[\w.\-/:]{1,100}", name):
+                return {"error": "That doesn't look like a model name."}, 400
+            settings.update(deep_model=name or None)
+            return {"ok": True, "model": name}, 200
         if action == "set_model":
             if not local:
                 return {"error": "Frank's main model is chosen on the PC; this device keeps its own choice."}, 403
@@ -1450,6 +1476,7 @@ def make_handler(app: App, password: str | None = None):
                 smart = app.embedder.embed(["ping"], keys=[("ping", app.embedder.model)]) is not None
                 installed = ollama_api.models(app.url)
                 self._json({"default": app.model, "server": installed is not None,
+                            "deep": app.deep_model() if installed else None,
                             "models": sorted(m["name"] for m in installed or []),
                             "smart": smart, "embed_model": app.embedder.model})
             elif u.path == "/manifest.webmanifest" or u.path.startswith("/static/"):
@@ -1627,6 +1654,11 @@ def make_handler(app: App, password: str | None = None):
             ms = lambda: round((time.monotonic() - started) * 1000)
             try:
                 model = req.get("model") or app.model
+                deep = req.get("deep") is True
+                if deep:
+                    wanted = str(req.get("deep_model") or "")
+                    names = [m["name"] for m in ollama_api.models(app.url) or []]
+                    model = wanted if wanted in names else (app.deep_model(model) or model)
                 force = req.get("followup") if isinstance(req.get("followup"), bool) else None
                 earlier = app.followup(question, history, force)
                 # The web look-up runs while the library is searched. Urgent questions skip it:
@@ -1645,7 +1677,8 @@ def make_handler(app: App, password: str | None = None):
                 # searches every pack anyway, so they're off unless asked for.
                 hits, info = app.routed_search(question, req.get("packs") or None, model,
                                                auto=req.get("auto") is True, history=history,
-                                               search_mode=req.get("search_mode", "smart"), earlier=earlier)
+                                               search_mode=req.get("search_mode", "smart"), earlier=earlier,
+                                               k=10 if deep else 6)
                 timings = info.setdefault("timings", {})
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
@@ -1672,7 +1705,9 @@ def make_handler(app: App, password: str | None = None):
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
-                                                  memories=memories)
+                                                  memories=memories, deep=deep)
+                if app.make_room(model):
+                    send("loading", {"model": model, "deep": deep})
                 answer_parts = []
                 try:
                     for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=model, base_url=app.url)):
@@ -1691,7 +1726,7 @@ def make_handler(app: App, password: str | None = None):
                         answer_parts.append(piece)
                         send("token", piece)
                 timings["total"] = ms()
-                send("done", {"timings": timings, "model": model})
+                send("done", {"timings": timings, "model": model, "deep": deep})
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)

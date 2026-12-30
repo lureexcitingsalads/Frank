@@ -190,6 +190,8 @@ a.btn.primary { color: #fff; }
   <h2>Model</h2>
   <select id="model"></select>
   <div class="hint" id="modelhint"></div>
+  <label class="hint" for="deepmodel" style="display:block;margin-top:8px">🔍 Go deeper with</label>
+  <select id="deepmodel" title="The bigger model used when you press Go deeper under an answer"></select>
 
   <button class="link" type="button" id="clear">Clear conversation</button>
 </aside>
@@ -353,7 +355,7 @@ async function loadPacks() {
 let modelRetry = null;
 async function loadModels() {
   clearTimeout(modelRetry);
-  const { default: def, models: all, smart, embed_model, server } = await (await fetch("/api/models")).json();
+  const { default: def, models: all, smart, embed_model, server, deep } = await (await fetch("/api/models")).json();
   const models = all.filter(m => !/embed/i.test(m));  // the search model can't write answers
   $("#smarthint").innerHTML = smart
     ? `<span style="color:var(--accent)">●</span> Smart ranking on`
@@ -386,7 +388,20 @@ async function loadModels() {
                     : `${sel.value} is used for your questions on this device`);
   };
   $("#setupbadge").hidden = models.length > 0;
+  // "Go deeper": a bigger model for a fuller answer on request (none if there's nothing bigger).
+  const dsel = $("#deepmodel");
+  let dsaved = store.get("deepModel", deep || "");
+  if (dsaved && !models.includes(dsaved)) dsaved = deep || "";
+  dsel.innerHTML = `<option value="">Off</option>` + models.map(m => `<option ${m === dsaved ? "selected" : ""}>${esc(m)}</option>`).join("");
+  deepModel = dsaved;
+  dsel.onchange = () => {
+    deepModel = dsel.value; store.set("deepModel", deepModel);
+    fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_deep_model", model: deepModel }) }).catch(() => {});
+    toast(deepModel ? `Go deeper uses ${deepModel}` : "Go deeper is off");
+  };
 }
+let deepModel = "";
 
 async function doSearch(question) {
   const id = ++msgCount;
@@ -410,11 +425,12 @@ async function doAsk(question, opts = {}) {
   const bubble = m.querySelector(".bubble");
   let text = "", hits = [], failed = false, routed = null, timing = null;
   const follow = opts.followTo || null;
-  const sendHistory = opts.followup === false ? [] : follow
+  const sendHistory = opts.history ? opts.history : opts.followup === false ? [] : follow
     ? [{ role: "user", content: follow.question }, { role: "assistant", content: follow.answer }] : history;
   const res = await fetch("/api/ask", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history: sendHistory,
+      deep: opts.deep === true, deep_model: opts.deep ? deepModel : undefined,
       followup: opts.followup ?? (follow ? true : undefined),
       auto: $("#autopick").checked, search_mode: searchMode }),
   });
@@ -444,6 +460,10 @@ async function doAsk(question, opts = {}) {
         m.insertBefore(nt, bubble);
       }
       else if (ev === "done") { timing = data && data.timings; }
+      else if (ev === "loading") {
+        bubble.innerHTML = `<span class="thinking">Loading ${esc(data.model)}${data.deep
+          ? "… the big model takes a minute or two to load the first time" : "…"}</span>`;
+      }
       else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">${/doesn't fit|graphics card/.test(data) ? "The model couldn't start." : "The model isn't reachable."}\n\n${esc(data)}</div>`; }
     }
   }
@@ -478,8 +498,12 @@ async function doAsk(question, opts = {}) {
   if (!failed && text) {
     const fb = document.createElement("div"); fb.className = "feedback";
     fb.innerHTML = `<button class="btn" title="Good answer">👍</button><button class="btn" title="Bad answer: becomes one of your quality tests">👎</button>`
-      + `<button class="btn follow" title="Ask a follow-up question about this answer">↪ Follow up</button>`;
+      + `<button class="btn follow" title="Ask a follow-up question about this answer">↪ Follow up</button>`
+      + (deepModel && deepModel !== $("#model").value && !opts.deep
+          ? `<button class="btn deeper" title="Answer again with ${esc(deepModel)}: more sources, more detail, slower">🔍 Go deeper</button>` : "");
     fb.querySelector(".follow").onclick = () => setFollow({ question, answer: text });
+    const deeper = fb.querySelector(".deeper");
+    if (deeper) deeper.onclick = () => askAgain(question, { deep: true, history: sendHistory });
     const send = async rating => {
       const note = rating === "down" ? (prompt("What was wrong or missing? (optional)") || "") : "";
       await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -518,7 +542,8 @@ $("#followx").onclick = () => setFollow(null);
 async function askAgain(question, opts = {}, typed = false) {
   if (busy) return;
   busy = true; send.disabled = true;
-  addMsg("user", esc(question) + (opts.followup === false ? ' <span class="hint">(as a new question)</span>' : ""));
+  addMsg("user", (opts.deep ? "🔍 " : "") + esc(question) + (opts.followup === false ? ' <span class="hint">(as a new question)</span>'
+    : opts.deep ? ` <span class="hint">(go deeper with ${esc(deepModel)})</span>` : ""));
   if (typed) { q.value = ""; q.style.height = ""; }
   try { mode === "ask" ? await doAsk(question, opts) : await doSearch(question); }
   catch (err) { addMsg("bot", `<div class="error">Something went wrong: ${esc(String(err))}\nIs the Frank window still open?</div>`); }

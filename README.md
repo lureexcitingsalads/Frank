@@ -117,6 +117,10 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **🔍 Go deeper**: the everyday model (e.g. an 8B) answers first, fast. **Go deeper** under an
+  answer re-asks with the bigger model chosen under *Go deeper with* (e.g. a 35B): more sources,
+  steps with reasons, limits and alternatives. Frank keeps only one answer model in memory, so the
+  first deeper answer waits a minute or two while the big model loads.
 - **Follow-up questions**: "What about for a baby?" after a burns question keeps searching for
   burns. Frank spots follow-ups by their wording ("it", "that", "what about", "you said", "step 3")
   or, failing that, by meaning. **↪ Follow up** under any answer (even an older one) forces it;
