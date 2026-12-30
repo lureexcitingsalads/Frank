@@ -230,6 +230,14 @@ their pages are already in your library.
   short search phrases ("water purification"), and it reads the best passage of each page
   found and says whether it actually helps, with a short reason shown in the log. Without a
   model, keyword rules do both, less well (they can't tell "without a filter" from "filter").
+- **Overnight, the bigger model does this** (the one under *Go deeper with*, e.g. a 35B): waiting
+  doesn't matter at 3 a.m. Unattended work has hard limits, enforced by Frank's code, not the model
+  (`kb/night.py`, listed under **🔒 Overnight limits** on the Research page): the model only answers
+  those two fixed questions and never picks a site, file, command or setting; only the listed sites;
+  at most 60 model calls, 150 page fetches and 3 hours a night, ending at 6 a.m.; it stops as soon as
+  you ask a question; numbers, names and places from your questions never leave the PC; and nothing
+  it finds is used until you press Keep. Each run's log ends with what it used and which sites it
+  contacted.
 - Only those short topic phrases are sent to those sites. Frank follows robots.txt, reads
   only those sites over HTTPS, and keeps each page's text exactly as the site wrote it.
 - **Nothing is used until you keep it.** Found pages wait on the Research page with the

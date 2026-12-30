@@ -275,9 +275,10 @@ class Fetcher:
     """HTTPS GETs to allowed hosts only, robots.txt respected, one request a second per host."""
     timeout = 20
 
-    def __init__(self, hosts: set[str], opener=None):
+    def __init__(self, hosts: set[str], opener=None, budget=None):
         self.hosts = hosts
         self.open = opener or urllib.request.build_opener().open
+        self.budget = budget  # night.Budget: counts fetches, stops at the limit
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
         self._last: dict[str, float] = {}
 
@@ -307,6 +308,8 @@ class Fetcher:
         if robots and not self._robots_ok(url):
             raise PermissionError(f"robots.txt asks robots not to read {url}")
         host = urllib.parse.urlsplit(url).hostname
+        if self.budget is not None:
+            self.budget.fetch(host)
         wait = self._last.get(host, 0) + 1.0 - time.time()
         if wait > 0:
             time.sleep(wait)
@@ -510,9 +513,10 @@ def search_phrases(question: str, ask) -> list[str]:
               "safety website. Use the standard name of the topic (for example \"water purification\", "
               "\"home canning\", \"frozen pipes\"), 1 to 4 words each, no personal details. "
               'Reply only with JSON like {"searches": ["...", "..."]}.\n\nQuestion: ' + question)
+    from .night import clean_phrase
     out = []
     for p in _json_obj(raw).get("searches") or []:
-        p = " ".join(re.sub(r"[^a-z0-9 -]", " ", str(p).lower()).split())
+        p = clean_phrase(str(p), question)  # topic words only: no numbers, names or places
         if p and len(p) <= 40 and 1 <= len(p.split()) <= 4 and key_words(p) and p not in out:
             out.append(p)
     return out[:2]
@@ -557,7 +561,7 @@ def offline_copies(installed: list[dict]) -> dict[str, str]:
 
 
 def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, ask=None,
-        offline: dict[str, str] | None = None) -> tuple[bool, str]:
+        offline: dict[str, str] | None = None, budget=None) -> tuple[bool, str]:
     """Research the first questions in the queue, keeping a log the Research page shows.
     ``ask(prompt) -> str``: the local model, if there is one (see search_phrases and judge)."""
     lines: list[str] = []
@@ -565,16 +569,27 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, a
     def logged(line):
         lines.append(str(line))
         log(line)
+    from . import night
+    budget = budget or night.Budget(automatic=False)
+    if ask is not None:
+        model_ask = ask
+        def ask(prompt):  # every model call counts against the night's limit
+            budget.model_call()
+            return model_ask(prompt)
     ok, msg = False, "Stopped before finishing."
     try:
-        ok, msg = _run(logged, max_questions, per_question, opener, ask, offline or {})
+        try:
+            ok, msg = _run(logged, max_questions, per_question, opener, ask, offline or {}, budget)
+        except night.StopNight as e:
+            ok, msg = True, f"Stopped for tonight: {e}. What was found so far is waiting for your review."
+        logged(budget.summary())
         return ok, msg
     finally:
         _save("last-run.json", {"time": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "message": msg,
                                 "lines": lines[-300:]})
 
 
-def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=None) -> tuple[bool, str]:
+def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=None, budget=None) -> tuple[bool, str]:
     todo = queue()[:max_questions]
     if not todo:
         return True, "Nothing in the research queue."
@@ -585,10 +600,12 @@ def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=N
             log(f"{site['name']}: not searched online, you have all of it offline (pack {have})")
         else:
             site_list.append(site)
-    f = Fetcher({h for s in site_list for h in s.get("hosts", [])}, opener)
+    f = Fetcher({h for s in site_list for h in s.get("hosts", [])}, opener, budget)
     seen = _seen()
     found_total, reached = 0, False
     for i, item in enumerate(todo, 1):
+        if budget is not None:
+            budget.check()
         q = item["q"]
         phrases = []
         if ask:

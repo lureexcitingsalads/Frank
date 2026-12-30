@@ -709,7 +709,16 @@ async function renderResearch() {
     <div class="hint">While this PC is online, Frank can look up questions it couldn't answer on a short list of reputable sites. Nothing it finds is used until you keep it here. Kept pages become the <b>Researched pages</b> pack, cited with their web address.</div>
     <div class="card"><label class="hint" style="display:flex;align-items:center;gap:8px"><input id="researchOvernight" type="checkbox" ${d.overnight ? "checked" : ""}>
       Research overnight (1–5 a.m.), and queue questions you mark 👎 or that found no sources</label>
-      <div class="hint" style="margin-top:6px">Only each question's topic words are sent to these sites: ${d.sites.map(x => esc(x.name)).join(" · ")}.</div></div>`;
+      <div class="hint" style="margin-top:6px">Only each question's topic words are sent to these sites: ${d.sites.map(x => esc(x.name)).join(" · ")}.</div>
+      ${d.night ? `<details style="margin-top:8px"><summary class="hint" style="cursor:pointer">🔒 Overnight limits${d.night.model ? ` · judged by ${esc(d.night.model)}` : ""}</summary>
+        <ul class="hint" style="margin:6px 0 0 18px">
+          <li>The model only answers two fixed questions: short search phrases, and "does this passage help, yes or no". It never picks a site, a file, a command or a setting.</li>
+          <li>Only the sites above, never the open web or your search server.</li>
+          <li>At most ${d.night.calls} model calls, ${d.night.fetches} page fetches and ${d.night.minutes} minutes a night; it stops at ${d.night.end} a.m.</li>
+          <li>It stops when you use Frank (a question in the last ${d.night.idle} minutes), so it never competes with you.</li>
+          <li>No numbers, names or places from your questions leave the PC, only topic words.</li>
+          <li>Nothing it finds is used until you press Keep below. Each run's log ends with what it used and which sites it contacted.</li>
+        </ul></details>` : ""}</div>`;
   const w = d.web || {};
   h += `<h3>Live web search</h3><div class="card">
     <div class="hint">Uses your own search server (SearXNG) while this PC is online. Your downloaded library stays the trusted

@@ -40,6 +40,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import ask as ask_mod
 from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
+from . import night
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -92,7 +93,8 @@ class App:
         self.loaded_version = updater.current_version().get("sha", "?")
         self.embedder = embed.Embedder(base_url=url)
         self._retired: list = []
-        self.last_timings: dict = {}  # how long each stage of the latest question took (health check, reports)  # replaced packs a question may still be reading; closed shortly after
+        self.last_timings: dict = {}
+        self.last_question_at = 0.0  # when someone last asked a question (overnight work stops then)  # how long each stage of the latest question took (health check, reports)  # replaced packs a question may still be reading; closed shortly after
         self.memory = memory_mod.MemoryStore(settings.DATA_DIR / "frank-memory.sqlite3")
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
@@ -313,17 +315,34 @@ class App:
             return self.model
         return installed[0] if installed else None
 
-    def _local_ask(self):
-        """The local model as ask(prompt) -> text for research, or None if there's no model."""
-        model = self.working_model()
+    def night_model(self) -> str | None:
+        """Overnight work uses the big model (waiting doesn't matter then), else the everyday one."""
+        everyday = self.working_model()
+        return (self.deep_model(everyday) if everyday else None) or everyday
+
+    def _local_ask(self, overnight: bool = False):
+        """The local model as ask(prompt) -> text for research, or None if there's no model.
+        It only ever gets fixed small questions and only fixed-shape JSON answers are used (kb/night.py)."""
+        model = self.night_model() if overnight else self.working_model()
         if not model:
             return None
         sys_msg = {"role": "system", "content": "You help an offline reference app. Reply only with JSON."}
-        return lambda prompt: router._chat_json([sys_msg, {"role": "user", "content": prompt}], model, self.url)
+        loaded = []
+
+        def ask(prompt):
+            if not loaded:
+                self.make_room(model)  # one answer model in memory at a time
+                loaded.append(model)
+            return router._chat_json([sys_msg, {"role": "user", "content": prompt}], model, self.url)
+        ask.model = model
+        return ask
 
     def start_research(self, automatic: bool = False) -> bool:
         def job(log):
-            ok, msg = research.run(log, ask=self._local_ask(), offline=research.offline_copies(self.installed()))
+            ask = self._local_ask(overnight=automatic)
+            log(f"Model for judging pages: {getattr(ask, 'model', None) or 'none (keyword rules only)'}")
+            budget = night.Budget(automatic=automatic, last_activity=lambda: self.last_question_at)
+            ok, msg = research.run(log, ask=ask, offline=research.offline_copies(self.installed()), budget=budget)
             return ok, msg
         return self.builder.enqueue_task("task:research", "Research online" + (" (overnight)" if automatic else ""),
                                          job, yields=automatic)
@@ -353,7 +372,9 @@ class App:
                 "pending": research.pending(), "history": research.history()[:10], "last_run": research.last_run(),
                 "approved": [{k: p[k] for k in ("id", "title", "site", "url", "fetched")} for p in research.approved()],
                 "sites": [{"name": s_["name"], "hosts": s_.get("hosts", [])} for s_ in research.sites()],
-                "web": web.status(), "web_saved": web.saved(100), "web_count": web.count()}
+                "web": web.status(), "web_saved": web.saved(100), "web_count": web.count(),
+                "night": {"model": self.night_model(), "calls": night.MAX_MODEL_CALLS, "fetches": night.MAX_FETCHES,
+                          "minutes": night.MAX_MINUTES, "end": night.END_HOUR, "idle": night.IDLE_MINUTES}}
 
     def research_action(self, req: dict) -> tuple[dict, int]:
         action = req.get("action")
@@ -1652,6 +1673,7 @@ def make_handler(app: App, password: str | None = None):
 
             started = time.monotonic()
             ms = lambda: round((time.monotonic() - started) * 1000)
+            app.last_question_at = time.time()  # overnight work steps aside while you use Frank
             try:
                 model = req.get("model") or app.model
                 deep = req.get("deep") is True

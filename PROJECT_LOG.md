@@ -1391,3 +1391,15 @@ User's V2 idea: "run the 8B model first, and use the 35B if the user requests mo
 - UI: "🔍 Go deeper with" menu under Model; **🔍 Go deeper** button under answers (not under deep answers, and only when a bigger model exists). Verified in Chromium against a fake two-model Ollama.
 - Next (not done): use the big model for overnight work (judging sources, research) where waiting doesn't matter.
 
+## 55. V2 step 3: the big model overnight, under hard limits (2026-12-30)
+
+User: "Use the 35B for overnight work next. However I am worried about unattended free use so we need major restrictions."
+Already true before: research only visits a fixed site list (host allowlist in `Fetcher`, robots.txt, HTTPS, redirects off-list refused); the model only writes search phrases and yes/no judgements (fixed JSON, filtered); found pages wait for the user's Keep; autopilot downloads only catalog ZIMs, SHA-256 checked, max 4 a night, disk reserve kept.
+Added (`kb/night.py`, enforced in code, outside the model):
+- `Budget`: overnight window 1–6 a.m., 180 minutes, 60 model calls, 150 page fetches; stops when a question was asked in the last 10 minutes (`App.last_question_at`), so it never fights the user for the PC or reloads the 35B over their 8B. "Research now" by hand keeps the call/fetch caps but not the clock rules.
+- `StopNight` is a BaseException: research deliberately skips ordinary errors (site down, bad page), and a limit must not be skipped like one (a test proves the call limit holds inside those handlers). Work done so far is kept; unprocessed questions stay queued.
+- `clean_phrase`: model-written phrases lose digits and any word capitalised mid-sentence in the question (names, places) before leaving the PC.
+- `App.night_model()`: the Go-deeper model for overnight research, else the everyday one; `make_room` first. Autopilot's retests still use the everyday model (they measure what the user gets).
+- Each run's log ends with "Limits used: … Sites contacted: …"; the Research page lists the limits (🔒 Overnight limits) and which model judges.
+Not changed (flagged to the user): autopilot still installs the fixed reader packages from PyPI overnight when needed; the model has no say in it.
+
