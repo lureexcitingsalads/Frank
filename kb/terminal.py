@@ -578,13 +578,19 @@ class Terminal(SetupCommands):
         self.out.line()
         if hits:
             cited = {int(n) for group in re.findall(r"\[([\d,\s]{1,20})\]", text) for n in re.findall(r"\d+", group)}
-            parts = []
+            # as many per line as fit the window
+            lines, cur, width, used = [], [], self.out.width(), 11
             for n, h in enumerate(hits[:8], 1):
-                name = h["title"] + (" (web)" if h.get("web") else "")
-                parts.append(self.out.c(ACCENT if n in cited else DIM, f"[{n}]") + " " + self.out.c(DIM, name[:40]))
-            self.out.line("  " + self.out.c(DIM, "Sources  ") + "   ".join(parts[:4]))
-            if len(parts) > 4:
-                self.out.line("           " + "   ".join(parts[4:]))
+                name = (h["title"] + (" (web)" if h.get("web") else ""))[:36]
+                plain = f"[{n}] {name}"
+                if cur and used + len(plain) + 3 > width:
+                    lines.append(cur)
+                    cur, used = [], 11
+                cur.append(self.out.c(ACCENT if n in cited else DIM, f"[{n}]") + " " + self.out.c(DIM, name))
+                used += len(plain) + 3
+            lines.append(cur)
+            for i, parts in enumerate(lines):
+                self.out.line(("  " + self.out.c(DIM, "Sources  ") if i == 0 else " " * 11) + "   ".join(parts))
         if done.get("past_chats"):
             self.dim("Also drew on your earlier chats: " + ", ".join(done["past_chats"]))
         bits = [done.get("model") or ""]
