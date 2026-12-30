@@ -595,7 +595,7 @@ function renderLibrary(d) {
   let h = `<div class="lib"><div class="libhead"><h2>Library</h2><div style="display:flex;gap:8px">
       <button class="btn" data-act="copysummary" title="Copy a summary of all packs, to paste when asking which are worth keeping">Copy summary</button>
       <button class="btn" data-act="close">← Back to chat</button></div></div>
-    <div class="hint">Put <b>.zim</b> files or Wikipedia <b>.xml.bz2</b> dumps in <code>${esc(d.roots[1] || d.roots[0])}</code>${d.roots[2] ? ` or <code>${esc(d.roots[2])}</code>` : ""}. They show up here by themselves.</div>`;
+    <div class="hint">Put <b>.zim</b> files or Wikipedia <b>.xml.bz2</b> dumps in <code>${esc(d.roots[0])}</code>. Your own PDFs and notes go in a folder inside <code>${esc(d.documents || "packs-src")}</code> (one folder = one pack), or drop them on the chat. They show up here by themselves.</div>`;
 
   if (cur) {
     const pct = percent(cur.progress);
@@ -626,7 +626,7 @@ function renderLibrary(d) {
     : `<div class="list"><div class="empty-note">No new downloads. Add .zim or .xml.bz2 files to the folder above.</div></div>`;
 
   if (folders.length) {
-    h += `<h3>Your folders (packs-src)</h3><div class="list">` + folders.map(s => srcRow(s, isBusy(s) ? `<span class="tagpill">queued</span>`
+    h += `<h3>Your folders</h3><div class="list">` + folders.map(s => srcRow(s, isBusy(s) ? `<span class="tagpill">queued</span>`
       : `<button class="btn ${s.built ? "" : "primary"}" data-act="${s.built ? "rebuild" : "build"}" data-id="${esc(s.id)}">${s.built ? "Rebuild" : "Build"}</button>`)).join("") + `</div>`;
   }
   if (done.length) {
@@ -954,7 +954,7 @@ function renderQuality() {
         <div class="meta">Would help: ${x.questions.map(esc).join(" · ")}</div>
         ${x.get ? `<div class="meta">Get it: ${esc(x.get)}</div>` : ""}</div>
         ${link ? `<a class="btn" href="${link}" target="_blank" rel="noopener">Find on Kiwix ↗</a>` : ""}</div>`;
-    }).join("") + `</div><div class="hint">Downloads need internet. Put Kiwix files in the zims folder, then build them in 📚 Library.</div>`;
+    }).join("") + `</div><div class="hint">Downloads need internet. Put Kiwix files in Library\\Downloads, then build them in 📚 Library.</div>`;
   }
   if (e.weak_citations && e.weak_citations.length) {
     h += `<h3>Citations to double-check</h3><div class="hint">Each sentence shares few words with the passage it cites. Some are fair paraphrases; open the source and check whether it really says this.</div><div class="list">`
@@ -1042,7 +1042,7 @@ function renderSetup(d, lib) {
       h += `Waiting for the current build to finish, then the USB setup starts.`;
     } else {
       h += `<b>Not ready yet.</b> This PC has Python and Ollama installed, but a USB copy needs its own.
-        One-time download of about 2 GB into <code>${esc(d.data_root)}\\runtime</code>.
+        One-time download of about 2 GB into <code>${esc(d.data_root)}\\Program\\runtime</code>.
         <div class="field"><button class="btn primary" data-act="prepare_portable">Prepare this folder for a USB drive</button></div>`;
     }
     const onDrive = d.drive_models || [], notOnDrive = (d.models || []).map(m => m.name).filter(n => !onDrive.includes(n));

@@ -64,7 +64,7 @@ _WORD = re.compile(r"[a-z0-9][a-z0-9'-]+")
 
 
 def _dir() -> Path:
-    return settings.DATA_ROOT / "research"
+    return settings.RESEARCH_DIR
 
 
 def _path(name: str) -> Path:

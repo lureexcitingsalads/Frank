@@ -38,7 +38,7 @@ def _ollama_ps(url: str) -> list[dict] | None:
 
 
 def ollama_exe() -> str | None:
-    exe = settings.DATA_ROOT / "runtime" / "ollama" / ("ollama.exe" if os.name == "nt" else "ollama")
+    exe = settings.runtime_dir() / "ollama" / ("ollama.exe" if os.name == "nt" else "ollama")
     if exe.exists():
         return str(exe)
     return shutil.which("ollama")
@@ -48,7 +48,7 @@ def run(app) -> list[dict]:
     checks = []
 
     # -- Python & search engine ------------------------------------------------
-    portable = str(settings.DATA_ROOT / "runtime" / "python") in sys.executable
+    portable = str(settings.runtime_dir() / "python") in sys.executable
     conn = sqlite3.connect(":memory:")
     try:
         conn.execute("CREATE VIRTUAL TABLE t USING fts5(x)")

@@ -27,18 +27,17 @@ Current Megadon deployment:
 
 | Location | Purpose |
 |---|---|
-| `S:\OLLM\Frank\` | Application source, UI, tests, documentation, knowledge-pack build sources |
-| `S:\OLLM\Frank\packs\` | Installed searchable `.kbpack` databases |
-| `S:\OLLM\Frank\packs-src\` | Source documents used to build custom packs |
+| `S:\OLLM\Start Frank.bat` | The launcher (rewritten by `kb/layout.py` from the old one-line version) |
+| `S:\OLLM\Program\Frank\` | Application source, UI, tests, documentation, shipped starter packs (`packs-src`) |
+| `S:\OLLM\Program\runtime\` | Portable Python and Ollama; code backups and update markers |
+| `S:\OLLM\Library\Downloads\` | ZIMs and Wikipedia dumps (older drives: `zims\`, `dumps\`, loose in `S:\OLLM`) |
+| `S:\OLLM\Library\My documents\` | The user's document folders, one pack each; `From the chat` holds dropped files |
+| `S:\OLLM\Library\Packs\` | Installed searchable `.kbpack` databases |
+| `S:\OLLM\Saved from the web\` | `Web search\pages` (live web saves) and `Research\` (supervised research) |
+| `S:\OLLM\Frank data\` | `frank-settings.json`, `frank-memory.sqlite3`, feedback, user tests, `evals\`, `autopilot\`, `ocr-cache\` |
 | `S:\OLLM\models\` | Ollama model storage |
-| `S:\OLLM\runtime\python\` | Portable Python runtime |
-| `S:\OLLM\runtime\ollama\` | Portable Ollama executable/runtime |
-| `S:\OLLM\zims\`, `dumps\` | Downloaded source archives |
-| `S:\OLLM\evals\` | Historical evaluation reports |
-| `S:\OLLM\frank-settings.json` | Portable settings and hashed phone-access credentials |
-| `S:\OLLM\frank-tests.json` | User-defined evaluation questions |
-| `S:\OLLM\frank-feedback.jsonl` | User feedback records |
-| `S:\OLLM\frank-memory.sqlite3` | Persistent user/project memory, separate from reference packs |
+
+`kb/layout.py` moves an old flat drive into this layout at `serve` start (data only, before anything opens a file); `Frank.bat` moves `Frank\` and `runtime\` into `Program\` together, before Python starts, and undoes the first move if the second fails (the embeddable Python finds the code via `..\..\Frank` in its `._pth`). `kb/settings.py` resolves every path (`DATA_DIR`, `LIBRARY`, `WEB_DIR`, `RESEARCH_DIR`, `runtime_dir()`) and falls back to the old places, so a partly tidied drive keeps working.
 
 The data root is intentionally separate from the application root. `KB_DATA_ROOT` points to `S:\OLLM`; do not change it to the application directory.
 

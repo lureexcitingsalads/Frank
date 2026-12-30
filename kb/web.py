@@ -193,7 +193,7 @@ def pack_path(packs_dir) -> Path:
 
 
 def _records_dir() -> Path:
-    return settings.DATA_ROOT / "web" / "pages"
+    return settings.WEB_DIR / "pages"
 
 
 def _open(packs_dir) -> sqlite3.Connection:

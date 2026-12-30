@@ -93,17 +93,16 @@ class App:
         self.embedder = embed.Embedder(base_url=url)
         self._retired: list = []
         self.last_timings: dict = {}  # how long each stage of the latest question took (health check, reports)  # replaced packs a question may still be reading; closed shortly after
-        self.memory = memory_mod.MemoryStore(settings.DATA_ROOT / "frank-memory.sqlite3")
+        self.memory = memory_mod.MemoryStore(settings.DATA_DIR / "frank-memory.sqlite3")
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
         self._seen: dict = {}
         self.hold: set[str] = set()  # packs released while they're being rebuilt
         Path(packs_dir).mkdir(parents=True, exist_ok=True)
-        for folder in library.library_roots(packs_dir)[1:]:  # zims\ and dumps\ always exist
-            try:
-                folder.mkdir(parents=True, exist_ok=True)
-            except OSError:
-                pass
+        try:
+            library.downloads_dir(packs_dir).mkdir(parents=True, exist_ok=True)  # where downloads go
+        except OSError:
+            pass
         # The built-in manual used to be called offlm-help. Left in place it would act as an
         # ordinary pack and put the outdated OffLM manual into normal answers.
         legacy_help = Path(packs_dir) / "offlm-help.kbpack"
@@ -230,8 +229,8 @@ class App:
             "store for saved context, which is shared by paired devices and kept distinct from reference packs. "
             "Relevant saved items may be supplied as context across conversations. I never save a memory "
             "automatically, and saved memories are not reference sources. I can't change my own program."
-            "\nHow I get better: add knowledge packs (📚 Library: put Kiwix .zim files or Wikipedia dumps in the zims or "
-            "dumps folder and click Build, or put your own documents in a packs-src folder); mark bad answers 👎 (they "
+            "\nHow I get better: add knowledge packs (📚 Library: put Kiwix .zim files or Wikipedia dumps in Library\\Downloads "
+            "and click Build, put your own documents in a folder in Library\\My documents, or drop a file on the chat); mark bad answers 👎 (they "
             "become quality tests); run ⚙ Setup → Quality tests to find gaps; ⚙ Setup → Updates for new versions."
             "\nWhere things are: 📖 Browse (packs, titles, open pages), 📚 Library (build, rebuild, delete packs), "
             "⚙ Setup (health check, updates, quality tests, models, phone access, USB drive); 🧠 Memory (review, add, edit, delete saved context).")
@@ -459,7 +458,7 @@ class App:
             log(f"Queued {len(new)} new download(s)/folder(s) to build: " + ", ".join(s_["label"] for s_ in new))
         # 2. decide what to download, within the space left
         roots = self._library_roots()
-        zims = roots[1] if len(roots) > 1 else roots[0]
+        zims = roots[0]  # where downloads go
         space = autopilot.disk(zims)
         log(f"Space: {space['free'] / autopilot.GB:.0f} GB free, keeping {space['reserve'] / autopilot.GB:.0f} GB spare"
             f" → up to {space['budget'] / autopilot.GB:.1f} GB for downloads tonight")
@@ -518,7 +517,7 @@ class App:
 
     def autopilot_state(self) -> dict:
         roots = self._library_roots()
-        zims = roots[1] if len(roots) > 1 else roots[0]
+        zims = roots[0]  # where downloads go
         return {"on": bool(settings.load().get("autopilot")), "space": autopilot.disk(zims),
                 "last_run": autopilot.last_run(), "missed": autopilot.missed_last_night(),
                 "history": autopilot.history()[:20], "superseded": autopilot.superseded(roots)}
@@ -831,8 +830,8 @@ class App:
                 "downloading": sorted(b[5:] for b in busy if b.startswith("pull:")),
                 "data_root": str(settings.DATA_ROOT),
                 "windows": os.name == "nt",
-                "portable": (settings.DATA_ROOT / "runtime" / "python" / "python.exe").exists()
-                            and (settings.DATA_ROOT / "runtime" / "ollama" / "ollama.exe").exists(),
+                "portable": (settings.runtime_dir() / "python" / "python.exe").exists()
+                            and (settings.runtime_dir() / "ollama" / "ollama.exe").exists(),
                 "preparing": "portable:setup" in busy,
                 "drive_models": ollama_api.drive_models(settings.DATA_ROOT / "models") if local else [],
                 "drive_models_gb": round(ollama_api.folder_gb(settings.DATA_ROOT / "models" / "blobs"), 1) if local else 0}
@@ -938,7 +937,7 @@ class App:
                 found = [l.strip() for l in text.splitlines() if l.strip().startswith(("indexed:", "note:"))]
                 stats = " | ".join(found[-6:])
             src = next((x for x in (m.get("source", ""), m.get("version", "")) if x.endswith((".zim", ".bz2"))),
-                       "your own files" if (APP_DIR_FOR_SUMMARY / "packs-src").exists() and p.name != "frank-help"
+                       "your own files" if p.name != "frank-help"
                        and not zim_file else "")
             src_size = ""
             if zim_file and self.zims.find_file(zim_file):
@@ -966,6 +965,7 @@ class App:
         self.refresh()
         installed = self.installed()
         return {"roots": [str(r) for r in library.library_roots(self.packs_dir)],
+                "documents": str(library.source_roots()[0]),
                 "packs_dir": str(self.packs_dir), "libzim": library.libzim_installed(), "ocr": ocr.available(),
                 "sources": library.discover(self.packs_dir, installed), "packs": installed,
                 "busy": sorted(self.builder.busy_packs()), "jobs": self.builder.status()}
@@ -983,7 +983,7 @@ class App:
         if length > self.MAX_UPLOAD:
             raise ValueError("That file is over 300 MB. Copy it into a packs-src folder instead.")
         stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", Path(name).stem).strip(" .")[:120] or "document"
-        folder = library.APP_DIR / "packs-src" / self.UPLOAD_FOLDER
+        folder = library.upload_folder()
         folder.mkdir(parents=True, exist_ok=True)
         manifest = folder / "pack.json"
         if not manifest.exists():
@@ -1008,7 +1008,7 @@ class App:
         finally:
             part.unlink(missing_ok=True)
         src = next((x for x in self.library_state()["sources"] if x["kind"] == "folder"
-                    and Path(x["path"]).name == self.UPLOAD_FOLDER), None)
+                    and Path(x["path"]) == folder), None)
         queued = False
         if src:
             queued = self.builder.enqueue(src, overwrite=src["built"])
@@ -1021,7 +1021,7 @@ class App:
                     self.builder.enqueue(src, overwrite=True)
                 threading.Thread(target=again, daemon=True, name="frank-upload-rebuild").start()
                 queued = True
-        return {"ok": True, "file": dest.name, "folder": self.UPLOAD_FOLDER, "queued": queued,
+        return {"ok": True, "file": dest.name, "folder": folder.name, "queued": queued,
                 "scanned": ext == ".pdf" and not ocr.available()}
 
     def library_action(self, req: dict) -> tuple[dict, int]:

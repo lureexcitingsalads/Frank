@@ -48,7 +48,7 @@ on top of the same packs.
 3. **⚙ Setup**: click **Download** on `qwen3:8b` (the answer model) and
    `nomic-embed-text` (smart ranking).
 4. **📚 Library**: put Kiwix `.zim` files or Wikipedia `.xml.bz2` dumps in
-   `S:\OLLM\zims` / `S:\OLLM\dumps` (or just `S:\OLLM`), then click **Build all new**.
+   `S:\OLLM\Library\Downloads`, then click **Build all new**.
 5. **Optional, phone access**: ⚙ Setup → **Phone & tablet access** → choose a password.
 
 Keep the black Frank window open while you use it; closing it stops Frank.
@@ -61,12 +61,21 @@ can confirm (graphics card, pictures, phone over mobile data, USB drive).
 ```
 S:\OLLM\                     <- copy this whole folder to move everything
    Start Frank.bat            <- double-click this
-   Frank\                     code, packs\, packs-src\
+   Library\
+      Downloads\              Kiwix .zim files and Wikipedia dumps
+      My documents\           your own folders of PDFs/notes (one folder = one pack)
+      Packs\                  built packs
+   Saved from the web\        pages Frank saved, research you approved
+   Frank data\                settings, memory, feedback, quality tests, reports
    models\                    answer models (downloaded in Setup)
-   zims\   dumps\             downloads to build packs from
-   runtime\python, ollama     no-install Python and Ollama (from the setup)
-   frank-settings.json        phone-access password (hashed) and settings
+   Program\
+      Frank\                  Frank's code (updates replace it; nothing of yours lives here)
+      runtime\                no-install Python and Ollama
 ```
+Older drives (everything loose in `S:\OLLM`, packs inside `Frank\`) are tidied into this layout
+automatically: your data when the new version first starts, the program folder the next time you
+open Frank. Files are only renamed, never deleted; anything that can't move stays where it is and
+still works. `Frank data\Files moved ….txt` lists what went where.
 
 ### Moving to a USB drive or another PC
 
@@ -114,9 +123,9 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   **Ask as a new question** undoes a wrong guess.
 - **Timings**: under each answer, how long the library search, the web and the model took.
 - **📄 Add a document**: drag a PDF, Markdown, text or HTML file onto the chat window (or click
-  📎). Frank saves it in `packs-src/Your documents` and builds that pack by itself; it's part of
+  📎). Frank saves it in `Library\My documents\From the chat` and builds that pack by itself; it's part of
   your trusted library, cited by name. Scanned PDFs need the readers (Setup / health check).
-- **📚 Library**: lists every download it finds and your `packs-src` folders.
+- **📚 Library**: lists every download it finds and your folders in `Library\My documents`.
   **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
   downloads. Builds run in the background one at a time with a live progress
   bar; new packs appear in the sidebar when done. Big builds (full Wikipedia,
@@ -181,7 +190,7 @@ and why, and turns missing knowledge into **suggested sources to add** (with lin
 
 **⚙ Setup → Autopilot → Let Frank fill its own gaps overnight.** Each night (1–6 a.m.):
 
-- Anything new in your folders (ZIMs, dumps, `packs-src` document folders) is built.
+- Anything new in your folders (ZIMs, dumps, document folders) is built.
 - Frank downloads the Kiwix sources your latest quality report says would help, cheapest
   help per gigabyte first, plus newer versions of ZIMs you already have. Pictures if
   there's room, smaller versions if not. It never uses the last 20 GB or 10% of the drive

@@ -38,7 +38,12 @@ _WORD = re.compile(r"[\w][\w'\-]*", re.UNICODE)
 
 
 def default_packs_dir() -> Path:
-    return Path(os.environ.get("KB_PACKS", Path(__file__).resolve().parent.parent / "packs"))
+    if os.environ.get("KB_PACKS"):
+        return Path(os.environ["KB_PACKS"])
+    from . import settings
+    if settings.LIBRARY:
+        return settings.LIBRARY / "Packs"
+    return Path(__file__).resolve().parent.parent / "packs"
 
 
 def fts_query(question: str) -> str | None:

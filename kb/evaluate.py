@@ -26,11 +26,11 @@ from . import ask, llm, router, settings
 APP_DIR = Path(__file__).resolve().parent.parent
 BUILTIN = APP_DIR / "evals" / "questions.json"
 HELDOUT = APP_DIR / "evals" / "heldout.json"  # scored, never shown: guards against tuning to BUILTIN
-USER_TESTS = settings.DATA_ROOT / "frank-tests.json"
-RESULTS = settings.DATA_ROOT / "evals"
+USER_TESTS = settings.DATA_DIR / "frank-tests.json"
+RESULTS = settings.DATA_DIR / "evals"
 CATALOG = Path(__file__).with_name("catalog.json")
-FEEDBACK = settings.DATA_ROOT / "frank-feedback.jsonl"
-AFTER_UPDATE_MARKER = settings.DATA_ROOT / "runtime" / "eval-after-update.json"
+FEEDBACK = settings.DATA_DIR / "frank-feedback.jsonl"
+AFTER_UPDATE_MARKER = settings.runtime_dir() / "eval-after-update.json"
 
 # Rule for questions.json: an expected fact may only be added or changed with an authority
 # that states it (recorded in "authority"), never to make a particular answer pass.

@@ -18,9 +18,25 @@ import time
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
-DATA_ROOT = Path(os.environ.get("KB_DATA_ROOT") or APP_DIR.parent)
-FILE = DATA_ROOT / "frank-settings.json"
-LEGACY_FILE = DATA_ROOT / "offlm-settings.json"
+# The drive's Frank folder (S:\\OLLM). The program sits in Program\\Frank on a tidied drive.
+DATA_ROOT = Path(os.environ.get("KB_DATA_ROOT")
+                 or (APP_DIR.parent.parent if APP_DIR.parent.name.lower() == "program" else APP_DIR.parent))
+# Tidied drives keep Frank's own files in "Frank data", downloads and packs in "Library" (kb/layout.py).
+# Older drives (and tests) have them loose in DATA_ROOT; both work.
+DATA_DIR = DATA_ROOT / "Frank data" if (DATA_ROOT / "Frank data").is_dir() else DATA_ROOT
+LIBRARY = DATA_ROOT / "Library" if (DATA_ROOT / "Library").is_dir() else None
+_SAVED = DATA_ROOT / "Saved from the web"
+_TIDY = _SAVED.is_dir() or LIBRARY is not None  # a tidied drive: new saves go to the new folders
+WEB_DIR = _SAVED / "Web search" if _TIDY else DATA_ROOT / "web"
+RESEARCH_DIR = _SAVED / "Research" if _TIDY else DATA_ROOT / "research"
+FILE = DATA_DIR / "frank-settings.json"
+LEGACY_FILE = DATA_DIR / "offlm-settings.json"
+
+
+def runtime_dir() -> Path:
+    """The drive's own Python and Ollama (Program\\runtime, or runtime on an older drive)."""
+    new = DATA_ROOT / "Program" / "runtime"
+    return new if new.is_dir() else DATA_ROOT / "runtime"
 
 _lock = threading.Lock()
 _ok_cache: set[str] = set()  # Authorization headers already verified (hashing is slow on purpose)

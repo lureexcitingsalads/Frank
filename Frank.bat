@@ -14,18 +14,44 @@ if not defined FRANK_APP (
   "%TEMP%\frank-launcher.bat" %*
 )
 setlocal
+rem ROOT is the drive's Frank folder (e.g. S:\OLLM). The program lives in ROOT\Program\Frank.
+for %%I in ("%FRANK_APP%..") do set "UP=%%~fI"
+for %%I in ("%UP%") do set "UPNAME=%%~nxI"
+set "ROOT=%UP%"
+if /i "%UPNAME%"=="Program" for %%I in ("%UP%\..") do set "ROOT=%%~fI"
+if /i "%UPNAME%"=="Program" goto tidy_done
+rem One-time tidy-up on a portable drive: move the program and its Python/Ollama into Program\.
+rem Nothing runs from them yet, so the folders can be renamed. They move together or not at all
+rem (the drive's Python finds Frank by the relative path ..\..\Frank). If Windows refuses, e.g. a
+rem window is open in there, everything stays where it is and Frank starts as before.
+for %%I in ("%FRANK_APP:~0,-1%") do set "APPNAME=%%~nxI"
+if /i not "%APPNAME%"=="Frank" goto tidy_done
+if not exist "%ROOT%\runtime\python\python.exe" goto tidy_done
+if exist "%ROOT%\Program\Frank\" goto tidy_done
+if exist "%ROOT%\Program\runtime\" goto tidy_done
+cd /d "%ROOT%"
+if not exist "%ROOT%\Program\" mkdir "%ROOT%\Program"
+move "%ROOT%\runtime" "%ROOT%\Program\runtime" >nul 2>&1 || goto tidy_done
+move "%ROOT%\Frank" "%ROOT%\Program\Frank" >nul 2>&1 || goto tidy_undo
+set "FRANK_APP=%ROOT%\Program\Frank\"
+echo   Tidied the drive: the program and its Python/Ollama are now in %ROOT%\Program
+goto tidy_done
+:tidy_undo
+move "%ROOT%\Program\runtime" "%ROOT%\runtime" >nul 2>&1
+:tidy_done
+set "RT=%ROOT%\runtime"
+if exist "%ROOT%\Program\runtime\" set "RT=%ROOT%\Program\runtime"
 cd /d "%FRANK_APP%"
-for %%I in ("%FRANK_APP%..") do set "ROOT=%%~fI"
 set "KB_DATA_ROOT=%ROOT%"
 set "ASKED="
 
 :detect
 set "PY="
 set "OLL="
-if exist "%ROOT%\runtime\python\python.exe" set "PY=%ROOT%\runtime\python\python.exe"
+if exist "%RT%\python\python.exe" set "PY=%RT%\python\python.exe"
 if not defined PY ( py -c "import sqlite3" >nul 2>nul && set "PY=py" )
 if not defined PY ( python -c "import sqlite3" >nul 2>nul && set "PY=python" )
-if exist "%ROOT%\runtime\ollama\ollama.exe" set "OLL=drive"
+if exist "%RT%\ollama\ollama.exe" set "OLL=drive"
 if not defined OLL ( where ollama >nul 2>nul && set "OLL=pc" )
 if not defined OLL ( curl.exe -s -o nul http://127.0.0.1:11434/ >nul 2>nul && set "OLL=pc" )
 
@@ -35,12 +61,14 @@ set "ASKED=1"
 echo.
 echo   Frank needs a one-time setup on this drive.
 echo   It downloads Python and Ollama (about 2 GB) into:
-echo       %ROOT%\runtime
+echo       %RT%
 echo   After that, this folder runs on any Windows PC with nothing to install.
 echo.
 choice /c YN /m "  Download now (needs internet)"
 if errorlevel 2 goto missing
 powershell -NoProfile -ExecutionPolicy Bypass -File "%FRANK_APP%Make-Portable.ps1"
+set "RT=%ROOT%\runtime"
+if exist "%ROOT%\Program\runtime\" set "RT=%ROOT%\Program\runtime"
 goto detect
 
 :missing
@@ -60,7 +88,7 @@ if "%OLL%"=="drive" (
   set "OLLAMA_CONTEXT_LENGTH=8192"
   set "KB_LLM_URL=http://127.0.0.1:11435/v1"
   echo   Starting the model server from this drive...
-  start "" /b "%ROOT%\runtime\ollama\ollama.exe" serve > "%ROOT%\runtime\ollama.log" 2>&1
+  start "" /b "%RT%\ollama\ollama.exe" serve > "%RT%\ollama.log" 2>&1
   timeout /t 2 /nobreak >nul
 )
 if "%OLL%"=="pc" (

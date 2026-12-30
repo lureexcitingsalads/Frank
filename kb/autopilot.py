@@ -34,7 +34,7 @@ _ZIM_DATE = re.compile(r"^(?P<name>.+)_(?P<date>\d{4}-\d{2})\.zim$")
 
 
 def _dir() -> Path:
-    return settings.DATA_ROOT / "autopilot"
+    return settings.DATA_DIR / "autopilot"
 
 
 def _load(name: str, default):

@@ -33,7 +33,7 @@ APP_DIR = Path(__file__).resolve().parent.parent
 REPO = os.environ.get("FRANK_REPO", os.environ.get("OFFLM_REPO", "lureexcitingsalads/Frank"))
 BRANCH = "main"
 VERSION_FILE = APP_DIR / ".frank-version"
-BACKUPS = settings.DATA_ROOT / "runtime" / "backups"
+BACKUPS = settings.runtime_dir() / "backups"
 # Never copied from an update, never backed up: user data lives here.
 KEEP = {"packs", ".git", "__pycache__", ".frank-version"}
 

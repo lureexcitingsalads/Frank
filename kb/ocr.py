@@ -35,7 +35,7 @@ def available() -> bool:
 
 
 def _cache_dir() -> Path:
-    return settings.DATA_ROOT / "ocr-cache"
+    return settings.DATA_DIR / "ocr-cache"
 
 
 def file_key(path: Path) -> str:

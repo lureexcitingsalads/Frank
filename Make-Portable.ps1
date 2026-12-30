@@ -3,15 +3,18 @@
   when something is missing, so you normally never start it yourself.
 
   Downloads a no-install Python (plus the ZIM and PDF readers) and a
-  no-install Ollama into ..\runtime, next to this Frank folder, and creates
-  "Start Frank.bat" in the top folder. After that, the whole top folder
+  no-install Ollama into the runtime folder next to this Frank folder, and
+  creates "Start Frank.bat" in the top folder. After that, the whole top folder
   (e.g. S:\OLLM) can be copied to a USB drive and run on any Windows PC.
 
-  Layout it creates:
-     <root>\Frank\            this folder (code, packs)
-     <root>\models\           Ollama models
-     <root>\runtime\python\   portable Python
-     <root>\runtime\ollama\   portable Ollama (NVIDIA + CPU)
+  Layout (Frank.bat moves an older drive into it by itself; see kb\layout.py):
+     <root>\Start Frank.bat
+     <root>\Library\           downloads, your documents, built packs
+     <root>\Saved from the web\
+     <root>\Frank data\        settings, memory, tests, reports
+     <root>\models\            Ollama models
+     <root>\Program\Frank\     this folder (code)
+     <root>\Program\runtime\   portable Python and Ollama (NVIDIA + CPU)
 #>
 param(
     [string]$PythonVersion = "3.13.17",
@@ -24,8 +27,12 @@ $ProgressPreference = "SilentlyContinue"   # makes Invoke-WebRequest far faster
 
 $here    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root    = Split-Path -Parent $here
-$appName = Split-Path -Leaf $here
 $runtime = Join-Path $root "runtime"
+if ((Split-Path -Leaf $root) -ieq "Program") {
+    # Tidied drive: the runtime sits next to the program, the models one folder up.
+    $runtime = Join-Path $root "runtime"
+    $root    = Split-Path -Parent $root
+}
 $dl      = Join-Path $runtime "downloads"
 New-Item -ItemType Directory -Force -Path $runtime, $dl, (Join-Path $root "models") | Out-Null
 
@@ -72,7 +79,16 @@ if (-not $SkipOllama) {
 
 # A launcher in the top folder, so on a USB drive there's one obvious thing to click.
 $top = Join-Path $root "Start Frank.bat"
-Set-Content -Path $top -Encoding ASCII -Value "@echo off`r`ncall `"%~dp0$appName\Frank.bat`" %*"
+# Same text as kb\layout.py LAUNCHER_BODY: starts Program\Frank (or an older Frank folder).
+$launcher = @(
+    '@echo off',
+    'if defined FRANK_APP exit /b',
+    'rem Start Frank. Your files: Library, Saved from the web, Frank data. The program is in Program.',
+    'if exist "%~dp0Program\Frank\Frank.bat" call "%~dp0Program\Frank\Frank.bat" %* & exit /b',
+    'if exist "%~dp0Frank\Frank.bat" call "%~dp0Frank\Frank.bat" %* & exit /b',
+    'echo Frank''s program folder is missing (Program\Frank).& pause'
+)
+Set-Content -Path $top -Encoding ASCII -Value ($launcher -join "`r`n")
 
 $models = Join-Path $root "models"
 $hasModels = Test-Path (Join-Path $models "manifests")

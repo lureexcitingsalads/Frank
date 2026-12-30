@@ -17,6 +17,19 @@ import sys
 import textwrap
 from pathlib import Path
 
+# Tidy the drive into its folders before anything reads a path (settings, packs, memory).
+if "serve" in sys.argv[1:] and "--packs-dir" not in sys.argv:
+    from . import layout as _layout
+    try:
+        _tidy = _layout.prepare()
+    except Exception as _e:  # never stop Frank from starting over a tidy-up
+        print(f"  Couldn't tidy the drive's folders ({_e}). Everything stays where it was.")
+        _tidy = None
+    if _tidy and _tidy["moved"]:
+        print(f"  Tidied the drive: moved {len(_tidy['moved'])} item(s) into Library, Saved from the web "
+              f"and Frank data" + (f"; {len(_tidy['failed'])} left in place" if _tidy["failed"] else "")
+              + ". Details: Frank data\\Files moved ....txt")
+
 from . import ask as ask_mod
 from . import llm, retrieve
 

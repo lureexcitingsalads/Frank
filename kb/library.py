@@ -3,7 +3,7 @@ background, show progress, cancel, rebuild and delete.
 
 Where it looks for downloads (the "library root" is the folder that holds the
 Frank folder, e.g. S:\\OLLM):
-    <root>\\, <root>\\zims\\, <root>\\dumps\\   -> *.zim and *-pages-articles*.xml.bz2
+    <root>\\Library\\Downloads\\ (older drives: <root>\\zims\\, <root>\\dumps\\, <root>\\)  -> *.zim and dumps
     Frank\\packs-src\\<folder>\\             -> your own documents
 """
 
@@ -90,11 +90,32 @@ _PROGRESS_SPLIT = re.compile(r"[\r\n]+")
 
 
 def library_roots(packs_dir: Path) -> list[Path]:
+    """Where downloads (.zim, Wikipedia dumps) are looked for. The first one is where new ones go."""
     env = os.environ.get("KB_DOWNLOADS")
     if env:
         return [Path(p) for p in env.split(os.pathsep) if p]
     root = settings.DATA_ROOT
-    return [root, root / "zims", root / "dumps"]
+    if settings.LIBRARY:
+        # Tidied drive: Library\Downloads, plus the old places for anything that couldn't be moved.
+        return [settings.LIBRARY / "Downloads", *(p for p in (root / "zims", root / "dumps", root) if p.is_dir())]
+    return [root / "zims", root / "dumps", root]
+
+
+def downloads_dir(packs_dir: Path) -> Path:
+    return library_roots(packs_dir)[0]
+
+
+def source_roots() -> list[Path]:
+    """Folders whose subfolders become packs: your documents, then the starter packs shipped with Frank."""
+    roots = [settings.LIBRARY / "My documents"] if settings.LIBRARY else []
+    return roots + [APP_DIR / "packs-src"]
+
+
+def upload_folder() -> Path:
+    """Where documents dropped on the chat go (a folder of their own, built as one pack)."""
+    if settings.LIBRARY:
+        return settings.LIBRARY / "My documents" / "From the chat"
+    return APP_DIR / "packs-src" / "Your documents"
 
 
 def libzim_installed() -> bool:
@@ -148,11 +169,13 @@ def discover(packs_dir: Path, installed: list[dict]) -> list[dict]:
             seen.add(f.resolve())
             add("wiki", f, f.name.split("-")[0], f.name)
 
-    src_root = APP_DIR / "packs-src"
-    if src_root.is_dir():
-        from .packs import read_manifest
+    from .packs import read_manifest
+    for src_root in source_roots():
+        if not src_root.is_dir():
+            continue
+        label = "My documents" if src_root.name == "My documents" else "packs-src"
         for d in sorted(p for p in src_root.iterdir() if p.is_dir()):
-            add("folder", d, read_manifest(d)["name"], f"packs-src/{d.name}")
+            add("folder", d, read_manifest(d)["name"], f"{label}/{d.name}")
     return items
 
 
