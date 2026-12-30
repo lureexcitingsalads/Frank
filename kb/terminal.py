@@ -291,6 +291,9 @@ COMMANDS = [
     ("help", "", "this list", "Other"),
     ("quit", "", "close Frank", "Other"),
 ]
+# "what's in your library", "inventory of your packs", "list your library": shown at once, like /packs
+INVENTORY = re.compile(r"\b(inventory|list|show|what(?:'s| is| are)?(?: in)?|which)\b.{0,30}\b(library|librar(?:y|ies)|packs?)\b"
+                       r"(?!.{0,40}\b(?:about|on|for|explain|how)\b)", re.I)
 THINK_MODES = {"on": "always", "auto": "hard questions only", "off": "off"}
 
 
@@ -523,8 +526,8 @@ class Terminal(SetupCommands):
                     elif event == "think":
                         if think_from is None:
                             think_from = time.monotonic()
-                            spin.set("Thinking…")
                         thoughts += data
+                        spin.set(f"Thinking ({len(thoughts.split()):,} words so far)…")
                     elif event == "notice":
                         spin.stop()
                         self.dim(str(data))
@@ -898,6 +901,10 @@ class Terminal(SetupCommands):
                 if not self.command(line):
                     break
                 continue
-            self.ask(line.lstrip("/") if line.startswith("//") else line)
+            if not line.startswith("//") and INVENTORY.search(line) and len(line) < 120:
+                self.packs("")  # answered from Frank's own list at once, no model needed
+                self.dim("That's Frank's own list, no model needed. Start with // to ask the model instead.")
+                continue
+            self.ask(line[2:] if line.startswith("//") else line)
         self.out.line()
         self.dim("Bye. Your chats are saved.")

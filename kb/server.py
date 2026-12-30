@@ -1822,7 +1822,9 @@ def make_handler(app: App, password: str | None = None):
                 # its own knowledge too, uncited. Thinking: before hard questions, Go deeper, or always.
                 careful = careful and not info.get("self")
                 think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "on"
-                think = (not info["urgent"] and think_mode != "off"
+                # Questions about Frank itself are answered from ABOUT YOU: nothing to reason out, and
+                # on a big model thinking first took minutes for a pack list.
+                think = (not info["urgent"] and not info.get("self") and think_mode != "off"
                          and (think_mode == "on" or deep or safety.worth_thinking(question)))
                 info["careful"], info["think"] = careful, think
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]

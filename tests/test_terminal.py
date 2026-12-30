@@ -258,3 +258,12 @@ class SetupCommandTests(TerminalSessionTests):
         lines = qr_lines("http://192.168.1.5:8765/pair?c=abc")
         self.assertGreater(len(lines), 10)
         self.assertTrue(all(set(l) <= set("█▀▄ ") for l in lines))
+
+
+class QuickAnswerTests(TerminalSessionTests):
+    def test_library_inventory_is_instant_and_self_questions_skip_thinking(self):
+        text = self.run_terminal("Give me an inventory of your library", "//what packs do you have", "/quit")
+        self.assertIn("Your library", text)
+        self.assertIn("Frank's own list, no model needed", text)
+        self.assertEqual(len(FakeModel.seen), 1)                    # only the // question reached the model
+        self.assertNotEqual(FakeModel.seen[0].get("reasoning_effort"), "high")

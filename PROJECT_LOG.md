@@ -1470,3 +1470,10 @@ User: "This should essentially be the new Frank. The web page can be finished an
 - The page gets no new features. Left on the page only: dropping a document into the chat, research Keep/Discard, quality-test details, web-search settings, trusted pages.
 - Test hygiene: the terminal and model-first tests now keep settings/memory in temp folders (they had written to the folder above the checkout). Seven older test files still do; dev-only.
 
+## 63. Questions about Frank: instant or without thinking (2026-12-30)
+
+User asked terminal Frank for "an inventory of its library": 300 s and counting (main model likely the 35B, thinking on, ABOUT YOU attached).
+- Terminal: library-inventory questions ("inventory of your library", "what's in your library", "list your packs") show the /packs list at once, no model; `//` in front sends a question to the model as typed.
+- Server: self-questions (router.is_self_question) never think first.
+- Spinner shows how many words the model has thought so far, so slow vs stuck is visible.
+
