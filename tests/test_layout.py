@@ -212,20 +212,23 @@ if __name__ == "__main__":
 
 
 FAKE_OLLAMA_CS = r"""
-class P { static int Main(string[] a) {
-  if (a.Length > 0 && a[0] == "list") {
-    System.Console.WriteLine("NAME                                ID      SIZE     MODIFIED");
-    foreach (var n in new[] { "nomic-embed-text:latest", "hf.co/x/Qwen3-8B-GGUF:Q4_K_M", "hf.co/y/Qwen3.6-35B-GGUF:Q4_K_M" })
-      System.Console.WriteLine(n + "    0a1b2c    5.0 GB   2 days ago");
-    return 0;
+using System;
+class P {
+  static int Main(string[] a) {
+    if (a.Length > 0 && a[0] == "list") {
+      Console.WriteLine("NAME                                ID      SIZE     MODIFIED");
+      string[] names = { "nomic-embed-text:latest", "hf.co/x/Qwen3-8B-GGUF:Q4_K_M", "hf.co/y/Qwen3.6-35B-GGUF:Q4_K_M" };
+      foreach (string n in names) Console.WriteLine(n + "    0a1b2c    5.0 GB   2 days ago");
+      return 0;
+    }
+    if (a.Length > 1 && a[0] == "run") {
+      Console.WriteLine("RUN " + a[1] + " HOST=" + Environment.GetEnvironmentVariable("OLLAMA_HOST")
+        + " MODELS=" + Environment.GetEnvironmentVariable("OLLAMA_MODELS"));
+      return 0;
+    }
+    return 1;
   }
-  if (a.Length > 1 && a[0] == "run") {
-    System.Console.WriteLine("RUN " + a[1] + " HOST=" + System.Environment.GetEnvironmentVariable("OLLAMA_HOST")
-      + " MODELS=" + System.Environment.GetEnvironmentVariable("OLLAMA_MODELS"));
-    return 0;
-  }
-  return 1;
-} }
+}
 """
 
 
@@ -250,7 +253,8 @@ class ChatLauncherTests(unittest.TestCase):
         exe.parent.mkdir(parents=True)
         src = root / "fake.cs"
         src.write_text(FAKE_OLLAMA_CS)
-        subprocess.run([str(csc), "/nologo", f"/out:{exe}", str(src)], check=True, capture_output=True, timeout=120)
+        built = subprocess.run([str(csc), "/nologo", f"/out:{exe}", str(src)], capture_output=True, timeout=120)
+        self.assertEqual(built.returncode, 0, built.stdout.decode(errors="replace") + built.stderr.decode(errors="replace"))
         layout.write_chat_launcher(root)
         (root / "answer.txt").write_text("2\r\n")
         out = root / "out.txt"
