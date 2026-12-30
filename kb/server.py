@@ -1756,8 +1756,8 @@ def make_handler(app: App, password: str | None = None):
             question = str(req.get("question", "")).strip()
             if not question:
                 return self._json({"error": "empty question"}, 400)
-            # The model's context is ~8k tokens: 3 exchanges beside the sources, 5 without (📚 off).
-            keep = 6 if req.get("library") is not False else 10
+            # The model's context is ~8k tokens: 5 exchanges; 3 in strict mode, where sources take more room.
+            keep = 6 if req.get("strict") is True else 10
             raw_history = req.get("history", []) if isinstance(req.get("history"), list) else []
             history = [{"role": m["role"], "content": m["content"][:6000]} for m in raw_history[-keep:]
                        if isinstance(m, dict) and m.get("role") in ("user", "assistant")
@@ -1785,6 +1785,10 @@ def make_handler(app: App, password: str | None = None):
                 force = req.get("followup") if isinstance(req.get("followup"), bool) else None
                 # 📚 off for this chat: the model alone, no library or web. Emergencies use the library anyway.
                 library = req.get("library") is not False or safety.is_urgent(question)
+                # Model first (default): the model answers as itself, the library backs it up. "strict":
+                # sources only on safety topics, the way Frank used to answer them.
+                strict = req.get("strict") is True
+                careful = strict and library and (safety.is_urgent(question) or safety.needs_care(question))
                 earlier = app.followup(question, history, force) if library else None
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
@@ -1804,7 +1808,7 @@ def make_handler(app: App, password: str | None = None):
                     hits, info = app.routed_search(question, req.get("packs") or None, model,
                                                    auto=req.get("auto") is True, history=history,
                                                    search_mode=req.get("search_mode", "smart"), earlier=earlier,
-                                                   k=10 if deep else 6)
+                                                   k=(10 if deep else 6) if careful else (8 if deep else 4))
                 else:
                     hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
                 info["library"] = library
@@ -1814,8 +1818,8 @@ def make_handler(app: App, password: str | None = None):
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 # Careful mode (safety-critical topics): the sources decide. Otherwise the model may use
                 # its own knowledge too, uncited. Thinking: before hard questions, Go deeper, or always.
-                careful = (info["urgent"] or safety.needs_care(question)) and library
-                think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "auto"
+                careful = careful and not info.get("self")
+                think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "on"
                 think = (not info["urgent"] and think_mode != "off"
                          and (think_mode == "on" or deep or safety.worth_thinking(question)))
                 info["careful"], info["think"] = careful, think
@@ -1842,13 +1846,15 @@ def make_handler(app: App, password: str | None = None):
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
-                                                  memories=memories, deep=deep, careful=careful, library=library)
+                                                  memories=memories, deep=deep, careful=careful, library=library,
+                                                  model_first=not careful)
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
                 answer_parts = []
 
                 def stream(use_model):
-                    for kind, piece in llm.chat_parts(messages, model=use_model, base_url=app.url, think=think):
+                    for kind, piece in llm.chat_parts(messages, model=use_model, base_url=app.url, think=think,
+                                                      temperature=0.2 if careful else None):
                         if kind == "think":
                             if "thinking_from" not in timings:
                                 timings["thinking_from"] = ms()

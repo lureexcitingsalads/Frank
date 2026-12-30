@@ -128,14 +128,15 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
 - **Chat with a model, without Frank**: double-click `Chat with a model.bat` at the top of the drive
   (Frank puts it there when it starts). It lists the models on the drive; type a number and chat
   with it in plain Ollama. `/bye` quits.
-- **💭 Frank thinks, and knows things**: for ordinary questions the model uses its own knowledge
-  and reasoning as well as your library (explaining, planning, comparing, code). What comes from
-  your library is cited [1]; anything without a number is the model's own knowledge, and a line
-  under the answer says so. **Safety topics** (medicine and doses, babies, wiring, gas, chemicals,
-  canning, foraging, tools, vehicles) use **careful mode**: the sources decide, as before.
-  Hard questions (planning, comparing, "why does…", code, long or pasted questions) and **Go deeper**
-  make the model think first; you can watch it in the 💭 box. Sidebar: *Thinking before answering*
-  Auto / Always / Off. Thinking makes answers better and slower (often 10–60 s more on an 8B).
+- **🧠 Model first, library as backup** (the default): the model answers like it does in plain
+  Ollama: short instructions, its own settings, thinking first, the whole conversation. Your library
+  and web results go *after* your question as reference; the model uses what helps and cites it [1],
+  and ignores what doesn't fit. With no internet, the library is its backup for facts it doesn't
+  know well. Emergencies still show the "call 911" banner. The sidebar option **🛡️ Sources only on
+  safety topics** (off by default) makes medicine, doses, wiring, gas, canning and the like stick
+  to your library, the way Frank used to answer everything.
+- **💭 Thinking**: on by default, like plain Ollama; watch it in the 💭 box. Sidebar: *Thinking
+  before answering*: Always / Only hard questions / Off. Thinking makes answers better and slower.
 - **🧠 Meaning search**: finds articles by what they're about, not only by matching words ("get a
   tick off my kid" finds *Tick removal*). Each pack gets a one-time meaning index (`<pack>.meaning`
   beside it), made overnight by the small search model on your PC, no internet; small packs take

@@ -1,0 +1,103 @@
+"""Model first (default): the model answers as itself; the library is backup reference."""
+import json
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from kb import ask, packs, server
+from kb.store import Hit
+
+
+class MessagesTests(unittest.TestCase):
+    def test_question_first_then_the_library_as_reference(self):
+        hits = [Hit("survival", "Water purification", "", "Boil water for one minute.", None, 0.0)]
+        msgs = ask.build_messages("How do I purify water?", hits, model_first=True, careful=False)
+        self.assertIn("backup reference, not limits", msgs[0]["content"])
+        self.assertNotIn("CAREFUL MODE", msgs[0]["content"])
+        user = msgs[-1]["content"]
+        self.assertTrue(user.startswith("How do I purify water?"))
+        self.assertLess(user.index("How do I purify"), user.index("[1] (survival) Water purification"))
+
+    def test_no_reference_block_when_nothing_matched(self):
+        msgs = ask.build_messages("What's a good name for a dog?", [], model_first=True, careful=False)
+        self.assertEqual(msgs[-1]["content"], "What's a good name for a dog?")
+
+
+class FakeModel(BaseHTTPRequestHandler):
+    seen: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, o):
+        b = json.dumps(o).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        self._json({"models": [{"name": "m:8b", "size": 5e9}]} if self.path == "/api/tags" else {"models": []})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path != "/v1/chat/completions":
+            return self._json({})
+        FakeModel.seen.append(body)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n')
+
+
+class AskDefaultsTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "src").mkdir()
+        (root / "src" / "Ibuprofen.md").write_text("# Ibuprofen\n\nIbuprofen relieves pain. Children's doses "
+                                                   "depend on weight: follow the label or ask a pharmacist.\n")
+        packs.build(root / "src", root / "packs" / "ref.kbpack")
+        self.model = ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
+        threading.Thread(target=self.model.serve_forever, daemon=True).start()
+        self.addCleanup(self.model.shutdown)
+        url = f"http://127.0.0.1:{self.model.server_port}"
+        self.app = server.App(root / "packs", "m:8b", url + "/v1")
+        self.addCleanup(self.app.close)
+        self.app.embedder.base_url = "http://127.0.0.1:9"  # no embedding model: keyword search
+        self.frank = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.app, None))
+        threading.Thread(target=self.frank.serve_forever, daemon=True).start()
+        self.addCleanup(self.frank.shutdown)
+        FakeModel.seen = []
+        p = patch.object(server.web, "enabled", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def ask(self, **body):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.frank.server_port}/api/ask",
+                                     data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            r.read()
+        return FakeModel.seen[-1]
+
+    def test_by_default_the_model_answers_freely_and_thinks(self):
+        sent = self.ask(question="What dose of ibuprofen for a child?")
+        self.assertIn("backup reference, not limits", sent["messages"][0]["content"])
+        self.assertNotIn("temperature", sent)            # the model's own setting, as in plain Ollama
+        self.assertEqual(sent.get("reasoning_effort"), "high")  # thinking on, as in plain Ollama
+        self.assertIn("Ibuprofen", sent["messages"][-1]["content"])  # the library still backs it up
+
+    def test_strict_mode_sticks_to_sources_on_safety_topics_only(self):
+        sent = self.ask(question="What dose of ibuprofen for a child?", strict=True)
+        self.assertIn("CAREFUL MODE", sent["messages"][0]["content"])
+        self.assertEqual(sent["temperature"], 0.2)
+        sent = self.ask(question="Write a haiku about rain", strict=True)
+        self.assertIn("backup reference, not limits", sent["messages"][0]["content"])
+
+
+if __name__ == "__main__":
+    unittest.main()

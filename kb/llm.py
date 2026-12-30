@@ -54,7 +54,7 @@ def thinks_by_default(model: str) -> bool:
 
 def chat_parts(
     messages: list[dict], model: str = DEFAULT_MODEL, base_url: str = DEFAULT_URL,
-    temperature: float = 0.2, timeout: float = 600, seed: int | None = None, think: bool = False,
+    temperature: float | None = 0.2, timeout: float = 600, seed: int | None = None, think: bool = False,
 ) -> Iterator[tuple[str, str]]:
     """Stream ("think", text) and ("text", text) pieces.
 
@@ -63,7 +63,9 @@ def chat_parts(
     "thinking off" did nothing and models thought silently before every answer. Thinking comes
     back in ``delta.reasoning`` (Ollama) or ``delta.reasoning_content`` (llama.cpp, LM Studio), or
     inline as <think>...</think> from servers that don't separate it."""
-    payload = {"model": model, "messages": messages, "stream": True, "temperature": temperature}
+    payload = {"model": model, "messages": messages, "stream": True}
+    if temperature is not None:  # None: the model's own setting, as plain Ollama uses
+        payload["temperature"] = temperature
     if think:
         payload["reasoning_effort"] = "high"
     elif thinks_by_default(model):

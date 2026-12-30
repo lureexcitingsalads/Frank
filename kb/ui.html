@@ -190,7 +190,7 @@ a.btn.primary { color: #fff; }
     <button type="button" data-m="ask" class="on">Ask</button>
     <button type="button" data-m="search">Search only</button>
   </div>
-  <div class="hint" id="modehint">The model thinks it through with your packs (cited) and its own knowledge (uncited). Safety topics: packs only.</div>
+  <div class="hint" id="modehint">The model answers with everything it knows; your packs and the web back it up, cited [1].</div>
   <label class="hint autopick"><input type="checkbox" id="autopick"> Let the model prefer packs first (slower: one extra model call per question; Smart searches every pack either way)</label>
 
   <h2>Search ranking</h2>
@@ -209,8 +209,9 @@ a.btn.primary { color: #fff; }
   <select id="deepmodel" title="The bigger model used when you press Go deeper under an answer"></select>
   <label class="hint" for="thinkmode" style="display:block;margin-top:8px">💭 Thinking before answering</label>
   <select id="thinkmode" title="Thinking makes answers to hard questions better, and slower">
-    <option value="auto">Auto: hard questions and Go deeper</option><option value="on">Always (slower)</option><option value="off">Off (fastest)</option>
+    <option value="on">Always, like plain Ollama (best answers)</option><option value="auto">Only hard questions and Go deeper</option><option value="off">Off (fastest)</option>
   </select>
+  <label class="hint autopick" style="margin-top:8px"><input type="checkbox" id="strict"> 🛡️ Sources only on safety topics (doses, wiring, gas, canning…). Off: the model answers freely and your library backs it up.</label>
 
 </aside>
 
@@ -219,7 +220,7 @@ a.btn.primary { color: #fff; }
   <div id="log">
     <div class="empty" id="empty">
       <h3>What do you want to know?</h3>
-      <div>Answers come from the packs ticked on the left, with numbered sources you can check.</div>
+      <div>Ask anything. Frank answers with the model's full knowledge, backed by your offline library and the web.</div>
     </div>
   </div>
   <div id="libview" hidden></div>
@@ -450,7 +451,7 @@ async function doAsk(question, opts = {}) {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history: sendHistory,
       deep: opts.deep === true, deep_model: opts.deep ? deepModel : undefined, think: $("#thinkmode").value,
-      library: chat.library !== false,
+      library: chat.library !== false, strict: $("#strict").checked,
       followup: opts.followup ?? (follow ? true : undefined),
       auto: $("#autopick").checked, search_mode: searchMode }),
   });
@@ -531,8 +532,9 @@ async function doAsk(question, opts = {}) {
       ? "💬 Model only: the model's own knowledge, nothing from your library or the web"
       : routed.library_forced ? "⚠ Emergency question: Frank used your library even though it's off for this chat"
       : routed.careful
-      ? "🛡️ Careful mode (safety topic): answered from your sources; anything else is marked “not from sources”"
-      : "🧠 Parts without a [number] are Frank's own knowledge, not from your library: check anything important";
+      ? "🛡️ Sources only (safety topic): answered from your library; anything else is marked “not from sources”"
+      : hits.length ? "🧠 The model's own answer; [numbers] point to your library and the web below"
+      : "🧠 The model's own answer; nothing in your library matched";
     m.appendChild(r);
   }
   if (hits.length) {
@@ -609,7 +611,7 @@ function renderChat() {
       el.insertBefore(t, el.querySelector(".bubble"));
     }
     const r = document.createElement("div"); r.className = "routed";
-    r.textContent = meta.library === false ? "💬 Model only" : meta.careful ? "🛡️ Careful mode (safety topic)" : "🧠 Uncited parts are the model's own knowledge";
+    r.textContent = meta.library === false ? "💬 Model only" : meta.careful ? "🛡️ Sources only (safety topic)" : "🧠 The model's own answer, library as backup";
     if (meta.model) r.textContent += ` · ${meta.model}`;
     el.appendChild(r);
     if (m.sources && m.sources.length) el.appendChild(sourceCards(m.sources, id));
@@ -711,7 +713,7 @@ q.addEventListener("input", () => { q.style.height = ""; q.style.height = Math.m
 document.querySelectorAll("#mode button").forEach(b => b.onclick = () => {
   mode = b.dataset.m; store.set("mode", mode);
   document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b));
-  $("#modehint").textContent = mode === "ask" ? "The model thinks it through with your packs (cited) and its own knowledge (uncited). Safety topics: packs only." : "Just show matching passages. No answer model needed.";
+  $("#modehint").textContent = mode === "ask" ? "The model answers with everything it knows; your packs and the web back it up, cited [1]." : "Just show matching passages. No answer model needed.";
 });
 const rankHints = {
   fast: "Quick keyword search in likely topic packs. No model or embeddings; unrelated packs may be skipped.",
@@ -1582,9 +1584,12 @@ $("#browsebtn").onclick = () => showView("browse");
 $("#browsebtn2").onclick = () => showView("browse");
 $("#autopick").checked = store.get("autopick2", false);  // new key: everyone starts with the faster setting
 $("#autopick").onchange = e => store.set("autopick2", e.target.checked);
-$("#thinkmode").value = store.get("thinkMode", "auto");
+$("#thinkmode").value = store.get("thinkMode", "on");
+$("#strict").checked = store.get("strictSafety", false);
+$("#strict").onchange = e => { store.set("strictSafety", e.target.checked);
+  toast(e.target.checked ? "Safety topics: answers stick to your sources" : "The model answers freely; your library backs it up"); };
 $("#thinkmode").onchange = e => { store.set("thinkMode", e.target.value);
-  toast({ auto: "Frank thinks first on hard questions and Go deeper", on: "Frank always thinks first (slower)", off: "Thinking off: fastest answers" }[e.target.value]); };
+  toast({ auto: "Frank thinks first on hard questions and Go deeper", on: "Frank always thinks first, like plain Ollama", off: "Thinking off: fastest answers" }[e.target.value]); };
 
 if (new URLSearchParams(location.search).get("paired")) {
   window.history.replaceState(null, "", "/");

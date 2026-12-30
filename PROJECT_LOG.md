@@ -1438,3 +1438,15 @@ User: "Can I set up a sort of chats or sections like you have?" Before, the page
 - Bug caught in the browser test: POST routes are allow-listed in do_POST; `/api/chats` had to be added. Verified in Chromium against a fake model server (save, list, reopen with sources, rename, reload, delete; model-only request had no sources and the NO LIBRARY rule).
 - Next: a terminal Frank ("Chat with Frank.bat"): styled, / command menu, live thinking, same chats and library. The user likes the plain terminal chat.
 
+
+
+## 60. Model first, library as backup (2026-12-30)
+
+User, after using the plain model in Ollama: "I just dont want it to be restricted to our material. This standard model is much better than frank online. I want it but also with backup stored data basically."
+Why plain Ollama was better: Frank sent a ~40-line rulebook, put 6 loosely matched passages *before* the question (so the model summarised them), forced sources-only on a broad list of topics, used temperature 0.2, thought only on "hard" questions, and kept 3 exchanges.
+- New default `ask.MODEL_FIRST_PROMPT`: short; act as an expert, use everything you know, be honest about uncertainty; passages are backup reference, not limits; cite what you use; say when unsure about a safety-critical number; emergencies get immediate steps and the emergency number; no serious-harm help. The question comes first; 4 passages (8 for Go deeper, 220 words each) follow it as "for reference".
+- No temperature sent (the model's own setting); thinking defaults to on; 5 exchanges of history.
+- Old behaviour kept as a sidebar option, "🛡️ Sources only on safety topics" (`strict: true`): careful mode, temperature 0.2, 6 passages, the old prompt. Off by default. Self-questions ("what can you do") still use the about-Frank prompt.
+- Tradeoff stated to the user: an 8B can misremember a dose; in model-first mode the library passage sits under the answer to check, but the model isn't forced to follow it.
+- Not measured on the user's PC yet; next, compare the raw 35B with Frank on the same questions again.
+\n
