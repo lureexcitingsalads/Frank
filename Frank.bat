@@ -41,6 +41,8 @@ move "%ROOT%\Program\runtime" "%ROOT%\runtime" >nul 2>&1
 :tidy_done
 set "RT=%ROOT%\runtime"
 if exist "%ROOT%\Program\runtime\" set "RT=%ROOT%\Program\runtime"
+rem (tests: stop after the tidy-up, before starting anything)
+if defined FRANK_TIDY_ONLY echo tidy-only: app=%FRANK_APP% runtime=%RT%& exit /b 0
 cd /d "%FRANK_APP%"
 set "KB_DATA_ROOT=%ROOT%"
 set "ASKED="

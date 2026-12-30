@@ -150,20 +150,38 @@ class FrankBatTidyTests(unittest.TestCase):
         (root / "Start Frank.bat").write_bytes(layout.launcher_text(0).encode("ascii"))
         return root
 
-    def run_launcher(self, root):
+    def run_launcher(self, root, tidy_only=True):
         env = {k: v for k, v in os.environ.items() if k != "FRANK_APP"}
-        return subprocess.run(["cmd", "/c", str(root / "Start Frank.bat")], cwd=root, env=env,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        if tidy_only:
+            env["FRANK_TIDY_ONLY"] = "1"
+        log = root.parent / f"{root.name}-launcher.log"
+        self.addCleanup(lambda: log.unlink(missing_ok=True))
+        with open(log, "w") as out:  # a file, not a pipe: a leftover child can't keep it open
+            try:
+                subprocess.run(["cmd", "/c", str(root / "Start Frank.bat")], cwd=root, env=env,
+                               stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=60)
+            except subprocess.TimeoutExpired:
+                self.fail("launcher hung; its output:\n" + log.read_text(errors="replace"))
+        return log.read_text(errors="replace")
 
     def test_program_and_runtime_move_into_program(self):
         root = self.drive()
         out = self.run_launcher(root)
-        self.assertTrue((root / "Program" / "Frank" / "Frank.bat").exists(), out.stdout + out.stderr)
+        self.assertTrue((root / "Program" / "Frank" / "Frank.bat").exists(), out)
         self.assertTrue((root / "Program" / "runtime" / "python" / "python.exe").exists())
         self.assertFalse((root / "Frank").exists())
         self.assertFalse((root / "runtime").exists())
-        self.run_launcher(root)  # the next start goes through Program\Frank and changes nothing
+        out = self.run_launcher(root)  # the next start goes through Program\Frank and changes nothing
+        self.assertIn("Program\\runtime", out)
         self.assertTrue((root / "Program" / "Frank" / "Frank.bat").exists())
+
+    def test_the_whole_launcher_runs_to_the_end(self):
+        # Past the tidy-up too: finding Python/Ollama in Program\runtime and trying to start them
+        # (they're empty stand-ins, so starting fails; the launcher must still finish, not hang).
+        root = self.drive()
+        out = self.run_launcher(root, tidy_only=False)
+        self.assertTrue((root / "Program" / "Frank" / "Frank.bat").exists(), out)
+        self.assertIn("Program", out)
 
     def test_nothing_moves_if_the_program_folder_is_in_use(self):
         root = self.drive()
@@ -171,7 +189,7 @@ class FrankBatTidyTests(unittest.TestCase):
             f.write("x")
             f.flush()
             out = self.run_launcher(root)
-        self.assertTrue((root / "Frank" / "Frank.bat").exists(), out.stdout + out.stderr)
+        self.assertTrue((root / "Frank" / "Frank.bat").exists(), out)
         self.assertTrue((root / "runtime" / "python" / "python.exe").exists())  # moved back
         self.assertFalse((root / "Program" / "runtime").exists())
 
