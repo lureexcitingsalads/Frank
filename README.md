@@ -101,6 +101,13 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   models** (type any Ollama model name under "Other model name"). Chosen on the PC, it's
   Frank's model for everything, overnight research and quality tests included; a phone's
   choice applies to that phone's questions. Run **Quality tests** after switching to compare.
+- **🌐 Live web search (optional)**: on the **Research** page, enter the address of your own
+  [SearXNG](https://docs.searxng.org/) search server and click **Save**. While online, Frank
+  searches it alongside your library: library passages come first and stay the trusted source;
+  up to 3 web passages are added after them, marked *web, not reviewed*. Every web page used in
+  an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
+  to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
+  results (`search: formats: [html, json]` in its `settings.yml`).
 - **📚 Library**: lists every download it finds and your `packs-src` folders.
   **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
   downloads. Builds run in the background one at a time with a live progress

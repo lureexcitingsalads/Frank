@@ -29,7 +29,7 @@ def chat_stream(
     # exposes concise, auditable rationale in its answer rather than private
     # chain-of-thought; disabling the hidden channel also avoids delaying the
     # first visible token while that internal trace is generated.
-    if model.split(":", 1)[0].lower() == "qwen3":
+    if model.split(":", 1)[0].lower().startswith("qwen3"):  # qwen3, qwen3.5, ...
         payload["think"] = False
     if seed is not None:
         payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)
@@ -45,7 +45,18 @@ def chat_stream(
         resp = opener.open(req, timeout=timeout)
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:300]
-        raise LLMUnavailable(f"model server returned {e.code}: {detail}") from e
+        if "think" in payload and e.code == 400 and "think" in detail.lower():
+            # A model variant without the thinking switch: ask again without it.
+            payload.pop("think")
+            req = urllib.request.Request(req.full_url, data=json.dumps(payload).encode(), headers=dict(req.header_items()))
+            try:
+                resp = opener.open(req, timeout=timeout)
+            except urllib.error.HTTPError as e2:
+                raise LLMUnavailable(f"model server returned {e2.code}: {e2.read().decode(errors='replace')[:300]}") from e2
+            except (urllib.error.URLError, ConnectionError, TimeoutError) as e2:
+                raise LLMUnavailable(f"no model server at {base_url} ({e2})") from e2
+        else:
+            raise LLMUnavailable(f"model server returned {e.code}: {detail}") from e
     except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
         raise LLMUnavailable(
             f"no model server at {base_url} ({e}).\n"

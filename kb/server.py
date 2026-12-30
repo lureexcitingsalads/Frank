@@ -29,6 +29,7 @@ import socket
 import sys
 import time
 import threading
+import urllib.error
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,7 +38,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater
+from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from .store import Hit
 
@@ -61,7 +62,7 @@ def _device_name(user_agent: str) -> str:
 
 def _hit_json(h: Hit, app=None) -> dict:
     d = {"pack": h.pack, "title": h.title, "section": h.section, "body": h.body, "source": h.source,
-         "read": f"/read?pack={quote(h.pack)}&title={quote(h.title)}"}
+         "read": f"/read?pack={quote(h.pack)}&title={quote(h.title)}", "web": h.pack == web.PACK_NAME}
     if app is not None:
         pack = app.pack(h.pack)
         if pack is not None:
@@ -190,6 +191,12 @@ class App:
             lines.append("\nModels installed: " + (", ".join(m["name"] for m in models) or "none"))
         lines.append("Smart ranking (search by meaning): " + ("on" if any("embed" in m["name"] for m in models or []) else
                                                               "off, download nomic-embed-text in Setup"))
+        w = web.status()
+        lines.append("Live web search (your own SearXNG server, set on the Research page): "
+                     + (("on, but the search server isn't reachable right now (answering from the library)"
+                         if w["offline"] else "on: web passages are added after the library, marked not reviewed, "
+                         "and saved for offline use in the 'Saved from the web' pack") if w["on"] else "off")
+                     + f". Saved web pages: {web.count()}.")
         try:
             checks = doctor.run(self)
             bad = [c for c in checks if c["status"] in ("fail", "warn")]
@@ -310,10 +317,38 @@ class App:
         return {"overnight": bool(data.get("research_overnight")), "queue": research.queue(),
                 "pending": research.pending(), "history": research.history()[:10], "last_run": research.last_run(),
                 "approved": [{k: p[k] for k in ("id", "title", "site", "url", "fetched")} for p in research.approved()],
-                "sites": [{"name": s_["name"], "hosts": s_.get("hosts", [])} for s_ in research.sites()]}
+                "sites": [{"name": s_["name"], "hosts": s_.get("hosts", [])} for s_ in research.sites()],
+                "web": web.status(), "web_saved": web.saved(100), "web_count": web.count()}
 
     def research_action(self, req: dict) -> tuple[dict, int]:
         action = req.get("action")
+        if action == "web_set":
+            try:
+                url = web.normal_url(req.get("url", ""))
+            except ValueError as e:
+                return {"error": str(e)}, 400
+            settings.update(web_search_url=url, web_search=bool(req.get("on")) and bool(url))
+            web._down_until = 0.0
+            return {"ok": True, **web.status()}, 200
+        if action == "web_test":
+            try:
+                return web.test(req.get("url", "")), 200
+            except ValueError as e:
+                return {"error": str(e)}, 400
+            except web.SearchServerError as e:
+                return {"ok": False, "message": f"Not working: {e}"}, 200
+            except (OSError, urllib.error.URLError) as e:
+                return {"ok": False, "message": f"Couldn't reach it ({getattr(e, 'reason', e)}). Check the address "
+                                                f"and that this PC can reach your server."}, 200
+        if action in ("web_keep", "web_remove"):
+            pid = str(req.get("id", ""))
+            ok = web.keep(self.packs_dir, pid) if action == "web_keep" else bool(web.remove(self.packs_dir, pid))
+            if not ok:
+                return {"error": "That saved page is gone already."}, 404
+            if action == "web_keep":
+                self.rebuild_research_pack()
+            self.refresh()
+            return {"ok": True}, 200
         if action == "set_overnight":
             settings.update(research_overnight=bool(req.get("on")))
             return {"ok": True}, 200
@@ -703,9 +738,21 @@ class App:
         if current == self._seen and not force:
             return
         with self.lock:
-            for p in self.packs:
+            # Reopen only what changed: the web pack changes with every question that uses the web,
+            # and reopening every pack (Wikipedia included) each time would throw away their caches.
+            old = {p.path: p for p in self.packs}
+            packs = []
+            for f in files:
+                p = old.pop(f, None)
+                if p is not None and not force and self._seen.get(f) == current[f]:
+                    packs.append(p)
+                    continue
+                if p is not None:
+                    p.close()
+                packs.append(retrieve.Pack(f))
+            for p in old.values():
                 p.close()
-            self.packs = [retrieve.Pack(f) for f in files]
+            self.packs = packs
             self._seen = current
 
     def _release(self, pack: str) -> None:
@@ -1411,6 +1458,17 @@ def make_handler(app: App, password: str | None = None):
 
             try:
                 model = req.get("model") or app.model
+                # The web look-up runs while the library is searched. Urgent questions skip it:
+                # they're answered at once from the trusted library.
+                web_box: dict = {}
+                web_thread = None
+                if (web.enabled() and not safety.is_urgent(question)
+                        and not router.is_self_question(question)):
+                    skip = research.offline_copies(app.installed())  # sites the library already holds in full
+                    def run_web():
+                        web_box["r"] = web.lookup(question, app.packs_dir, skip_hosts=skip)
+                    web_thread = threading.Thread(target=run_web, daemon=True, name="frank-web")
+                    web_thread.start()
                 hits, info = app.routed_search(question, req.get("packs") or None, model,
                                                auto=req.get("auto", True) is not False, history=history,
                                                search_mode=req.get("search_mode", "smart"))
@@ -1418,6 +1476,13 @@ def make_handler(app: App, password: str | None = None):
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
+                if web_thread is not None:
+                    web_thread.join(web.SEARCH_TIMEOUT + web.DEADLINE + 2)
+                    web_hits, info["web"] = web_box.get("r", ([], {"state": "slow"}))
+                    known = {h.source for h in hits if h.source}
+                    hits = hits + [h for h in web_hits if h.source not in known]
+                    if web_hits:
+                        app.refresh()  # the web pack was created or grew
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
                 if (not hits and not info.get("self", False)

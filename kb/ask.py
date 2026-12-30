@@ -36,13 +36,22 @@ ANSWERING:
 - Questions about yourself (Frank), your knowledge packs, models, settings, health or how to use you: answer from ABOUT YOU below, not from the sources. Users may call packs "repositories", "libraries", "databases", "downloads" or "knowledge"."""
 
 
+WEB_PACK = "frank-web"
+
+WEB_RULES = """WEB PASSAGES: passages marked WEB come from internet pages, read just now or saved earlier. Nobody has reviewed them. Unmarked passages are from the user's downloaded library, which is the trusted source.
+- Prefer the library. Use WEB passages for what the library doesn't cover, or for things that change over time (recent events, prices, current rules, recalls).
+- If a WEB passage disagrees with the library, say so plainly, and say which you trust and why.
+- Cite WEB passages like any other; the user sees which sources are from the web."""
+
+
 def format_sources(hits: list[Hit], max_words: int = 300) -> str:
     blocks = []
     for i, h in enumerate(hits, 1):
         where = h.title + (f" > {h.section}" if h.section else "")
         words = h.body.split()
         body = " ".join(words[:max_words]) + (" ..." if len(words) > max_words else "")
-        blocks.append(f"[{i}] ({h.pack}) {where}\n{body}")
+        label = f"WEB, not reviewed: {h.source}" if h.pack == WEB_PACK else h.pack
+        blocks.append(f"[{i}] ({label}) {where}\n{body}")
     return "\n\n".join(blocks)
 
 
@@ -52,6 +61,7 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     from . import safety, memory as memory_mod
     memory_context = memory_mod.format_context(memories or [])
     system = SYSTEM_PROMPT + (f"\n\n{safety.PROMPT}" if urgent else "") \
+        + (f"\n\n{WEB_RULES}" if any(h.pack == WEB_PACK for h in hits) else "") \
         + (f"\n\nABOUT YOU (current, accurate):\n{about}" if about else "") \
         + (f"\n\n{memory_context}" if memory_context else "")
     if self_question:

@@ -1300,3 +1300,14 @@ User asked how the model fits in and how to replace it. Reading the code: the si
 - Choosing a model on the PC now saves it as Frank's model (`settings.model`), used after restarts and by all background work. Phones keep their own choice for their own questions (403 on `set_model`, like other PC-only settings).
 - `App.working_model()`: background work uses the chosen model if installed, else any installed answer model, else none (research then uses keyword rules and says so).
 
+## 42. Live web search with the library as the trusted source (2026-12-30)
+
+User asked for online search with a larger local model (qwen3.5:35b) while keeping downloaded packs trusted and as the backup when offline, and for Frank to use online time to store data for later. They already run a self-hosted search engine on a homelab server, and chose "use saved pages offline, labelled unreviewed".
+- `kb/web.py`: SearXNG JSON API (home-network addresses bypass any proxy), up to 4 https pages read in parallel with a 9 s limit, robots.txt respected (shared cache, failures not cached), best chunk per page must hold ≥50% of the key words, up to 3 web passages appended after the library's.
+- Every page used is written straight into `frank-web.kbpack` (incremental SQLite inserts, weight 0.7, refreshed rather than duplicated on repeat). No rebuild through the build queue, so a 6-hour Wikipedia build can't delay the offline copy. Records in `<data>/web/pages/` back the Research page list: Keep moves a page to the researched (trusted) pack, Remove deletes it.
+- Prompt: passages labelled `WEB, not reviewed: <url>`; WEB rules (prefer library, flag disagreement, use web for what changes) only when web passages are present.
+- Skips: urgent questions (no delay for emergencies), self-questions, and sites the library holds in full (`research.offline_copies`). After a failed search, no retry for 60 s, so offline answers aren't delayed.
+- `App.refresh` now reopens only changed packs (the web pack changes often; reopening Wikipedia's connection each time would drop caches).
+- `llm.py`: `think: false` for every qwen3* family (qwen3.5 included), retried without it if a model rejects the switch.
+- Known limits: pages are read as HTML only (no PDFs); the question text goes to the user's SearXNG and on to its engines; the web pack has no size cap yet.
+

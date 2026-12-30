@@ -273,6 +273,7 @@ class _Links(HTMLParser):
 
 class Fetcher:
     """HTTPS GETs to allowed hosts only, robots.txt respected, one request a second per host."""
+    timeout = 20
 
     def __init__(self, hosts: set[str], opener=None):
         self.hosts = hosts
@@ -311,7 +312,7 @@ class Fetcher:
             time.sleep(wait)
         self._last[host] = time.time()
         req = urllib.request.Request(url, headers={"User-Agent": UA})
-        with self.open(req, timeout=20) as r:
+        with self.open(req, timeout=self.timeout) as r:
             final = r.geturl()
             if not self.allowed(final):
                 raise PermissionError(f"redirected off the allowed sites: {final}")

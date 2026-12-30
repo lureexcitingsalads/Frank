@@ -70,7 +70,7 @@ The server process, model server, and browser are distinct processes. Closing a 
 1. Browser sends a question to `POST /api/ask`.
 2. Server determines whether this is a question about Frank itself or a general knowledge question.
 3. For a self-question, Frank supplies its current self-description and searches the built-in `frank-help` manual pack.
-4. For a general question, retrieval selects source passages from enabled packs.
+4. For a general question, retrieval selects source passages from enabled packs. If live web search is on (Research page: your own SearXNG server), `kb/web.py` searches it at the same time, reads up to 4 pages (robots.txt respected, 9-second limit) and adds up to 3 passages *after* the library's, marked "WEB, not reviewed"; the prompt tells the model to prefer the library and to say when they disagree. Each web page used is saved into `frank-web.kbpack` (weight 0.7) for offline use. Urgent questions and questions about Frank skip the web; sites the library holds in full (e.g. Wikipedia) are skipped.
 5. `kb/memory.py` retrieves a small set of relevant, user-approved persistent memories from the separate memory database.
 6. `kb/ask.py` builds a grounded prompt, labels memory as contextual hints rather than evidence, and instructs the local model to cite factual claims from retrieved reference passages.
 7. The model streams an answer; source references remain available in the UI.
@@ -91,6 +91,7 @@ The server process, model server, and browser are distinct processes. Closing a 
 |---|---|---|
 | `kb/server.py` | HTTP API, app lifecycle, UI serving, built-in help pack, self-description, health actions | Orchestrates; avoid putting ingestion or ranking algorithms here |
 | `kb/ui.html` | Browser interface and client-side interactions | Calls server API; test actual browser behaviour |
+| `kb/web.py` | Live web search via the user's SearXNG; offline copies in `frank-web.kbpack`; Keep/Remove | Library stays trusted; never blocks emergency answers; question text goes only to the user's search server |
 | `kb/retrieve.py` | Multi-pack retrieval, ranking, search modes | Search quality and latency must be measured separately |
 | `kb/router.py` | Query intent and pack hints | Smart mode must not silently exclude enabled packs |
 | `kb/store.py` | SQLite pack reader/writer and FTS5 queries | Pack schema changes require migration/compatibility tests |

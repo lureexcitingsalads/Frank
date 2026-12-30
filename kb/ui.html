@@ -265,7 +265,7 @@ function sourceCards(hits, id) {
       + `<a class="btn" href="${esc(h.read)}" target="_blank" rel="noopener">📄 Full text</a>`
       + (h.source && /^https?:/.test(h.source) ? `<a class="weblink" href="${esc(h.source)}" target="_blank" rel="noopener">online ↗</a>` : "")
       + `</div>`;
-    d.innerHTML = `<summary><span class="n">[${i + 1}]</span><span class="t">${esc(where)}</span><span class="p">${esc(h.pack)}</span></summary>
+    d.innerHTML = `<summary><span class="n">[${i + 1}]</span><span class="t">${esc(where)}</span><span class="p">${h.web ? "🌐 web · not reviewed" : esc(h.pack)}</span></summary>
       <div class="body">${esc(h.body)}</div>${link}`;
     wrap.appendChild(d);
   });
@@ -403,6 +403,15 @@ async function doAsk(question) {
     r.innerHTML = routed.self ? `🔎 About Frank itself`
       : (routed.titles.length ? `🔎 Preferred: <b>${routed.titles.map(esc).join("</b>, <b>")}</b>` : `🔎 Searched all packs`)
         + (used.length ? ` · also used: ${used.map(esc).join(", ")}` : "");
+    m.appendChild(r);
+  }
+  if (routed && routed.web && routed.web.state !== "off") {
+    const wn = routed.web, r = document.createElement("div"); r.className = "routed";
+    r.innerHTML = wn.state === "ok" ? (wn.pages ? `🌐 Added ${wn.pages} web page${wn.pages > 1 ? "s" : ""} after your library (saved for offline use, not reviewed)`
+        : `🌐 The web had nothing that matched better than your library`)
+      : wn.state === "offline" ? `📴 Offline: answered from your library only`
+      : wn.state === "slow" ? `🌐 The web was too slow: answered from your library`
+      : `🌐 Web search didn't work: ${esc(wn.detail || "")}`;
     m.appendChild(r);
   }
   if (hits.length) {
@@ -602,6 +611,18 @@ async function renderResearch() {
     <div class="card"><label class="hint" style="display:flex;align-items:center;gap:8px"><input id="researchOvernight" type="checkbox" ${d.overnight ? "checked" : ""}>
       Research overnight (1–5 a.m.), and queue questions you mark 👎 or that found no sources</label>
       <div class="hint" style="margin-top:6px">Only each question's topic words are sent to these sites: ${d.sites.map(x => esc(x.name)).join(" · ")}.</div></div>`;
+  const w = d.web || {};
+  h += `<h3>Live web search</h3><div class="card">
+    <div class="hint">Uses your own search server (SearXNG) while this PC is online. Your downloaded library stays the trusted
+      source; web passages are added after it, marked <b>web, not reviewed</b>. Every web page used in an answer is saved for
+      offline use. Emergency questions skip the web and are answered at once from the library.</div>
+    <form id="webForm" class="field" style="margin-top:8px">
+      <input name="url" value="${esc(w.url || "")}" placeholder="Search server address, e.g. http://192.168.1.20:8888" style="flex:1;min-width:220px">
+      <button class="btn" type="button" data-act="web-test">Test</button>
+      <button class="btn primary" type="submit">Save</button></form>
+    <label class="hint" style="display:flex;align-items:center;gap:8px;margin-top:6px"><input id="webOn" type="checkbox" ${w.on ? "checked" : ""} ${w.url ? "" : "disabled"}>
+      Search the web with every question (not emergencies)</label>
+    <div id="webTestResult" class="hint" style="margin-top:6px">${w.on ? (w.offline ? "📴 Search server not reachable right now: answering from the library only." : "🌐 On.") : ""}</div></div>`;
   h += `<h3>To research (${d.queue.length})</h3><div class="card"><form id="researchAddForm" class="field">
       <input name="q" placeholder="A question Frank should look up" style="flex:1;min-width:200px" maxlength="300">
       <button class="btn" type="submit">Add</button></form>`;
@@ -631,6 +652,15 @@ async function renderResearch() {
     h += `<h3>Kept (${d.approved.length})</h3><div class="list">` + d.approved.map(p => `<div class="row"><div class="grow">
       <div class="name"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></div><div class="meta">${esc(p.site)} · ${esc(p.fetched)}</div></div>
       <button class="btn danger" data-act="research-forget" data-id="${p.id}">Remove</button></div>`).join("") + `</div>`;
+  if (d.web_count)
+    h += `<h3>Saved from the web (${d.web_count})</h3><div class="hint">Used offline, ranked below your library and cited as not reviewed.
+      <b>Keep</b> makes a page trusted (it joins the researched pages); <b>Remove</b> deletes it.</div><div class="list">`
+      + d.web_saved.map(p => `<div class="row" style="align-items:flex-start"><div class="grow">
+      <div class="name"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></div>
+      <div class="meta">${esc(p.site)} · ${esc(p.fetched)} · for: ${esc(p.q)}</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><button class="btn" data-act="web-keep" data-id="${p.id}">Keep</button>
+      <button class="btn danger" data-act="web-remove" data-id="${p.id}">Remove</button></div></div>`).join("")
+      + (d.web_count > d.web_saved.length ? `<div class="meta">Newest ${d.web_saved.length} shown.</div>` : "") + `</div>`;
   if (view !== "research") return;
   libview.innerHTML = h + `</div>`;
   if (job) researchTimer = setTimeout(() => { if (view === "research" && !libview.contains(document.activeElement)) renderResearch(); }, 3000);
@@ -1060,6 +1090,9 @@ libview.addEventListener("change", async e => {
   if (e.target.id === "autopilotOn")
     return fetch("/api/autopilot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set", on: e.target.checked }) })
       .then(() => toast(e.target.checked ? "Autopilot on: Frank works on its gaps overnight" : "Autopilot off"));
+  if (e.target.id === "webOn")
+    return researchAction({ action: "web_set", url: $("#webForm").url.value.trim(), on: e.target.checked })
+      .then(() => toast(e.target.checked ? "Web search on" : "Web search off: library only"));
   if (e.target.id === "researchOvernight")
     return researchAction({ action: "set_overnight", on: e.target.checked })
       .then(() => toast(e.target.checked ? "Frank will research overnight while online" : "Overnight research off"));
@@ -1071,6 +1104,13 @@ libview.addEventListener("change", async e => {
   toast(d.auto_capture ? "Frank will save what you ask it to remember" : "Frank won't save anything from chats");
 });
 libview.addEventListener("submit", async e => {
+  if (e.target.id === "webForm") {
+    e.preventDefault();
+    const url = e.target.url.value.trim();
+    // Saving an address turns web search on (one click); clearing it turns it off.
+    return researchAction({ action: "web_set", url, on: !!url })
+      .then(() => toast(url ? "Saved. Web search is on" : "Web search off"));
+  }
   if (e.target.id === "researchAddForm" || e.target.id === "researchPageForm") {
     e.preventDefault();
     const f = e.target;
@@ -1119,6 +1159,16 @@ libview.addEventListener("click", e => {
   if (act === "research-copylog") return fetch("/api/research").then(r => r.json()).then(d =>
     copyText(d.last_run ? `Research ${d.last_run.time}: ${d.last_run.message}\n` + d.last_run.lines.join("\n") : "No research run yet."));
   if (act === "research-run") { b.disabled = true; return researchAction({ action: "run" }); }
+  if (act === "web-test") {
+    const out = $("#webTestResult"), url = $("#webForm").url.value.trim();
+    if (!url) return toast("Type your search server's address first");
+    out.textContent = "Testing…";
+    return fetch("/api/research", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "web_test", url }) }).then(r => r.json())
+      .then(d => { out.textContent = d.error || d.message; });
+  }
+  if (act === "web-keep") { b.disabled = true; return researchAction({ action: "web_keep", id: b.dataset.id }); }
+  if (act === "web-remove") return confirm("Remove this saved web page?") && researchAction({ action: "web_remove", id: b.dataset.id });
   if (act === "research-remove") return researchAction({ action: "remove", q: b.dataset.q });
   if (act === "research-keep" || act === "research-discard") { b.disabled = true; return researchAction({ action: act.slice(9), id: b.dataset.id }); }
   if (act === "research-forget") return confirm("Remove this page from Frank's researched pages?") && researchAction({ action: "forget", id: b.dataset.id });
