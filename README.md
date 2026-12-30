@@ -97,6 +97,10 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   the original page with its **pictures**, layout and links, read straight from the
   `.zim` (whole illustrated books from Wikibooks, iFixit photos, ...). Keep the `.zim`
   file for this to work.
+- **Model**: the sidebar menu picks the answer model. Get others in **⚙ Setup → Answer
+  models** (type any Ollama model name under "Other model name"). Chosen on the PC, it's
+  Frank's model for everything, overnight research and quality tests included; a phone's
+  choice applies to that phone's questions. Run **Quality tests** after switching to compare.
 - **📚 Library**: lists every download it finds and your `packs-src` folders.
   **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
   downloads. Builds run in the background one at a time with a live progress

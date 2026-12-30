@@ -82,7 +82,9 @@ class App:
     def __init__(self, packs_dir: Path, model: str, url: str, host: str = "127.0.0.1", port: int = 8765):
         self.packs_dir = packs_dir
         self.host, self.port = host, port
-        self.model = model
+        # The model chosen in the app (Setup or the Model menu on the PC) wins over the built-in default,
+        # and it's what Frank's own work uses too: tests, overnight research, autopilot retests.
+        self.model = settings.load().get("model") or model
         self.url = url
         # The code this process is running. The files on disk can be newer (a git pull or an
         # update that hasn't restarted yet); reports must name what actually ran.
@@ -241,7 +243,7 @@ class App:
     # -- quality tests -----------------------------------------------------------------
     def start_eval(self, model: str | None = None, label: str = "", only: list[str] | None = None,
                    automatic: bool = False) -> bool:
-        model = model or self.model
+        model = model or self.working_model() or self.model
         def job(log):
             r = evaluate.run(self, model, log, only=only, label=label)
             s = r["summary"]
@@ -261,12 +263,21 @@ class App:
         return self.builder.enqueue_task("eval:compare", "Compare search settings", job)
 
     # -- research ---------------------------------------------------------------------
+    def working_model(self) -> str | None:
+        """The answer model for Frank's own work: the chosen one if it's installed, otherwise any
+        installed answer model (so removing the chosen model doesn't silently break overnight work)."""
+        installed = [m for m in self.models() if "embed" not in m]
+        if self.model in installed:
+            return self.model
+        return installed[0] if installed else None
+
     def _local_ask(self):
         """The local model as ask(prompt) -> text for research, or None if there's no model."""
-        if not any("embed" not in m["name"] for m in (ollama_api.models(self.url) or [])):
+        model = self.working_model()
+        if not model:
             return None
         sys_msg = {"role": "system", "content": "You help an offline reference app. Reply only with JSON."}
-        return lambda prompt: router._chat_json([sys_msg, {"role": "user", "content": prompt}], self.model, self.url)
+        return lambda prompt: router._chat_json([sys_msg, {"role": "user", "content": prompt}], model, self.url)
 
     def start_research(self, automatic: bool = False) -> bool:
         def job(log):
@@ -440,7 +451,8 @@ class App:
         if retest and report:
             ids = [r["id"] for r in report["results"] if r["q"] in retest and not r.get("heldout")]
             def check(log2):
-                r = evaluate.run(self, self.model, log2, only=ids, save_dir=autopilot._dir() / "retests",
+                r = evaluate.run(self, self.working_model() or self.model, log2, only=ids,
+                                 save_dir=autopilot._dir() / "retests",
                                  heldout=False, label="autopilot retest")
                 s_ = r["summary"]
                 autopilot.record({"action": "retested", "detail": f"{s_['passed']} of {s_['tests']} gap question(s) now pass",
@@ -537,6 +549,15 @@ class App:
             settings.save(data)
             self._about_cache = (0.0, None, "")
             return {"ok": True}, 200
+        if action == "set_model":
+            if not local:
+                return {"error": "Frank's main model is chosen on the PC; this device keeps its own choice."}, 403
+            name = str(req.get("model", "")).strip()
+            if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
+                return {"error": "That doesn't look like a model name."}, 400
+            settings.update(model=name)
+            self.model = name
+            return {"ok": True, "model": name}, 200
         if action == "pull_model":
             return self.setup_action({"action": "pull_model", "model": fix.get("model")}, local=True)
         if action == "install_libzim":
@@ -777,6 +798,15 @@ class App:
             settings.save(data)
             self._about_cache = (0.0, None, "")
             return {"ok": True}, 200
+        if action == "set_model":
+            if not local:
+                return {"error": "Frank's main model is chosen on the PC; this device keeps its own choice."}, 403
+            name = str(req.get("model", "")).strip()
+            if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
+                return {"error": "That doesn't look like a model name."}, 400
+            settings.update(model=name)
+            self.model = name
+            return {"ok": True, "model": name}, 200
         if action == "pull_model":
             name = str(req.get("model", "")).strip()
             if not re.fullmatch(r"[\w.\-/:]{1,100}", name):

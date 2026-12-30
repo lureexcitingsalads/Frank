@@ -344,7 +344,14 @@ async function loadModels() {
   if (!list.includes(saved)) list.unshift(saved);
   sel.innerHTML = list.map(m => `<option ${m === saved ? "selected" : ""}>${esc(m)}</option>`).join("");
   $("#modelhint").innerHTML = models.length ? "" : 'No answer model yet. Get one in <a href="#" data-open="setup">⚙ Setup</a>. Search works without it.';
-  sel.onchange = () => store.set("model", sel.value);
+  sel.onchange = async () => {
+    store.set("model", sel.value);
+    // On the PC this becomes Frank's model for everything, overnight work included.
+    const r = await fetch("/api/setup", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_model", model: sel.value }) }).catch(() => null);
+    toast(r && r.ok ? `Frank now uses ${sel.value} for everything, including overnight work`
+                    : `${sel.value} is used for your questions on this device`);
+  };
   $("#setupbadge").hidden = models.length > 0;
 }
 

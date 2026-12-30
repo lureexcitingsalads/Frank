@@ -1294,3 +1294,9 @@ User: "Are we just rebuilding Project Nomad? And should I just use/copy that?" R
 
 **Ideas noted for later, not built** (no drift): a relevance judge on the passages given to the answer model, not only on research pages (NOMAD makes it opt-in and fail-open, which is the right default); scoring each retrieval stage separately in the quality report, to see whether reranking earns its cost. Both should be decided on the quality report's numbers.
 
+## 41. One model choice for everything (2026-12-30)
+
+User asked how the model fits in and how to replace it. Reading the code: the sidebar Model menu only changed the chat model in that browser (localStorage). Frank's own work used the built-in default (`qwen3:8b`, or `KB_MODEL`): tests after an update, autopilot retests, overnight research's search phrases and page judging. Switching models and deleting qwen3:8b would have made that work fail quietly (research would fall back to keyword rules).
+- Choosing a model on the PC now saves it as Frank's model (`settings.model`), used after restarts and by all background work. Phones keep their own choice for their own questions (403 on `set_model`, like other PC-only settings).
+- `App.working_model()`: background work uses the chosen model if installed, else any installed answer model, else none (research then uses keyword rules and says so).
+
