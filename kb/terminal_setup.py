@@ -1,0 +1,331 @@
+"""Terminal Frank's setup commands: status and fixes, packs, builds, models, updates, autopilot,
+phone access and memory. They call the same server actions as the page did, so the page can stay
+parked. Mixed into kb.terminal.Terminal."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+
+ACCENT, DIM, BOLD, RED, GREEN, YELLOW = "38;5;173", "2", "1", "31", "32", "33"
+MARK = {"ok": ("✓", GREEN), "warn": ("!", YELLOW), "fail": ("✗", RED)}
+
+
+class SetupCommands:
+    # -- plumbing (Terminal provides out, say, dim, readline, confirm) --------------------------------
+    def api(self, path: str, body: dict | None = None, timeout: float = 60) -> dict:
+        """GET (no body) or POST to Frank's own server. Errors come back as {"error": ...}."""
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read() or b"{}") or {"error": f"HTTP {e.code}"}
+            except ValueError:
+                return {"error": f"HTTP {e.code}"}
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return {"error": f"Frank's server didn't answer ({e})"}
+
+    def _done(self, r: dict, ok_text: str):
+        if r.get("error"):
+            self.say(r["error"], RED)
+        elif r.get("queued") is False:
+            self.dim("That's already queued or running. /status shows progress.")
+        else:
+            self.dim(r.get("message") or ok_text)
+
+    def row(self, n, text: str, note: str = ""):
+        num = self.out.c(DIM, f"{n:>3}") if n != "" else "   "
+        self.out.line(f"{num} {text}" + (self.out.c(DIM, f"  {note}") if note else ""))
+
+    # -- notices: finished jobs, shown above the next prompt -------------------------------------------
+    def job_notices(self):
+        st = self.api("/api/jobs", timeout=5)
+        if st.get("error"):
+            return
+        recent = st.get("recent") or []
+        if self._seen_jobs is None:  # first look: only what finishes from now on
+            self._seen_jobs = {(j["id"], j.get("seconds")) for j in recent}
+            return
+        for j in reversed(recent):
+            key = (j["id"], j.get("seconds"))
+            if key in self._seen_jobs:
+                continue
+            self._seen_jobs.add(key)
+            mark, colour = ("✓", GREEN) if j.get("ok") else ("✗", RED)
+            mins = j.get("seconds", 0) // 60
+            self.out.line("  " + self.out.c(colour, mark) + " " + j["label"]
+                          + self.out.c(DIM, f"  {mins} min" if mins else "")
+                          + ("" if j.get("ok") else self.out.c(DIM, f"  {str(j.get('message', ''))[:120]}")))
+
+    _seen_jobs = None
+
+    def jobs_line(self, st: dict) -> str:
+        cur = st.get("current")
+        if not cur:
+            return ""
+        prog = cur.get("progress")
+        pct = f"{int(prog * 100)}%, " if isinstance(prog, (int, float)) and 0 < prog <= 1 else ""
+        queued = len(st.get("queue") or [])
+        return (f"Working on: {cur['label']} ({pct}{cur.get('elapsed', 0) // 60} min)"
+                + (f" · {queued} more queued" if queued else ""))
+
+    # -- /status and /fix ------------------------------------------------------------------------------
+    def status(self):
+        h = self.api("/api/health", timeout=120)
+        if h.get("error"):
+            return self.say(h["error"], RED)
+        self._checks = h.get("checks") or []
+        v = h.get("version") or {}
+        self.out.line()
+        self.say("Frank " + self.out.c(DIM, f"{v.get('sha', '?')} · {v.get('date', '')}"), BOLD)
+        fixes = []
+        for c in self._checks:
+            mark, colour = MARK.get(c["status"], ("?", DIM))
+            note = ""
+            if c.get("fix") and c["status"] != "ok":
+                fixes.append(c)
+                note = f"/fix {len(fixes)}: {c['fix'].get('label', 'fix it')}"
+            detail = " ".join(str(c.get("detail", "")).split())
+            self.out.line(f"  {self.out.c(colour, mark)} {c['title']:<28}" + self.out.c(DIM, detail[:70]))
+            if note:
+                self.out.line("    " + self.out.c(ACCENT, note))
+        self._fixes = fixes
+        up = h.get("update") or {}
+        if up.get("available"):
+            self.say(f"Update available: {len(up.get('changes') or [])} change(s) · /update", ACCENT)
+        ap = self.api("/api/autopilot")
+        if not ap.get("error"):
+            last = ap.get("last_run") or {}
+            self.dim("Autopilot " + ("on" if ap.get("on") else "off (/autopilot on)")
+                     + (f" · last run {last.get('time', '')}" if last.get("time") else ""))
+        line = self.jobs_line(self.api("/api/jobs"))
+        if line:
+            self.say(line, ACCENT)
+        if not fixes:
+            self.dim("Nothing needs fixing.")
+
+    def fix(self, arg: str):
+        fixes = getattr(self, "_fixes", None)
+        if fixes is None:
+            self.status()
+            fixes = self._fixes
+        if not fixes:
+            return
+        if not (arg.isdigit() and 1 <= int(arg) <= len(fixes)):
+            return self.dim(f"Which one? /fix 1 to /fix {len(fixes)} (see /status).")
+        f = dict(fixes[int(arg) - 1]["fix"])
+        label = f.pop("label", "Fix")
+        self._done(self.api("/api/health", f, timeout=120), f"Started: {label}. /status shows progress.")
+        self._fixes = None
+
+    # -- /packs and /build -----------------------------------------------------------------------------
+    def packs(self, arg: str):
+        items = self.api("/api/packs")
+        if isinstance(items, dict) and items.get("error"):
+            return self.say(items["error"], RED)
+        if arg.isdigit() and 1 <= int(arg) <= len(items):
+            p = items[int(arg) - 1]
+            r = self.api("/api/setup", {"action": "pack_on", "name": p["name"], "on": not p.get("on", True)})
+            if r.get("error"):
+                return self.say(r["error"], RED)
+            self.dim(f"{p['title']}: {'off: answers leave it out' if p.get('on', True) else 'on'}.")
+            items = self.api("/api/packs")
+        self.out.line()
+        self.say("Your library", BOLD)
+        for n, p in enumerate(items, 1):
+            on = p.get("on", True)
+            mark = self.out.c(GREEN, "●") if on else self.out.c(DIM, "○")
+            title = f"{p['title'][:40]:<40}"
+            self.row(n, f"{mark} {title if on else self.out.c(DIM, title)}", f"{p.get('docs', 0):,} articles · {p.get('size', '')}")
+        lib = self.api("/api/library", timeout=120)
+        new = [s for s in lib.get("sources") or [] if not s.get("built")]
+        if new:
+            self.say(f"{len(new)} download(s) or folder(s) not built yet · /build", ACCENT)
+        self.dim("/packs <n> turns a pack on or off · /build turns downloads into packs")
+
+    def build(self, arg: str):
+        lib = self.api("/api/library", timeout=120)
+        if lib.get("error"):
+            return self.say(lib["error"], RED)
+        sources = lib.get("sources") or []
+        if not arg:
+            new = [s for s in sources if not s.get("built")]
+            self.out.line()
+            if not new:
+                self.dim("Everything in your library folders is built.")
+            else:
+                self.say("Not built yet", BOLD)
+                for s in new:
+                    self.row("", "· " + s["label"], s.get("size", ""))
+                if self.confirm(f"Build {'it' if len(new) == 1 else f'all {len(new)}'} now? Big Wikipedia files take hours. (y/n) "):
+                    self._done(self.api("/api/library", {"action": "build_all"}),
+                               "Building in the background. Keep chatting; a ✓ appears here when each is done.")
+            built = [s for s in sources if s.get("built")]
+            if built:
+                self.dim("To rebuild one: /build list")
+            return
+        if arg == "list":
+            self.out.line()
+            for n, s in enumerate(sources, 1):
+                self.row(n, s["label"], ("built" if s.get("built") else "new") + f" · {s.get('size', '')}")
+            return self.dim("/build <n> builds or rebuilds that one")
+        if arg.isdigit() and 1 <= int(arg) <= len(sources):
+            s = sources[int(arg) - 1]
+            r = self.api("/api/library", {"action": "rebuild" if s.get("built") else "build", "id": s["id"]})
+            return self._done(r, f"Building {s['label']} in the background.")
+        self.dim("/build, /build list, or /build <n>")
+
+    # -- /models ---------------------------------------------------------------------------------------
+    def models(self, arg: str):
+        words = arg.split()
+        su = self.api("/api/setup")
+        md = self.api("/api/models")
+        if su.get("error") or md.get("error"):
+            return self.say(su.get("error") or md.get("error"), RED)
+        installed = [m for m in su.get("models") or [] if "embed" not in m["name"]]
+        recommended = [m for m in su.get("recommended") or [] if not m.get("installed")]
+        everything = installed + recommended
+        if words and words[0] in ("get", "remove", "deep") and len(words) > 1:
+            target = " ".join(words[1:])
+            pick = (everything[int(target) - 1]["name"] if target.isdigit() and 1 <= int(target) <= len(everything)
+                    else target)
+            if words[0] == "get":
+                return self._done(self.api("/api/setup", {"action": "pull_model", "model": pick}),
+                                  f"Downloading {pick} in the background. A ✓ appears here when it's done.")
+            if words[0] == "remove":
+                if not any(m["name"] == pick for m in su.get("models") or []):
+                    return self.say(f"{pick} isn't installed.", RED)
+                if self.confirm(f"Delete {pick} from the drive? (y/n) "):
+                    self._done(self.api("/api/setup", {"action": "delete_model", "model": pick}), f"Deleted {pick}.")
+                return
+            return self._done(self.api("/api/setup", {"action": "set_deep_model", "model": pick}),
+                              f"/deep now uses {pick}.")
+        self.out.line()
+        self.say("Installed", BOLD)
+        main, deep = self.model or md.get("default"), md.get("deep")
+        for n, m in enumerate(installed, 1):
+            tag = " (main)" if m["name"] == main else " (/deep)" if m["name"] == deep else ""
+            self.row(n, f"{m['name'][:44]:<44}" + self.out.c(ACCENT, f"{tag:<9}"), m.get("size", ""))
+        if recommended:
+            self.say("Recommended, not installed", BOLD)
+            for n, m in enumerate(recommended, len(installed) + 1):
+                self.row(n, f"{m['name'][:44]:<44}         ", f"{m.get('size', '')} · {str(m.get('about', ''))[:60]}")
+        if su.get("downloading"):
+            self.say("Downloading: " + ", ".join(str(d.get("model", d)) if isinstance(d, dict) else str(d)
+                                                  for d in su["downloading"]), ACCENT)
+        self.dim("/model picks the main one · /models get <n> · /models deep <n> · /models remove <n>")
+
+    # -- /update ---------------------------------------------------------------------------------------
+    def update(self, arg: str):
+        self.dim("Checking for a new version…")
+        r = self.api("/api/health", {"action": "check_updates"}, timeout=60)
+        if r.get("error"):
+            return self.say(r["error"], RED)
+        if not r.get("available"):
+            return self.dim(r.get("note") or "Frank is up to date.")
+        self.out.line()
+        self.say("What's new", BOLD)
+        for c in (r.get("changes") or [])[:12]:
+            self.out.line("  " + self.out.c(ACCENT, "•") + " " + str(c.get("subject", c) if isinstance(c, dict) else c)[:90])
+        if self.confirm("Install it now? Frank restarts by itself when it's done; your chats are saved. (y/n) "):
+            self._done(self.api("/api/health", {"action": "update"}),
+                       "Updating. Frank will close and start again on its own in a minute.")
+
+    # -- /autopilot ------------------------------------------------------------------------------------
+    def autopilot(self, arg: str):
+        if arg in ("on", "off"):
+            r = self.api("/api/autopilot", {"action": "set", "on": arg == "on"})
+            if r.get("error"):
+                return self.say(r["error"], RED)
+        elif arg == "run":
+            return self._done(self.api("/api/autopilot", {"action": "run"}), "Autopilot started. /status shows progress.")
+        ap = self.api("/api/autopilot")
+        if ap.get("error"):
+            return self.say(ap["error"], RED)
+        self.out.line()
+        self.say("Autopilot " + ("on" if ap.get("on") else "off"), BOLD)
+        self.dim("Overnight, within hard limits: downloads updated references, builds them, runs the quality "
+                 "tests. Never deletes your files.")
+        sp = ap.get("space") or {}
+        if sp.get("free"):
+            self.dim(f"Free space {sp['free'] / 1e9:.0f} GB · it may use up to {max(0, sp.get('budget', 0)) / 1e9:.0f} GB")
+        for h in (ap.get("history") or [])[:5]:
+            self.out.line("  " + self.out.c(DIM, str(h.get("time", ""))[:16]) + "  "
+                          + str(h.get("action", "")) + " " + str(h.get("file", h.get("detail", "")))[:70])
+        self.dim("/autopilot on · /autopilot off · /autopilot run (now)")
+
+    # -- /phone ----------------------------------------------------------------------------------------
+    def phone(self, arg: str):
+        su = self.api("/api/setup")
+        if su.get("error"):
+            return self.say(su["error"], RED)
+        if arg == "off":
+            if self.confirm("Turn phone access off and forget every connected phone? (y/n) "):
+                self._done(self.api("/api/setup", {"action": "disable_phone"}), "Phone access is off.")
+            return
+        devices = su.get("devices") or []
+        self.out.line()
+        self.say("Phone access " + ("on" if su.get("phone") else "off"), BOLD)
+        for d in devices:
+            self.row("", "· " + str(d.get("name", d.get("id", "phone"))), str(d.get("added", "")))
+        if arg != "on" and devices:
+            return self.dim("/phone on connects another phone · /phone off disconnects them all")
+        if su.get("local_only"):
+            return self.say("Frank was started with --local-only, so phones can't reach it.", RED)
+        r = self.api("/api/setup", {"action": "pair"})
+        if r.get("error") or not r.get("urls"):
+            return self.say(r.get("error") or "No network address found for this PC.", RED)
+        best = r["urls"][0]
+        self.out.line()
+        self.say(f"Scan with your phone's camera ({best['how']}), within {r.get('minutes', 10)} minutes:")
+        qr = qr_lines(best["url"])
+        for line in qr:
+            self.out.line("  " + line)
+        if not qr:
+            self.dim("(A QR code needs the readers installed: /status, then the fix for readers.)")
+        self.out.line("  " + best["url"])
+        for u in r["urls"][1:3]:
+            self.dim(f"{u['how']}: {u['url']}")
+
+    # -- /memory ---------------------------------------------------------------------------------------
+    def memory(self, arg: str):
+        words = arg.split()
+        d = self.api("/api/memory")
+        if d.get("error"):
+            return self.say(d["error"], RED)
+        items = d.get("items") or d.get("memories") or []
+        if words[:1] == ["forget"] and len(words) == 2 and words[1].isdigit() and 1 <= int(words[1]) <= len(items):
+            it = items[int(words[1]) - 1]
+            r = self.api("/api/memory", {"action": "delete", "id": it["id"]})
+            self._done(r, f"Forgot: {it['content'][:80]}")
+            return
+        self.out.line()
+        if not items:
+            return self.dim("Frank doesn't remember anything about you yet. /remember <fact> adds something.")
+        self.say("What Frank remembers", BOLD)
+        for n, it in enumerate(items, 1):
+            self.row(n, it["content"][:90], it.get("category", ""))
+        self.dim("/memory forget <n> · /remember <fact>")
+
+
+def qr_lines(text: str) -> list[str]:
+    """The text as a QR code in block characters (two rows per line), or [] without the qrcode module."""
+    try:
+        import qrcode
+    except ImportError:
+        return []
+    q = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_L)
+    q.add_data(text)
+    q.make(fit=True)
+    m = q.get_matrix()
+    # Dark modules print as spaces on a light block background, which phones read on dark terminals too.
+    out = []
+    for y in range(0, len(m), 2):
+        top, bottom = m[y], m[y + 1] if y + 1 < len(m) else [False] * len(m[y])
+        out.append("".join({(False, False): "█", (True, False): "▄", (False, True): "▀", (True, True): " "}[(a, b)]
+                           for a, b in zip(top, bottom)))
+    return out

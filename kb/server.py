@@ -1594,6 +1594,8 @@ def make_handler(app: App, password: str | None = None):
                 self._send(app.library_summary().encode(), "text/plain; charset=utf-8")
             elif u.path == "/api/library":
                 self._json(app.library_state())
+            elif u.path == "/api/jobs":  # cheap: what's building or downloading (the terminal polls it)
+                self._json(app.builder.status())
             elif u.path == "/api/setup":
                 self._json(app.setup_state(local=self._local()))
             elif u.path == "/api/autopilot":

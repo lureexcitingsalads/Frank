@@ -117,14 +117,20 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
-- **Frank's window is the chat**: start Frank and type in its window, like a command line: an owl,
-  the model, and answers with colour, bullets and [1] citations. Every chat is saved as you go.
-  Type `/` for the commands: `/new`, `/chats` (then a number to open one), `/resume` (the last
-  chat), `/library` (on, or model only), `/model`, `/deep`, `/think`, `/sources`, `/thoughts`,
-  `/remember`, `/web` (opens the page for Setup and the library), `/quit`. **Esc** stops an answer.
-  Paste several lines at once, or wrap a long message in `"""` lines. The page keeps running for
-  Setup, the library, clickable sources and phones; it opens by itself only when something needs
-  setting up (`/startup` to always open it). Messages Frank used to print go to `Frank data\frank.log`.
+- **Frank's window is the chat** (the main Frank; the web page is parked): start Frank and type in
+  its window. An owl, the model, and answers with colour, bullets and [1] citations. Every chat is
+  saved as you go. **Esc** stops an answer. Paste several lines at once, or wrap a long message in
+  `"""` lines. Type `/` for the commands:
+  - **Chats**: `/new`, `/chats` (then a number to open one), `/resume`, `/rename`, `/delete`
+  - **Answers**: `/library` (on, or model only), `/model`, `/deep`, `/think`, `/strict`,
+    `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`
+  - **Setup**: `/status` (with `/fix <n>` for anything wrong), `/packs [n]` (on/off), `/build`
+    (downloads → packs), `/models` (`get`, `remove`, `deep`), `/update`, `/autopilot [on|off|run]`,
+    `/phone` (prints a QR code to scan; needs the readers installed)
+  - `/web` opens the old page; it opens by itself only when something needs setting up.
+
+  When a build or download finishes, a ✓ line appears above your next question. Messages Frank used
+  to print go to `Frank data\frank.log`.
 - **Chats cross-reference**: each answer can draw on your other saved chats. Frank tells the model
   your recent chat titles, plus the past exchanges that share real words with your question, and
   says under the answer which chats it used. PC only; phones never get them.

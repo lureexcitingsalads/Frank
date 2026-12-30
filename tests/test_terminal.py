@@ -136,16 +136,12 @@ class FakeModel(BaseHTTPRequestHandler):
 class TerminalSessionTests(unittest.TestCase):
     def setUp(self):
         root = Path(tempfile.mkdtemp())
-        p = patch.object(chats, "_dir", lambda: root / "chats")
-        p.start()
-        self.addCleanup(p.stop)
-        p = patch.object(settings, "load", lambda: dict(self.settings))
-        p.start()
-        self.addCleanup(p.stop)
-        p = patch.object(settings, "update", lambda **kw: self.settings.update(kw))
-        p.start()
-        self.addCleanup(p.stop)
-        self.settings = {}
+        # Settings, memory and chats all live in a temp folder, never in the real data folder.
+        for name, value in (("DATA_DIR", root), ("FILE", root / "frank-settings.json"),
+                            ("LEGACY_FILE", root / "offlm-settings.json")):
+            p = patch.object(settings, name, value)
+            p.start()
+            self.addCleanup(p.stop)
         (root / "src").mkdir()
         (root / "src" / "Water purification.md").write_text(
             "# Water purification\n\nBoil water for one minute to purify it, three minutes at altitude.\n")
@@ -207,7 +203,7 @@ class TerminalSessionTests(unittest.TestCase):
         text = self.run_terminal("/th", "/thi", "/xyz", "/", "/quit")
         self.assertIn("Which one? /think, /thoughts", text)
         self.assertIn("Thinking first: hard questions only.", text)
-        self.assertEqual(self.settings["terminal_think"], "auto")
+        self.assertEqual(settings.load()["terminal_think"], "auto")
         self.assertIn("No command /xyz.", text)
         self.assertIn("/resume", text)
 
@@ -220,3 +216,45 @@ class TerminalSessionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SetupCommandTests(TerminalSessionTests):
+    def test_setup_commands(self):
+        text = self.run_terminal("/status", "/packs", "/packs 1", "/models", "/autopilot", "/remember the well is 40 m deep",
+                                 "/memory", "/memory forget 1", "/memory", "/quit")
+        self.assertIn("✓ Knowledge packs", text)
+        self.assertRegex(text, r"/fix 1: ")
+        self.assertIn("○ Frank help", text)                       # /packs 1 turned it off
+        self.assertIn("m:8b", text)
+        self.assertIn("(main)", text)
+        self.assertIn("Autopilot off", text)
+        self.assertIn("1 the well is 40 m deep", text)
+        self.assertIn("Forgot: the well is 40 m deep", text)
+        self.assertIn("doesn't remember anything", text)
+
+    def test_exact_names_beat_prefixes(self):
+        text = self.run_terminal("/models", "/model", "", "/quit")
+        self.assertIn("Recommended, not installed", text)       # /models
+        self.assertIn("Number (Enter keeps the current one)", text)  # /model
+
+    def test_finished_jobs_are_announced(self):
+        out = io.StringIO()
+        t = terminal.Terminal(f"http://127.0.0.1:{self.frank.server_port}", inp=io.StringIO(""), out=out, colour=False)
+        t.job_notices()                                        # first look: nothing old is announced
+        self.app.builder.recent.appendleft({"id": "x", "label": "Build pack Survival", "ok": True,
+                                            "message": "", "seconds": 125})
+        t.job_notices()
+        t.job_notices()                                        # only once
+        self.assertEqual(out.getvalue().count("✓ Build pack Survival"), 1)
+        self.assertIn("2 min", out.getvalue())
+
+    def test_qr_code_when_available(self):
+        from kb.terminal_setup import qr_lines
+        try:
+            import qrcode  # noqa: F401
+        except ImportError:
+            self.assertEqual(qr_lines("http://x"), [])
+            return
+        lines = qr_lines("http://192.168.1.5:8765/pair?c=abc")
+        self.assertGreater(len(lines), 10)
+        self.assertTrue(all(set(l) <= set("█▀▄ ") for l in lines))

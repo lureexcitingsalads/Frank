@@ -58,6 +58,11 @@ class FakeModel(BaseHTTPRequestHandler):
 class AskDefaultsTests(unittest.TestCase):
     def setUp(self):
         root = Path(tempfile.mkdtemp())
+        for name, value in (("DATA_DIR", root), ("FILE", root / "frank-settings.json"),
+                            ("LEGACY_FILE", root / "offlm-settings.json")):
+            p = patch.object(server.settings, name, value)
+            p.start()
+            self.addCleanup(p.stop)
         (root / "src").mkdir()
         (root / "src" / "Ibuprofen.md").write_text("# Ibuprofen\n\nIbuprofen relieves pain. Children's doses "
                                                    "depend on weight: follow the label or ask a pharmacist.\n")

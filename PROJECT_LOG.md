@@ -1460,3 +1460,13 @@ The user likes the plain model's terminal: "Lets just go for a stylized terminal
 - Cross-referencing (`chats.context`, both page and terminal): recent chat titles (8), plus up to 3 past exchanges from other chats that share at least 2 of the question's real words (FTS5 BM25 over an in-memory index rebuilt when a chat file changes; at most 2 per chat; clipped to 300/700 chars). Goes in the system prompt as EARLIER CHATS. Local requests only, not on urgent questions. The page shows "↺ Also drew on your earlier chats".
 - Verified: piped sessions and a pseudo-terminal capture (colour) against a fake model; not yet on the user's Windows console (fonts for ◆ • ╭ in old conhost, VT colour mode).
 
+## 62. Setup in the terminal; the page is parked (2026-12-30)
+
+User: "This should essentially be the new Frank. The web page can be finished and parked, I want it to be terminal based."
+- `kb/terminal_setup.py` (mixed into Terminal), on the same server actions the page used: `/status` (health checks with ✓ ! ✗, `/fix <n>` runs a check's fix), `/packs [n]` (on/off), `/build` (build_all after a y/n, `/build list`, `/build <n>`), `/models` (installed/recommended, `get`, `remove` with y/n, `deep`), `/update` (check, list changes, install with y/n → restart via exit 3), `/autopilot [on|off|run]`, `/phone` (pairing link as a QR code in block characters; `qrcode` added to the readers pip list; without it the link only), `/memory` (`forget <n>`).
+- `GET /api/jobs` (builder status, cheap); finished jobs are announced as ✓/✗ lines above the next prompt.
+- Commands: exact names beat prefixes (`/model` vs `/models`); help grouped Chats / Answers / Setup / Other.
+- QR verified by rasterising the printed blocks and decoding with OpenCV (here only, not a test dependency). Dark modules are the terminal background, so it suits dark terminals (Windows' default).
+- The page gets no new features. Left on the page only: dropping a document into the chat, research Keep/Discard, quality-test details, web-search settings, trusted pages.
+- Test hygiene: the terminal and model-first tests now keep settings/memory in temp folders (they had written to the folder above the checkout). Seven older test files still do; dev-only.
+

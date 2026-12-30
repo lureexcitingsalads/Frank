@@ -20,6 +20,7 @@ import webbrowser
 from datetime import datetime
 
 from . import chats, settings
+from .terminal_setup import SetupCommands
 
 # -- colours -----------------------------------------------------------------------------------------
 ACCENT, DIM, BOLD, ITALIC, CODE, RED, GREEN = "38;5;173", "2", "1", "3", "36", "31", "32"
@@ -260,25 +261,35 @@ class Renderer:
 
 # -- the chat ----------------------------------------------------------------------------------------
 COMMANDS = [
-    ("new", "", "start a new chat"),
-    ("chats", "", "list recent chats, then type a number to open one"),
-    ("resume", "", "continue your last chat"),
-    ("open", "<n>", "open chat n from the list"),
-    ("rename", "<name>", "rename this chat"),
-    ("delete", "", "delete this chat"),
-    ("library", "", "this chat: answers backed by your library, or the model only"),
-    ("model", "", "choose the model"),
-    ("deep", "", "ask the last question again with the big model, in depth"),
-    ("think", "", "thinking first: always / hard questions only / off"),
-    ("strict", "", "sources only on safety topics (doses, wiring, gas, canning): on / off"),
-    ("sources", "[n]", "the last answer's sources; /sources 2 shows one in full"),
-    ("thoughts", "", "what the model thought before the last answer"),
-    ("remember", "<fact>", "save a fact to Frank's memory"),
-    ("web", "", "open Frank's page (Setup, library, downloads)"),
-    ("startup", "", "when Frank starts: just this chat, or open the page too"),
-    ("clear", "", "clear the screen"),
-    ("help", "", "this list"),
-    ("quit", "", "close Frank"),
+    # (name, argument, what it does, section)
+    ("new", "", "start a new chat", "Chats"),
+    ("chats", "", "list recent chats, then type a number to open one", "Chats"),
+    ("resume", "", "continue your last chat", "Chats"),
+    ("open", "<n>", "open chat n from the list", "Chats"),
+    ("rename", "<name>", "rename this chat", "Chats"),
+    ("delete", "", "delete this chat", "Chats"),
+    ("library", "", "this chat: answers backed by your library, or the model only", "Answers"),
+    ("model", "", "choose the main model", "Answers"),
+    ("deep", "", "ask the last question again with the big model, in depth", "Answers"),
+    ("think", "", "thinking first: always / hard questions only / off", "Answers"),
+    ("strict", "", "sources only on safety topics (doses, wiring, gas, canning): on / off", "Answers"),
+    ("sources", "[n]", "the last answer's sources; /sources 2 shows one in full", "Answers"),
+    ("thoughts", "", "what the model thought before the last answer", "Answers"),
+    ("remember", "<fact>", "save a fact to Frank's memory", "Answers"),
+    ("memory", "", "what Frank remembers; /memory forget <n>", "Answers"),
+    ("status", "", "how Frank is doing, and anything to fix", "Setup"),
+    ("fix", "<n>", "fix a problem /status found", "Setup"),
+    ("packs", "[n]", "your library packs; /packs <n> turns one on or off", "Setup"),
+    ("build", "", "turn new downloads and document folders into packs", "Setup"),
+    ("models", "", "installed and recommended models: get, remove, choose /deep's", "Setup"),
+    ("update", "", "get the latest Frank", "Setup"),
+    ("autopilot", "[on|off]", "overnight downloads, builds and tests, within hard limits; run: now", "Setup"),
+    ("phone", "[on|off]", "use Frank from your phone (scan a QR code)", "Setup"),
+    ("web", "", "open the old page in your browser", "Other"),
+    ("startup", "", "when Frank starts: just this window, or open the page too", "Other"),
+    ("clear", "", "clear the screen", "Other"),
+    ("help", "", "this list", "Other"),
+    ("quit", "", "close Frank", "Other"),
 ]
 THINK_MODES = {"on": "always", "auto": "hard questions only", "off": "off"}
 
@@ -365,7 +376,7 @@ class Spinner:
             self.out.write("\r\x1b[2K")
 
 
-class Terminal:
+class Terminal(SetupCommands):
     def __init__(self, base_url: str, inp=None, out=None, colour: bool | None = None, page_url: str = ""):
         self.base = base_url.rstrip("/")
         self.page = page_url or self.base + "/"
@@ -591,10 +602,13 @@ class Terminal:
     # -- commands -----------------------------------------------------------------------------------
     def help(self):
         self.out.line()
-        self.say("Commands", BOLD)
-        for name, arg, what in COMMANDS:
+        section = None
+        for name, arg, what, sec in COMMANDS:
+            if sec != section:
+                section = sec
+                self.out.line(("\n" if name != COMMANDS[0][0] else "") + "  " + self.out.c(BOLD, sec))
             left = f"/{name}" + (f" {arg}" if arg else "")
-            self.out.line(f"  {self.out.c(ACCENT, f'{left:<18}')} {what}")
+            self.out.line(f"  {self.out.c(ACCENT, f'{left:<20}')} {what}")
         self.dim('Paste several lines at once, or start and end a long message with """ on its own line.')
 
     def command(self, line: str) -> bool:
@@ -604,7 +618,10 @@ class Terminal:
         if not name:
             self.help()
             return True
-        matches = [c[0] for c in COMMANDS if c[0].startswith(name.lower())] + (["quit"] if name in ("bye", "exit", "q") else [])
+        name = name.lower()
+        names = [c[0] for c in COMMANDS]
+        matches = ([name] if name in names else ["quit"] if name in ("bye", "exit", "q")
+                   else [n for n in names if n.startswith(name)])
         if len(matches) != 1:
             self.say(f"No command /{name}." if not matches else
                      "Which one? " + ", ".join("/" + m for m in matches), RED if not matches else "")
@@ -686,6 +703,24 @@ class Terminal:
                 self.dim("The last answer came without visible thinking.")
         elif cmd == "remember":
             self.remember(arg)
+        elif cmd == "status":
+            self.status()
+        elif cmd == "fix":
+            self.fix(arg)
+        elif cmd == "packs":
+            self.packs(arg)
+        elif cmd == "build":
+            self.build(arg)
+        elif cmd == "models":
+            self.models(arg)
+        elif cmd == "update":
+            self.update(arg)
+        elif cmd == "autopilot":
+            self.autopilot(arg)
+        elif cmd == "phone":
+            self.phone(arg)
+        elif cmd == "memory":
+            self.memory(arg)
         elif cmd == "startup":
             on = not settings.load().get("open_page_on_start")
             settings.update(open_page_on_start=on)
@@ -775,7 +810,7 @@ class Terminal:
         if not fact:
             return self.dim("Type the fact after it, like: /remember My well is 40 m deep")
         r = self._post_json("/api/memory", {"action": "add", "content": fact, "provenance": "user_stated"})
-        self.dim("Remembered. Frank uses it when it's relevant (see Memory on the page)." if r.get("ok")
+        self.dim("Remembered. Frank uses it when it's relevant · /memory to see what it knows" if r.get("ok")
                  else f"Couldn't save it: {r.get('error', 'unknown error')}")
 
     # -- input --------------------------------------------------------------------------------------
@@ -829,8 +864,10 @@ class Terminal:
             title = recent[0]["title"] if len(recent[0]["title"]) <= 40 else recent[0]["title"][:39] + "…"
             self.dim(f"Last chat: “{title}” · {when(recent[0]['updated'])} · /resume")
         interrupts = 0
+        self.job_notices()
         while True:
             try:
+                self.job_notices()
                 line = self.read_message()
                 interrupts = 0
             except EOFError:
