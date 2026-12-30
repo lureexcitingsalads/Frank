@@ -301,3 +301,46 @@ def choose(question: str, packs: list, model: str, url: str, history: list[dict]
            max_packs: int = 4) -> list | None:
     """Return the packs to search (a subset of ``packs``), or None to search them all."""
     return plan(question, packs, model, url, history, pick=True, expand=False, max_packs=max_packs)[0]
+
+
+# -- follow-up questions ------------------------------------------------------------------
+# "What about for a baby?" after "How do I treat a burn?" must still search for burns. The model sees
+# the conversation, but the library search only sees the words typed, so a follow-up borrows the
+# earlier question's words (at half weight, so the new words still lead).
+_FOLLOW_START = re.compile(
+    r"^\s*(and|but|also|so|then|or|what about|how about|what if|what else|any other|anything else|"
+    r"same for|tell me more|more about|more on|is that|does that|which one|why not|ok so|okay so)\b", re.I)
+_REFERS_BACK = re.compile(r"\b(it|its|it's|that|this|these|those|they|them|their|theirs|he|she|him|her)\b", re.I)
+# Clarifying questions about the answer itself.
+_CLARIFY = re.compile(
+    r"\b(you (said|say|mentioned|meant|mean|suggested|wrote)|what do you mean|what does .{1,30} mean|"
+    r"step \d+|the (first|second|third|last|other|next|previous) (one|step|option|part|method)|"
+    r"instead|explain|clarify|elaborate|in more detail|more detail|simpler|example)\b", re.I)
+RELATED = 0.62  # meaning similarity above which a question continues the earlier one
+
+
+def followup_context(question: str, history: list[dict] | None, related=None, force: bool | None = None) -> str:
+    """The earlier question(s) a follow-up depends on, or "" for a fresh question.
+
+    force=True (the "Follow up" button) or False ("Ask as a new question") overrides the guess.
+    related(a, b) -> similarity or None: a meaning check for follow-ups with no telltale words
+    ("How do I stop the blistering?" after a burns question)."""
+    from .retrieve import keywords
+    earlier = [m.get("content", "") for m in history or [] if m.get("role") == "user" and m.get("content")]
+    if not earlier or force is False:
+        return ""
+    words = keywords(question)
+    if force is not True:
+        telltale = (len(words) <= 2 or _FOLLOW_START.match(question) or _CLARIFY.search(question)
+                    or (len(words) <= 8 and _REFERS_BACK.search(question)))
+        if not telltale:
+            if related is None or len(words) > 12:
+                return ""
+            sim = related(question, earlier[-1])
+            if sim is None or sim < RELATED:
+                return ""
+    context = earlier[-1]
+    if len(earlier) > 1 and len(keywords(context)) <= 3:
+        context = earlier[-2] + " " + context  # the earlier question was a short follow-up too
+    return context
+

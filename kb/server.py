@@ -91,7 +91,8 @@ class App:
         # update that hasn't restarted yet); reports must name what actually ran.
         self.loaded_version = updater.current_version().get("sha", "?")
         self.embedder = embed.Embedder(base_url=url)
-        self._retired: list = []  # replaced packs a question may still be reading; closed shortly after
+        self._retired: list = []
+        self.last_timings: dict = {}  # how long each stage of the latest question took (health check, reports)  # replaced packs a question may still be reading; closed shortly after
         self.memory = memory_mod.MemoryStore(settings.DATA_ROOT / "frank-memory.sqlite3")
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
@@ -1091,19 +1092,26 @@ class App:
 
     def search(self, question: str, names: list[str] | None, k: int = 6, packs=None,
                boost: dict[str, float] | None = None, extra_terms: list[str] | None = None,
-               search_mode: str = "smart") -> list[Hit]:
-        with self.lock:
+               search_mode: str = "smart", rerank_text: str | None = None) -> list[Hit]:
+        with self.lock:  # only to pick the packs: searching itself runs unlocked, side by side
             chosen = packs if packs is not None else self.select(names)
-            if packs is None and search_mode in ("fast", "automatic"):
-                chosen = router.fast_select(question, chosen)
-            return retrieve.search(chosen, question, k=k, embedder=self.embedder, boost=boost,
-                                   extra_terms=extra_terms, mode=search_mode)
+        if packs is None and search_mode in ("fast", "automatic"):
+            chosen = router.fast_select(question, chosen)
+        return retrieve.search(chosen, question, k=k, embedder=self.embedder, boost=boost,
+                               extra_terms=extra_terms, mode=search_mode, rerank_text=rerank_text)
 
     PICK_BOOST = 1.35  # how strongly the model's picks are preferred
 
+    def followup(self, question: str, history: list[dict] | None, force: bool | None = None) -> str:
+        """The earlier question a follow-up continues ("" if it's a fresh question)."""
+        if not history:
+            return ""
+        return router.followup_context(question, history, related=self.embedder.related, force=force)
+
     def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
                       history: list[dict] | None = None, k: int = 6,
-                      expand: bool | None = None, search_mode: str = "smart") -> tuple[list[Hit], dict]:
+                      expand: bool | None = None, search_mode: str = "smart",
+                      earlier: str | None = None) -> tuple[list[Hit], dict]:
         """Search every enabled pack, preferring the ones the model picks.
 
         Picks are a preference, not a filter: a wrong pick (a generator question
@@ -1122,11 +1130,18 @@ class App:
         boost = {}
         if expand is None:
             expand = bool(settings.load().get("query_expansion"))
+        t0 = time.monotonic()
         chosen, terms = (router.plan(question, enabled, model, self.url, history, pick=auto, expand=expand)
                          if enabled else (None, []))
+        if auto or expand:
+            info.setdefault("timings", {})["route"] = round((time.monotonic() - t0) * 1000)
         civilian_terms = router.civilian_preparedness_terms(question)
-        terms = list(dict.fromkeys([*civilian_terms, *terms]))
+        if earlier is None:
+            earlier = self.followup(question, history)
+        terms = list(dict.fromkeys([*civilian_terms, *terms, *([earlier] if earlier else [])]))
         info["terms"] = terms
+        if earlier:
+            info["followup"] = earlier[-160:]
         if chosen and [p.name for p in chosen] == ["frank-help"]:
             # The help pack is reserved for deterministic self-question detection.
             # A model may select it for an unrelated query (for example, a safety
@@ -1140,8 +1155,11 @@ class App:
         searched = [p for p in enabled if p.name != "frank-help" or p.name in boost]
         if not auto and search_mode in ("fast", "automatic"):
             searched = router.fast_select(question, searched or enabled)
+        t0 = time.monotonic()
         hits = self.search(question, None, k=k, packs=searched or enabled, boost=boost,
-                           extra_terms=terms, search_mode=search_mode)
+                           extra_terms=terms, search_mode=search_mode,
+                           rerank_text=f"{earlier} {question}" if earlier else None)
+        info.setdefault("timings", {})["search"] = round((time.monotonic() - t0) * 1000)
         if civilian_terms:
             # Guarantee a small number of directly relevant civilian emergency
             # references when military survival manuals dominate broad occupation
@@ -1605,8 +1623,12 @@ def make_handler(app: App, password: str | None = None):
                 self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
                 self.wfile.flush()
 
+            started = time.monotonic()
+            ms = lambda: round((time.monotonic() - started) * 1000)
             try:
                 model = req.get("model") or app.model
+                force = req.get("followup") if isinstance(req.get("followup"), bool) else None
+                earlier = app.followup(question, history, force)
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
@@ -1614,24 +1636,31 @@ def make_handler(app: App, password: str | None = None):
                 if (web.enabled() and not safety.is_urgent(question)
                         and not router.is_self_question(question)):
                     skip = research.offline_copies(app.installed())  # sites the library already holds in full
+                    web_q = f"{earlier} {question}" if earlier else question
                     def run_web():
-                        web_box["r"] = web.lookup(question, app.packs_dir, skip_hosts=skip)
+                        web_box["r"] = web.lookup(web_q, app.packs_dir, skip_hosts=skip)
                     web_thread = threading.Thread(target=run_web, daemon=True, name="frank-web")
                     web_thread.start()
+                # Model pack picks cost a model call per question (seconds on a big model) and Smart
+                # searches every pack anyway, so they're off unless asked for.
                 hits, info = app.routed_search(question, req.get("packs") or None, model,
-                                               auto=req.get("auto", True) is not False, history=history,
-                                               search_mode=req.get("search_mode", "smart"))
+                                               auto=req.get("auto") is True, history=history,
+                                               search_mode=req.get("search_mode", "smart"), earlier=earlier)
+                timings = info.setdefault("timings", {})
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 if web_thread is not None:
+                    t0 = time.monotonic()
                     web_thread.join(web.SEARCH_TIMEOUT + web.DEADLINE + 2)
+                    timings["web_wait"] = round((time.monotonic() - t0) * 1000)
                     web_hits, info["web"] = web_box.get("r", ([], {"state": "slow"}))
                     known = {h.source for h in hits if h.source}
                     hits = hits + [h for h in web_hits if h.source not in known]
                     if web_hits:
                         app.refresh()  # the web pack was created or grew
+                timings["sources"] = ms()
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
                 if (not hits and not info.get("self", False)
@@ -1647,6 +1676,8 @@ def make_handler(app: App, password: str | None = None):
                 answer_parts = []
                 try:
                     for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=model, base_url=app.url)):
+                        if not answer_parts:
+                            timings["first_words"] = ms()
                         answer_parts.append(piece)
                         send("token", piece)
                 except llm.ModelTooBig as e:
@@ -1659,7 +1690,9 @@ def make_handler(app: App, password: str | None = None):
                     for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=smaller, base_url=app.url)):
                         answer_parts.append(piece)
                         send("token", piece)
-                send("done", {})
+                timings["total"] = ms()
+                send("done", {"timings": timings, "model": model})
+                app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)
                         and not info.get("urgent", False)):

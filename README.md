@@ -108,6 +108,11 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **Follow-up questions**: "What about for a baby?" after a burns question keeps searching for
+  burns. Frank spots follow-ups by their wording ("it", "that", "what about", "you said", "step 3")
+  or, failing that, by meaning. **↪ Follow up** under any answer (even an older one) forces it;
+  **Ask as a new question** undoes a wrong guess.
+- **Timings**: under each answer, how long the library search, the web and the model took.
 - **📄 Add a document**: drag a PDF, Markdown, text or HTML file onto the chat window (or click
   📎). Frank saves it in `packs-src/Your documents` and builds that pack by itself; it's part of
   your trusted library, cited by name. Scanned PDFs need the readers (Setup / health check).

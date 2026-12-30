@@ -203,9 +203,9 @@ def suggest_sources(gaps: list[dict], installed: list[str]) -> list[dict]:
 
 # -- running ------------------------------------------------------------------------
 VARIANTS = [
-    {"name": "A: model picks packs (current)", "pick": True, "expand": False},
+    {"name": "A: model picks packs", "pick": True, "expand": False},
     {"name": "B: picks packs + adds search words", "pick": True, "expand": True},
-    {"name": "C: no model step (fastest)", "pick": False, "expand": False},
+    {"name": "C: no model step (current, fastest)", "pick": False, "expand": False},
 ]
 
 
@@ -221,7 +221,7 @@ def run(app, model: str, log=print, only: list[str] | None = None, label: str = 
         log(f"[{i}/{len(tests)}] {t['q']}")
         start = time.time()
         hits, info = app.routed_search(t["q"], None, model,
-                                       auto=variant["pick"] if variant else True,
+                                       auto=variant["pick"] if variant else False,
                                        expand=variant["expand"] if variant else None)
         t_search = time.time() - start
         try:

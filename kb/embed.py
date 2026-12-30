@@ -92,6 +92,12 @@ class Embedder:
         return [_cosine(q[0], v) for v in vecs]
 
 
+    def related(self, a: str, b: str) -> float | None:
+        """How alike two questions are in meaning (0..1), or None if the embedding model is unavailable."""
+        vecs = self.embed([self.q_prefix + a, self.q_prefix + b], keys=[("q", self.model, a), ("q", self.model, b)])
+        return _cosine(vecs[0], vecs[1]) if vecs else None
+
+
 def _cosine(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b))
     na = math.sqrt(sum(x * x for x in a))

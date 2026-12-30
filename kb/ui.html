@@ -69,6 +69,11 @@ form { border-top: 1px solid var(--line); padding: 14px clamp(16px, 5vw, 64px); 
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px; }
 .box:focus-within { border-color: var(--accent); }
 textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; max-height: 200px; padding: 6px 0; }
+#followchip { max-width: 780px; margin: 0 auto 6px; font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+#followchip[hidden] { display: none; }
+#followchip b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 560px; }
+#followchip button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
 #attach { border: 0; background: none; font-size: 20px; cursor: pointer; padding: 4px 6px; color: var(--muted); }
 #attach:hover { color: var(--text); }
 #dropzone { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
@@ -171,7 +176,7 @@ a.btn.primary { color: #fff; }
     <button type="button" data-m="search">Search only</button>
   </div>
   <div class="hint" id="modehint">The model answers using your packs and cites them.</div>
-  <label class="hint autopick"><input type="checkbox" id="autopick" checked> Use model pack hints to boost relevance (Smart still searches all enabled packs)</label>
+  <label class="hint autopick"><input type="checkbox" id="autopick"> Let the model prefer packs first (slower: one extra model call per question; Smart searches every pack either way)</label>
 
   <h2>Search ranking</h2>
   <div class="seg" id="rankmode">
@@ -199,6 +204,7 @@ a.btn.primary { color: #fff; }
   </div>
   <div id="libview" hidden></div>
   <form id="f">
+    <div id="followchip" hidden>↪ Following up on <b id="followq"></b><button type="button" id="followx" title="Ask as a new question instead">✕</button></div>
     <div class="box">
       <button id="attach" type="button" title="Add a document to your library (PDF, Markdown, text, HTML). You can also drag files onto the window.">📎</button>
       <input id="attachInput" type="file" hidden multiple accept=".pdf,.md,.markdown,.txt,.rst,.html,.htm">
@@ -390,14 +396,26 @@ async function doSearch(question) {
   m.appendChild(sourceCards(hits, id));
 }
 
-async function doAsk(question) {
+// "↪ Follow up" on an answer: the next question continues that exchange (any answer, not just the last).
+let followTo = null;
+function setFollow(ex) {
+  followTo = ex;
+  $("#followchip").hidden = !ex;
+  if (ex) { $("#followq").textContent = `“${ex.question}”`; q.focus(); }
+}
+
+async function doAsk(question, opts = {}) {
   const id = ++msgCount;
   const m = addMsg("bot", '<span class="thinking">Looking through your packs…</span>');
   const bubble = m.querySelector(".bubble");
-  let text = "", hits = [], failed = false, routed = null;
+  let text = "", hits = [], failed = false, routed = null, timing = null;
+  const follow = opts.followTo || null;
+  const sendHistory = opts.followup === false ? [] : follow
+    ? [{ role: "user", content: follow.question }, { role: "assistant", content: follow.answer }] : history;
   const res = await fetch("/api/ask", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history,
+    body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history: sendHistory,
+      followup: opts.followup ?? (follow ? true : undefined),
       auto: $("#autopick").checked, search_mode: searchMode }),
   });
   const reader = res.body.getReader(), dec = new TextDecoder();
@@ -425,6 +443,7 @@ async function doAsk(question) {
         const nt = document.createElement("div"); nt.className = "routed"; nt.textContent = "⚠ " + data;
         m.insertBefore(nt, bubble);
       }
+      else if (ev === "done") { timing = data && data.timings; }
       else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">${/doesn't fit|graphics card/.test(data) ? "The model couldn't start." : "The model isn't reachable."}\n\n${esc(data)}</div>`; }
     }
   }
@@ -434,6 +453,12 @@ async function doAsk(question) {
     r.innerHTML = routed.self ? `🔎 About Frank itself`
       : (routed.titles.length ? `🔎 Preferred: <b>${routed.titles.map(esc).join("</b>, <b>")}</b>` : `🔎 Searched all packs`)
         + (used.length ? ` · also used: ${used.map(esc).join(", ")}` : "");
+    m.appendChild(r);
+  }
+  if (routed && routed.followup) {
+    const r = document.createElement("div"); r.className = "routed";
+    r.innerHTML = `🔗 Follow-up: also searched with “${esc(routed.followup)}” · <button class="linkbtn">Ask as a new question</button>`;
+    r.querySelector("button").onclick = () => askAgain(question, { followup: false });
     m.appendChild(r);
   }
   if (routed && routed.web && routed.web.state !== "off") {
@@ -452,7 +477,9 @@ async function doAsk(question) {
   }
   if (!failed && text) {
     const fb = document.createElement("div"); fb.className = "feedback";
-    fb.innerHTML = `<button class="btn" title="Good answer">👍</button><button class="btn" title="Bad answer: becomes one of your quality tests">👎</button>`;
+    fb.innerHTML = `<button class="btn" title="Good answer">👍</button><button class="btn" title="Bad answer: becomes one of your quality tests">👎</button>`
+      + `<button class="btn follow" title="Ask a follow-up question about this answer">↪ Follow up</button>`;
+    fb.querySelector(".follow").onclick = () => setFollow({ question, answer: text });
     const send = async rating => {
       const note = rating === "down" ? (prompt("What was wrong or missing? (optional)") || "") : "";
       await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -462,7 +489,16 @@ async function doAsk(question) {
     fb.children[0].onclick = () => send("up"); fb.children[1].onclick = () => send("down");
     m.appendChild(fb);
   }
-  if (!failed && text) {
+  if (timing && timing.total) {
+    const s = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + " s", t = document.createElement("div");
+    t.className = "routed timing";
+    t.title = "Where the time went: picking packs with the model, searching your library, waiting for the web, the model's first words, finished.";
+    t.textContent = "⏱ " + [timing.route != null && `picking packs ${s(timing.route)}`, `library ${s(timing.search ?? 0)}`,
+      timing.web_wait != null && `web ${s(timing.web_wait)}`, timing.first_words != null && `first words ${s(timing.first_words)}`,
+      `done ${s(timing.total)}`].filter(Boolean).join(" · ");
+    m.appendChild(t);
+  }
+  if (!failed && text && opts.followup !== false) {
     history.push({ role: "user", content: question }, { role: "assistant", content: text });
     history = history.slice(-4);
     store.set(HISTORY_KEY, history);
@@ -474,13 +510,20 @@ $("#f").addEventListener("submit", async e => {
   const question = q.value.trim();
   if (!question || busy) return;
   if (allPacks.length && !selectedPacks().length) { toast("All packs are switched off. Turn some on in 📖 Browse."); return; }
+  const follow = followTo; setFollow(null);
+  await askAgain(question, follow ? { followTo: follow } : {}, true);
+});
+$("#followx").onclick = () => setFollow(null);
+
+async function askAgain(question, opts = {}, typed = false) {
+  if (busy) return;
   busy = true; send.disabled = true;
-  addMsg("user", esc(question));
-  q.value = ""; q.style.height = "";
-  try { mode === "ask" ? await doAsk(question) : await doSearch(question); }
+  addMsg("user", esc(question) + (opts.followup === false ? ' <span class="hint">(as a new question)</span>' : ""));
+  if (typed) { q.value = ""; q.style.height = ""; }
+  try { mode === "ask" ? await doAsk(question, opts) : await doSearch(question); }
   catch (err) { addMsg("bot", `<div class="error">Something went wrong: ${esc(String(err))}\nIs the Frank window still open?</div>`); }
   busy = false; send.disabled = false; q.focus();
-});
+}
 
 q.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#f").requestSubmit(); } });
 q.addEventListener("input", () => { q.style.height = ""; q.style.height = Math.min(q.scrollHeight, 200) + "px"; });
@@ -500,7 +543,7 @@ document.querySelectorAll("#rankmode button").forEach(b => b.onclick = () => {
   $("#rankhint").textContent = rankHints[searchMode];
 });
 $("#clear").onclick = () => {
-  history = [];
+  history = []; setFollow(null);
   store.set(HISTORY_KEY, history);
   log.innerHTML = "";
 };
@@ -1323,8 +1366,8 @@ libview.addEventListener("change", e => {
 });
 $("#browsebtn").onclick = () => showView("browse");
 $("#browsebtn2").onclick = () => showView("browse");
-$("#autopick").checked = store.get("autopick", true);
-$("#autopick").onchange = e => store.set("autopick", e.target.checked);
+$("#autopick").checked = store.get("autopick2", false);  // new key: everyone starts with the faster setting
+$("#autopick").onchange = e => store.set("autopick2", e.target.checked);
 
 if (new URLSearchParams(location.search).get("paired")) {
   window.history.replaceState(null, "", "/");

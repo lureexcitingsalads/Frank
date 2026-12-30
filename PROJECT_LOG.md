@@ -1365,3 +1365,12 @@ User's console: a question crashed in `Pack.doc_freq` because the pack had been 
 - Replaced packs are retired and closed 2 minutes later (a question in flight finishes on the old handle); held packs (being rebuilt or deleted) still close at once, since Windows can't replace an open file. `App.close()` closes everything now (tests, shutdown).
 - `Pack.search/doc_freq/rows_matching` treat a closed pack as empty instead of raising, so the worst case is one pack skipped for one question.
 
+## 52. V2 step 1: speed, timings, follow-up questions (2026-12-30)
+
+User asked what a "Frank V2" would do differently. Agreed plan: evolve V1, not a rewrite. Step 1 = speed. Then: 8B default + "Go deeper" with the 35B; a meaning index; a topic map with bundle-based gap filling (topics now include medical, homesteading, coding, DIY electronics, device repair, modern AI); a cleaner folder layout in Explorer.
+- Packs are searched in parallel (thread pool of 8; SQLite releases the GIL). `App.search` no longer holds the app lock while searching.
+- The model "pick packs" call before every search is off by default (sidebar checkbox, new storage key `autopick2`; quality tests default to variant C). It cost a model call per question and Smart searches every pack anyway.
+- Measured, not guessed: counting term frequency live is 5–14 ms per term on a 400k-passage test pack (fts5vocab is ~2× faster), so no precomputed count table was added: not worth the format change.
+- Stage timings per question (route, library, web wait, first words, total) in the `done` event, shown under each answer, kept in `App.last_timings`.
+- Follow-ups (user: "Frank doesn't allow follow-up questions"): the library and web searches only saw the new words. `router.followup_context` detects follow-ups by wording (short; "it/that/they"; "what about/and/also"; clarifying: "you said", "what do you mean", "step 3", "the second one", "explain"), else by meaning (`Embedder.related` ≥ 0.62 with the earlier question; uncalibrated on real data, a miss behaves as before). The earlier question's words join the search at half weight and the reranker sees both. User's ideas: a **↪ Follow up** button on each answer (works on older answers too) and **Ask as a new question** on the 🔗 line.
+

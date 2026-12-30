@@ -7,7 +7,20 @@ import os
 import re
 from pathlib import Path
 
+from concurrent.futures import ThreadPoolExecutor
+
 from .store import Hit, Pack
+
+# Packs are searched side by side: SQLite releases Python's lock while it works, so 30 packs take
+# about as long as the slowest one instead of the sum of all of them.
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="frank-search")
+
+
+def _each(packs: list, fn) -> list:
+    """fn(pack) for every pack, in parallel, results in pack order."""
+    if len(packs) <= 1:
+        return [fn(p) for p in packs]
+    return list(_POOL.map(fn, packs))
 from .wikitext import SKIP_SECTIONS
 
 STOPWORDS = set("""
@@ -67,7 +80,8 @@ def _junk_section(section: str) -> bool:
 
 def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
            embedder=None, rerank_pool: int = 48, boost: dict[str, float] | None = None,
-           extra_terms: list[str] | None = None, mode: str = "smart") -> list[Hit]:
+           extra_terms: list[str] | None = None, mode: str = "smart",
+           rerank_text: str | None = None) -> list[Hit]:
     """Search packs in Fast, Smart, or Automatic mode.
 
     Fast uses only each pack's FTS5/BM25 index and a lightweight reciprocal-rank
@@ -102,8 +116,9 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
     # Fast and Automatic: one FTS query per pack, no cross-pack COUNT/MATCH work.
     if mode in ("fast", "automatic"):
         scored: list[tuple[float, Hit, Pack]] = []
-        for pack in packs:
-            hits = [h for h in pack.search(q, per_pack) if not _junk_section(h.section)]
+        found = _each(packs, lambda p: p.search(q, per_pack))
+        for pack, raw in zip(packs, found):
+            hits = [h for h in raw if not _junk_section(h.section)]
             for rank, hit in enumerate(hits):
                 # Rank is local to each pack (BM25 scores aren't comparable between DBs).
                 score = weight(pack) / (1.0 + rank)
@@ -130,7 +145,7 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
             return _diverse(scored, k)
         pool = scored[:rerank_pool]
         sims = embedder.similarities(
-            question,
+            rerank_text or question,
             [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}"
              for _, h, _ in pool],
             keys=[(p.path.name, h.rowid) for _, h, p in pool],
@@ -145,14 +160,16 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
     # Smart: compute rarity once per pack/term (Pack.doc_freq caches it in memory).
     total = sum(p.n_chunks for p in packs) or 1
     idf = {}
-    for t in all_terms:
-        df = sum(p.doc_freq(t) for p in packs)
+    counts = _each(packs, lambda p: [p.doc_freq(t) for t in all_terms])
+    for i, t in enumerate(all_terms):
+        df = sum(c[i] for c in counts)
         idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5)) * (0.5 if t in extra else 1.0)
     idf_sum = sum(idf.values()) or 1.0
 
     scored = []
-    for pack in packs:
-        hits = [h for h in pack.search(q, per_pack) if not _junk_section(h.section)]
+    found = _each(packs, lambda p: p.search(q, per_pack))
+    for pack, raw in zip(packs, found):
+        hits = [h for h in raw if not _junk_section(h.section)]
         for rank, h in enumerate(hits):
             # Tokenize each already-retrieved passage once instead of issuing
             # two additional SQLite MATCH queries per term and per pack.
@@ -173,7 +190,7 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
     if embedder is not None and scored:
         pool = scored[:rerank_pool]
         sims = embedder.similarities(
-            question,
+            rerank_text or question,
             [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}"
              for _, h, _ in pool],
             keys=[(p.path.name, h.rowid) for _, h, p in pool],
