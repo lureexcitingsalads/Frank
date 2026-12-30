@@ -24,7 +24,7 @@ class ModelTooBig(LLMUnavailable):
     """The model server is running but couldn't fit this model in memory."""
 
 
-_NO_MEMORY = ("unable to allocate", "failed to allocate", "out of memory", "cudamalloc failed",
+_NO_MEMORY = ("unable to allocate", "failed to allocate", "out of memory", "cudamalloc failed", "bad_alloc",
               "requires more system memory", "insufficient memory", "not enough memory")
 
 

@@ -1347,3 +1347,7 @@ The user's health check: "Install readers for ZIM files, PDFs and scans" failed 
 - Frank only ever used wordninja's word-frequency list, so the list now ships in `kb/data/wordninja_words.txt.gz` with its MIT licence (`kb/data/wordninja_words.LICENSE`), and wordninja is out of the install list.
 - Verified with `pip download --only-binary=:all: --platform win_amd64 --python-version 3.13`: libzim, pypdf, pypdfium2, rapidocr_onnxruntime and all their dependencies have ready-built Windows wheels.
 
+## 49. Out of memory while answering (2026-12-30)
+
+`std::bad_alloc` from llama-server ("error while running the model") is the same out-of-memory problem as a failed load, worded differently; it wasn't recognised, so no fallback to the smaller model. Added to `_NO_MEMORY`. Likely trigger on the user's PC: the 20 GB model plus a build or OCR job and Windows in 32 GB RAM.
+

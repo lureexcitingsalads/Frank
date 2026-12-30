@@ -90,6 +90,11 @@ class ModelMemoryTests(unittest.TestCase):
         alone = self._gpu_check(0.3, ["big:35b"])
         self.assertEqual(alone["fix"]["model"], "qwen3:8b")
 
+    def test_running_out_of_memory_mid_answer_is_recognised_too(self):
+        err = llm._server_error(500, '{"error":{"message":"an error was encountered while running the model: '
+                                     'error: task id = 8911, error: got exception: std::bad_alloc"}}', "big:35b")
+        self.assertIsInstance(err, llm.ModelTooBig)
+
     def test_other_server_errors_stay_as_they_were(self):
         err = llm._server_error(500, "something else broke", "m")
         self.assertNotIsInstance(err, llm.ModelTooBig)
