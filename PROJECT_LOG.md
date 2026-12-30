@@ -1317,3 +1317,7 @@ User's first qwen3.5:35b answer failed: Ollama couldn't allocate a 2.6 GB buffer
 - `llm.ModelTooBig` for out-of-memory errors, with a plain explanation (close programs, wait for builds, smaller model, free space on C:).
 - `/api/ask`: if the chosen model doesn't fit and no text has streamed yet, the answer is retried with `App.smaller_model()` (the largest installed answer model at most half the size, else the smallest) and a `notice` event says so above the answer.
 
+## 44. Graphics driver crash explained (2026-12-30)
+
+Next error on the user's RTX 2070: llama-server exit 0xc0000409 with "CUDA error: a PTX JIT compilation failed", i.e. the NVIDIA driver is older than the CUDA build of this Ollama. `llm._server_error` now recognises driver/CUDA-kernel errors and tells the user to update the NVIDIA driver; no smaller-model fallback for these (it would crash the same way). Possible follow-up if driver updates aren't an option: a CPU-only switch for the drive's Ollama.
+

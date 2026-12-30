@@ -28,7 +28,16 @@ _NO_MEMORY = ("unable to allocate", "failed to allocate", "out of memory", "cuda
               "requires more system memory", "insufficient memory", "not enough memory")
 
 
+_GPU_DRIVER = ("ptx jit compilation failed", "cuda driver version is insufficient", "no kernel image is available",
+               "unsupported toolchain", "cuda error: the provided ptx")
+
+
 def _server_error(code: int, detail: str, model: str) -> LLMUnavailable:
+    if any(k in detail.lower() for k in _GPU_DRIVER):
+        return LLMUnavailable(
+            "The model server crashed while setting up the graphics card: its graphics driver is probably older "
+            "than this version of Ollama needs. Update the NVIDIA driver (NVIDIA App, or the latest Game Ready "
+            "driver from nvidia.com), restart the PC, then try again.")
     if any(k in detail.lower() for k in _NO_MEMORY):
         return ModelTooBig(
             f"{model} doesn't fit in this PC's free memory right now. Close other programs, wait for big "

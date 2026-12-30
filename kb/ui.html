@@ -398,7 +398,7 @@ async function doAsk(question) {
         const nt = document.createElement("div"); nt.className = "routed"; nt.textContent = "⚠ " + data;
         m.insertBefore(nt, bubble);
       }
-      else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">${/doesn't fit/.test(data) ? "The model couldn't load." : "The model isn't reachable."}\n\n${esc(data)}</div>`; }
+      else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">${/doesn't fit|graphics card/.test(data) ? "The model couldn't start." : "The model isn't reachable."}\n\n${esc(data)}</div>`; }
     }
   }
   if (routed && routed.auto) {

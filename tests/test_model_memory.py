@@ -32,6 +32,12 @@ class ModelMemoryTests(unittest.TestCase):
         self.assertIn("doesn't fit", str(e.exception))
         self.assertIn("qwen3:8b", str(e.exception))
 
+    def test_graphics_driver_crash_says_update_the_driver(self):
+        err = llm._server_error(500, "llama-server process has terminated: exit status 0xc0000409: The system "
+                                     "detected an overrun... CUDA error: a PTX JIT compilation failed", "qwen3:8b")
+        self.assertIn("Update the NVIDIA driver", str(err))
+        self.assertNotIsInstance(err, llm.ModelTooBig)  # a smaller model wouldn't help
+
     def test_other_server_errors_stay_as_they_were(self):
         err = llm._server_error(500, "something else broke", "m")
         self.assertNotIsInstance(err, llm.ModelTooBig)
