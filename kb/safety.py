@@ -31,3 +31,43 @@ PROMPT = """SAFETY MODE: this question may be about an emergency or injury.
 
 def is_urgent(question: str) -> bool:
     return bool(_URGENT.search(question))
+
+
+# Topics where a made-up number or step can hurt someone: answered in careful mode (sources decide,
+# kb/ask.py CAREFUL_EVIDENCE). Everything else may use the model's own knowledge too.
+_CAREFUL = re.compile(
+    r"\b(dose|doses|dosage|dosing|mg|milligrams?|medication\w*|medicine\w*|drugs?|pills?|tablets?|prescri\w*|"
+    r"antibiotic\w*|insulin|ibuprofen|acetaminophen|tylenol|advil|aspirin|paracetamol|naloxone|narcan|opioid\w*|"
+    r"vaccin\w*|pregnan\w*|breastfeed\w*|infants?|newborns?|baby|babies|toddlers?|"
+    r"symptoms?|diagnos\w*|infection|infected|wound|fever|rash|sepsis|dehydrat\w*|diabet\w*|blood pressure|"
+    r"wiring|wire|rewir\w*|breakers?|electrical panel|fuse box|outlets?|mains|volts?|voltage|amps?|amperage|"
+    r"240 ?v|120 ?v|230 ?v|generator backfeed|backfeed\w*|transfer switch|grounding|ground fault|gfci|"
+    r"gas (line|leak|stove|furnace|heater)|propane|natural gas|furnace|chimney|wood ?stove|space heater|"
+    r"chemicals?|bleach|ammonia|chlorine|lye|acid|solvents?|pesticide\w*|herbicide\w*|"
+    r"canning|canned|botulism|pressure can\w*|food poisoning|ferment\w*|curing meat|"
+    r"mushrooms?|foraging|forage|wild plants?|edible plants?|berries|"
+    r"firearms?|guns?|rifles?|shotguns?|ammunition|ammo|chainsaws?|ladders?|roof|"
+    r"brakes?|airbags?|tow\w*|jack stands?|lift(ing)? a (car|truck|vehicle)|"
+    r"lithium|battery fire|thermal runaway|li-?ion)\b",
+    re.I)
+
+
+def needs_care(question: str) -> bool:
+    """Safety-critical topic: stick to the sources rather than the model's own memory."""
+    return is_urgent(question) or bool(_CAREFUL.search(question))
+
+
+# Questions that reward thinking before answering: planning, comparing, working something out, code.
+_COMPLEX = re.compile(
+    r"\b(should i|which (one|is better|should)|compare|comparison|versus|vs\.?|pros and cons|trade-?offs?|"
+    r"plan|planning|design|strategy|figure out|work out|calculate|calculation|estimate|how (much|many|long)\b.{0,30}?\b"
+    r"(do|would|will|should|does)\b|troubleshoot\w*|debug\w*|code|coding|script|program(ming)?|function|"
+    r"algorithm|regex|python|javascript|typescript|sql|bash|powershell|arduino|esp32|raspberry pi|"
+    r"step[- ]by[- ]step|what if|best way|optimi[sz]e|prove|why (does|do|is|would|won't|doesn't|did))\b",
+    re.I)
+
+
+def worth_thinking(question: str) -> bool:
+    """Auto thinking: long questions, pasted text or code, and questions that need working out."""
+    return (len(question.split()) >= 30 or question.count("\n") >= 2 or "```" in question
+            or bool(_COMPLEX.search(question)))

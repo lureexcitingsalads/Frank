@@ -542,9 +542,10 @@ class EndToEnd(unittest.TestCase):
         try:
             url = f"http://127.0.0.1:{srv.server_port}/v1"
             text = "".join(ask.strip_thinking(llm.chat_stream(messages, model="qwen3:4b", base_url=url)))
-            self.assertIs(Handler.seen[-1].get("think"), False)
+            # Ollama's OpenAI-style endpoint reads reasoning_effort, not "think" (openai/openai.go)
+            self.assertEqual(Handler.seen[-1].get("reasoning_effort"), "none")
             "".join(llm.chat_stream(messages, model="other-model", base_url=url))
-            self.assertNotIn("think", Handler.seen[-1])
+            self.assertNotIn("reasoning_effort", Handler.seen[-1])
         finally:
             srv.shutdown()
             srv.server_close()

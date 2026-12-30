@@ -64,7 +64,11 @@ class ModelMemoryTests(unittest.TestCase):
         with patch("urllib.request.build_opener", return_value=Op()):
             for name in ("hf.co/Bahushruth/Qwen3.6-35B-A3B-abliterated-v4-GGUF:Q4_K_M", "qwen3.6:35b", "gemma3:4b"):
                 list(llm.chat_stream([{"role": "user", "content": "x"}], model=name))
-        self.assertEqual([("think" in p) for p in sent], [True, True, False])
+        self.assertEqual([p.get("reasoning_effort") for p in sent], ["none", "none", None])
+        sent.clear()
+        with patch("urllib.request.build_opener", return_value=Op()):
+            list(llm.chat_stream([{"role": "user", "content": "x"}], model="gemma3:4b", think=True))
+        self.assertEqual(sent[0]["reasoning_effort"], "high")  # asked to think: any model
 
     def _gpu_check(self, vram_share, installed):
         import tempfile

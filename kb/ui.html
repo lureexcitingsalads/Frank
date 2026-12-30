@@ -64,6 +64,9 @@ a.cite { display: inline-block; min-width: 18px; padding: 0 4px; margin: 0 1px; 
 .srcacts .btn.primary { color: #fff; }
 .weblink { color: var(--muted); font-size: 12px; }
 .thinking { color: var(--muted); font-style: italic; }
+.thoughts { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.thoughts summary { cursor: pointer; }
+.thoughts .thoughtbody { white-space: pre-wrap; max-height: 260px; overflow: auto; border-left: 2px solid var(--muted); padding: 4px 8px; margin-top: 4px; }
 form { border-top: 1px solid var(--line); padding: 14px clamp(16px, 5vw, 64px); background: var(--bg); }
 .box { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px; }
@@ -175,7 +178,7 @@ a.btn.primary { color: #fff; }
     <button type="button" data-m="ask" class="on">Ask</button>
     <button type="button" data-m="search">Search only</button>
   </div>
-  <div class="hint" id="modehint">The model answers using your packs and cites them.</div>
+  <div class="hint" id="modehint">The model thinks it through with your packs (cited) and its own knowledge (uncited). Safety topics: packs only.</div>
   <label class="hint autopick"><input type="checkbox" id="autopick"> Let the model prefer packs first (slower: one extra model call per question; Smart searches every pack either way)</label>
 
   <h2>Search ranking</h2>
@@ -192,6 +195,10 @@ a.btn.primary { color: #fff; }
   <div class="hint" id="modelhint"></div>
   <label class="hint" for="deepmodel" style="display:block;margin-top:8px">🔍 Go deeper with</label>
   <select id="deepmodel" title="The bigger model used when you press Go deeper under an answer"></select>
+  <label class="hint" for="thinkmode" style="display:block;margin-top:8px">💭 Thinking before answering</label>
+  <select id="thinkmode" title="Thinking makes answers to hard questions better, and slower">
+    <option value="auto">Auto: hard questions and Go deeper</option><option value="on">Always (slower)</option><option value="off">Off (fastest)</option>
+  </select>
 
   <button class="link" type="button" id="clear">Clear conversation</button>
 </aside>
@@ -423,14 +430,14 @@ async function doAsk(question, opts = {}) {
   const id = ++msgCount;
   const m = addMsg("bot", '<span class="thinking">Looking through your packs…</span>');
   const bubble = m.querySelector(".bubble");
-  let text = "", hits = [], failed = false, routed = null, timing = null;
+  let text = "", hits = [], failed = false, routed = null, timing = null, thoughts = null, thoughtText = "", thinkStart = 0;
   const follow = opts.followTo || null;
   const sendHistory = opts.history ? opts.history : opts.followup === false ? [] : follow
     ? [{ role: "user", content: follow.question }, { role: "assistant", content: follow.answer }] : history;
   const res = await fetch("/api/ask", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history: sendHistory,
-      deep: opts.deep === true, deep_model: opts.deep ? deepModel : undefined,
+      deep: opts.deep === true, deep_model: opts.deep ? deepModel : undefined, think: $("#thinkmode").value,
       followup: opts.followup ?? (follow ? true : undefined),
       auto: $("#autopick").checked, search_mode: searchMode }),
   });
@@ -454,7 +461,22 @@ async function doAsk(question, opts = {}) {
         }
       }
       else if (ev === "sources") { hits = data; bubble.innerHTML = '<span class="thinking">Thinking…</span>'; }
-      else if (ev === "token") { text += data; bubble.innerHTML = md(text, id); log.scrollTop = log.scrollHeight; }
+      else if (ev === "think") {
+        if (!thoughts) {
+          thoughts = document.createElement("details"); thoughts.className = "thoughts"; thoughts.open = true;
+          thoughts.innerHTML = `<summary>💭 Thinking…</summary><div class="thoughtbody"></div>`;
+          m.insertBefore(thoughts, bubble); thinkStart = Date.now();
+          bubble.innerHTML = '<span class="thinking">Thinking it through first…</span>';
+        }
+        thoughtText += data;
+        const tb = thoughts.querySelector(".thoughtbody"); tb.textContent = thoughtText; tb.scrollTop = tb.scrollHeight;
+      }
+      else if (ev === "token") {
+        if (thoughts && thoughts.open) {
+          thoughts.open = false;
+          thoughts.querySelector("summary").textContent = `💭 Thought for ${Math.max(1, Math.round((Date.now() - thinkStart) / 1000))} s (click to read)`;
+        }
+        text += data; bubble.innerHTML = md(text, id); log.scrollTop = log.scrollHeight; }
       else if (ev === "notice") {
         const nt = document.createElement("div"); nt.className = "routed"; nt.textContent = "⚠ " + data;
         m.insertBefore(nt, bubble);
@@ -490,6 +512,13 @@ async function doAsk(question, opts = {}) {
       : `🌐 Web search didn't work: ${esc(wn.detail || "")}`;
     m.appendChild(r);
   }
+  if (routed && text && !routed.self) {
+    const r = document.createElement("div"); r.className = "routed";
+    r.textContent = routed.careful
+      ? "🛡️ Careful mode (safety topic): answered from your sources; anything else is marked “not from sources”"
+      : "🧠 Parts without a [number] are Frank's own knowledge, not from your library: check anything important";
+    m.appendChild(r);
+  }
   if (hits.length) {
     const cards = sourceCards(hits, id);
     if (routed && routed.urgent) cards.querySelectorAll("details").forEach((d, i) => { if (i < 2) d.open = true; });
@@ -518,7 +547,8 @@ async function doAsk(question, opts = {}) {
     t.className = "routed timing";
     t.title = "Where the time went: picking packs with the model, searching your library, waiting for the web, the model's first words, finished.";
     t.textContent = "⏱ " + [timing.route != null && `picking packs ${s(timing.route)}`, `library ${s(timing.search ?? 0)}`,
-      timing.web_wait != null && `web ${s(timing.web_wait)}`, timing.first_words != null && `first words ${s(timing.first_words)}`,
+      timing.web_wait != null && `web ${s(timing.web_wait)}`, timing.thinking != null && `thinking ${s(timing.thinking)}`,
+      timing.first_words != null && `first words ${s(timing.first_words)}`,
       `done ${s(timing.total)}`].filter(Boolean).join(" · ");
     m.appendChild(t);
   }
@@ -555,7 +585,7 @@ q.addEventListener("input", () => { q.style.height = ""; q.style.height = Math.m
 document.querySelectorAll("#mode button").forEach(b => b.onclick = () => {
   mode = b.dataset.m; store.set("mode", mode);
   document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b));
-  $("#modehint").textContent = mode === "ask" ? "The model answers using your packs and cites them." : "Just show matching passages. No answer model needed.";
+  $("#modehint").textContent = mode === "ask" ? "The model thinks it through with your packs (cited) and its own knowledge (uncited). Safety topics: packs only." : "Just show matching passages. No answer model needed.";
 });
 const rankHints = {
   fast: "Quick keyword search in likely topic packs. No model or embeddings; unrelated packs may be skipped.",
@@ -1430,6 +1460,9 @@ $("#browsebtn").onclick = () => showView("browse");
 $("#browsebtn2").onclick = () => showView("browse");
 $("#autopick").checked = store.get("autopick2", false);  // new key: everyone starts with the faster setting
 $("#autopick").onchange = e => store.set("autopick2", e.target.checked);
+$("#thinkmode").value = store.get("thinkMode", "auto");
+$("#thinkmode").onchange = e => { store.set("thinkMode", e.target.value);
+  toast({ auto: "Frank thinks first on hard questions and Go deeper", on: "Frank always thinks first (slower)", off: "Thinking off: fastest answers" }[e.target.value]); };
 
 if (new URLSearchParams(location.search).get("paired")) {
   window.history.replaceState(null, "", "/");

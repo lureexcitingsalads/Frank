@@ -46,23 +46,33 @@ def _server_error(code: int, detail: str, model: str) -> LLMUnavailable:
     return LLMUnavailable(f"model server returned {code}: {detail}")
 
 
-def chat_stream(
+def thinks_by_default(model: str) -> bool:
+    """Models that reason before answering unless told not to (Qwen3 in all its sizes, R1)."""
+    name = model.lower()
+    return "qwen3" in name or "deepseek-r1" in name or "-r1" in name
+
+
+def chat_parts(
     messages: list[dict], model: str = DEFAULT_MODEL, base_url: str = DEFAULT_URL,
-    temperature: float = 0.2, timeout: float = 600, seed: int | None = None,
-) -> Iterator[str]:
+    temperature: float = 0.2, timeout: float = 600, seed: int | None = None, think: bool = False,
+) -> Iterator[tuple[str, str]]:
+    """Stream ("think", text) and ("text", text) pieces.
+
+    Thinking is switched with ``reasoning_effort``: Ollama's OpenAI-style endpoint ignores a
+    ``think`` field (checked against its source, openai/openai.go), so before this Frank's
+    "thinking off" did nothing and models thought silently before every answer. Thinking comes
+    back in ``delta.reasoning`` (Ollama) or ``delta.reasoning_content`` (llama.cpp, LM Studio), or
+    inline as <think>...</think> from servers that don't separate it."""
     payload = {"model": model, "messages": messages, "stream": True, "temperature": temperature}
-    # Qwen3 enables hidden reasoning by default in Ollama. Frank deliberately
-    # exposes concise, auditable rationale in its answer rather than private
-    # chain-of-thought; disabling the hidden channel also avoids delaying the
-    # first visible token while that internal trace is generated.
-    if "qwen3" in model.split(":", 1)[0].lower():  # qwen3, qwen3.6, hf.co/.../Qwen3.6-35B-...-GGUF
-        payload["think"] = False
+    if think:
+        payload["reasoning_effort"] = "high"
+    elif thinks_by_default(model):
+        payload["reasoning_effort"] = "none"  # quick answers: no hidden wait before the first word
     if seed is not None:
         payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)
-    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
-        data=body,
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
     )
     # Local server: never route through an HTTP proxy.
@@ -71,9 +81,10 @@ def chat_stream(
         resp = opener.open(req, timeout=timeout)
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:300]
-        if "think" in payload and e.code == 400 and "think" in detail.lower():
-            # A model variant without the thinking switch: ask again without it.
-            payload.pop("think")
+        if "reasoning_effort" in payload and e.code == 400 and any(
+                k in detail.lower() for k in ("think", "reason", "effort")):
+            # A model or server without the thinking switch: ask again without it.
+            payload.pop("reasoning_effort")
             req = urllib.request.Request(req.full_url, data=json.dumps(payload).encode(), headers=dict(req.header_items()))
             try:
                 resp = opener.open(req, timeout=timeout)
@@ -90,6 +101,7 @@ def chat_stream(
             f"  llama.cpp: llama-server -m model.gguf --port 8080  and pass --url http://localhost:8080/v1\n"
             f"  Or use `kb search` — it needs no model at all."
         ) from e
+    inline = _InlineThink()
     with resp:
         for raw in resp:
             line = raw.decode("utf-8", errors="replace").strip()
@@ -102,5 +114,50 @@ def chat_stream(
                 delta = json.loads(data)["choices"][0].get("delta", {})
             except (json.JSONDecodeError, KeyError, IndexError):
                 continue
+            thought = delta.get("reasoning") or delta.get("reasoning_content")
+            if thought:
+                yield "think", thought
             if delta.get("content"):
-                yield delta["content"]
+                yield from inline.feed(delta["content"])
+    yield from inline.end()
+
+
+class _InlineThink:
+    """Splits <think>...</think> written into the answer text itself into "think" pieces."""
+    OPEN, CLOSE = "<think>", "</think>"
+
+    def __init__(self):
+        self.buf, self.thinking = "", False
+
+    def feed(self, piece: str):
+        self.buf += piece
+        while True:
+            tag = self.CLOSE if self.thinking else self.OPEN
+            at = self.buf.find(tag)
+            if at == -1:
+                keep = len(tag) - 1  # a tag may be split across pieces
+                out, self.buf = self.buf[:-keep] if len(self.buf) > keep else "", self.buf[-keep:]
+                if out:
+                    yield ("think" if self.thinking else "text"), out
+                return
+            if at:
+                yield ("think" if self.thinking else "text"), self.buf[:at]
+            self.buf = self.buf[at + len(tag):]
+            if self.thinking:
+                self.buf = self.buf.lstrip()
+            self.thinking = not self.thinking
+
+    def end(self):
+        if self.buf:
+            yield ("think" if self.thinking else "text"), self.buf
+        self.buf = ""
+
+
+def chat_stream(
+    messages: list[dict], model: str = DEFAULT_MODEL, base_url: str = DEFAULT_URL,
+    temperature: float = 0.2, timeout: float = 600, seed: int | None = None, think: bool = False,
+) -> Iterator[str]:
+    """The answer text only (thinking, if any, is left out)."""
+    for kind, piece in chat_parts(messages, model, base_url, temperature, timeout, seed, think):
+        if kind == "text":
+            yield piece

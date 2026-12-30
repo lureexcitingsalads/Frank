@@ -117,6 +117,14 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **💭 Frank thinks, and knows things**: for ordinary questions the model uses its own knowledge
+  and reasoning as well as your library (explaining, planning, comparing, code). What comes from
+  your library is cited [1]; anything without a number is the model's own knowledge, and a line
+  under the answer says so. **Safety topics** (medicine and doses, babies, wiring, gas, chemicals,
+  canning, foraging, tools, vehicles) use **careful mode**: the sources decide, as before.
+  Hard questions (planning, comparing, "why does…", code, long or pasted questions) and **Go deeper**
+  make the model think first; you can watch it in the 💭 box. Sidebar: *Thinking before answering*
+  Auto / Always / Off. Thinking makes answers better and slower (often 10–60 s more on an 8B).
 - **🧠 Meaning search**: finds articles by what they're about, not only by matching words ("get a
   tick off my kid" finds *Tick removal*). Each pack gets a one-time meaning index (`<pack>.meaning`
   beside it), made overnight by the small search model on your PC, no internet; small packs take

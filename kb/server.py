@@ -1778,6 +1778,13 @@ def make_handler(app: App, password: str | None = None):
                 timings = info.setdefault("timings", {})
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
+                # Careful mode (safety-critical topics): the sources decide. Otherwise the model may use
+                # its own knowledge too, uncited. Thinking: before hard questions, Go deeper, or always.
+                careful = info["urgent"] or safety.needs_care(question)
+                think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "auto"
+                think = (not info["urgent"] and think_mode != "off"
+                         and (think_mode == "on" or deep or safety.worth_thinking(question)))
+                info["careful"], info["think"] = careful, think
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
                 if web_thread is not None:
@@ -1801,16 +1808,26 @@ def make_handler(app: App, password: str | None = None):
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
-                                                  memories=memories, deep=deep)
+                                                  memories=memories, deep=deep, careful=careful)
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
                 answer_parts = []
-                try:
-                    for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=model, base_url=app.url)):
+
+                def stream(use_model):
+                    for kind, piece in llm.chat_parts(messages, model=use_model, base_url=app.url, think=think):
+                        if kind == "think":
+                            if "thinking_from" not in timings:
+                                timings["thinking_from"] = ms()
+                            send("think", piece)
+                            continue
                         if not answer_parts:
                             timings["first_words"] = ms()
+                            if "thinking_from" in timings:
+                                timings["thinking"] = timings["first_words"] - timings.pop("thinking_from")
                         answer_parts.append(piece)
                         send("token", piece)
+                try:
+                    stream(model)
                 except llm.ModelTooBig as e:
                     # The chosen model didn't fit in memory: answer with a smaller installed one, and say so.
                     smaller = app.smaller_model(model)
@@ -1818,11 +1835,10 @@ def make_handler(app: App, password: str | None = None):
                         raise
                     send("notice", f"{model} didn't fit in this PC's free memory, so {smaller} answered instead. "
                                    f"{str(e).split('. ', 1)[1] if '. ' in str(e) else ''}")
-                    for piece in ask_mod.strip_thinking(llm.chat_stream(messages, model=smaller, base_url=app.url)):
-                        answer_parts.append(piece)
-                        send("token", piece)
+                    stream(smaller)
+                timings.pop("thinking_from", None)
                 timings["total"] = ms()
-                send("done", {"timings": timings, "model": model, "deep": deep})
+                send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful})
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)
