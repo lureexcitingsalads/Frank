@@ -161,6 +161,63 @@ def update_launcher(root: Path) -> bool:
     return True
 
 
+CHAT_NAME = "Chat with a model.bat"
+CHAT_MARK = "rem Made by Frank: chat with a model on this drive directly, without Frank."
+CHAT_LINES = [
+    "@echo off",
+    CHAT_MARK,
+    "rem Frank rewrites this file when it starts. To keep your own changes, save them under another name.",
+    "setlocal enabledelayedexpansion",
+    'set "OLL=%~dp0Program\\runtime\\ollama\\ollama.exe"',
+    'if not exist "%OLL%" set "OLL=%~dp0runtime\\ollama\\ollama.exe"',
+    'if not exist "%OLL%" (echo Can\'t find the drive\'s Ollama. Start Frank once first. & pause & exit /b 1)',
+    "rem The drive's own Ollama: its own port and the models on this drive, as Frank uses them",
+    'set "OLLAMA_HOST=127.0.0.1:11435"',
+    'set "OLLAMA_MODELS=%~dp0models"',
+    'set "OLLAMA_CONTEXT_LENGTH=8192"',
+    '"%OLL%" list >nul 2>&1 && goto ready',
+    "echo Starting the model server...",
+    'start "" /b "%OLL%" serve >nul 2>&1',
+    'for /l %%i in (1,1,20) do (timeout /t 1 /nobreak >nul & "%OLL%" list >nul 2>&1 && goto ready)',
+    "echo The model server didn't start. & pause & exit /b 1",
+    ":ready",
+    "echo.",
+    "echo Models on this drive:",
+    "set n=0",
+    'for /f "skip=1 tokens=1" %%m in (\'""%OLL%" list"\') do (',
+    '  echo %%m| find /i "embed" >nul || (set /a n+=1 & set "m!n!=%%m" & echo   !n!. %%m)',
+    ")",
+    "if %n%==0 (echo No chat models found. Download one in Frank: Setup. & pause & exit /b 1)",
+    "echo.",
+    'set "pick=1"',
+    'if %n% GTR 1 set /p "pick=Type a number and press Enter: "',
+    'set "model=!m%pick%!"',
+    'if not defined model (echo That isn\'t one of the numbers. & pause & exit /b 1)',
+    "echo.",
+    "echo Chatting with !model!",
+    "echo The first reply takes a minute or two while it loads. /bye quits, /clear starts over,",
+    "echo /set nothink turns its thinking off, /set think back on.",
+    "echo.",
+    '"%OLL%" run "!model!"',
+]
+
+
+def write_chat_launcher(root: Path) -> bool:
+    """Put "Chat with a model.bat" at the top of the drive: plain Ollama with the drive's models,
+    no Frank. Rewritten each start unless someone replaced it with their own file."""
+    f = root / CHAT_NAME
+    text = "\r\n".join(CHAT_LINES) + "\r\n"
+    try:
+        if f.exists():
+            old = f.read_bytes().decode("utf-8", "replace")
+            if CHAT_MARK not in old or old == text:
+                return False
+        f.write_bytes(text.encode("ascii"))
+        return True
+    except OSError:
+        return False
+
+
 def prepare() -> dict | None:
     """Run by `python -m kb serve` before anything opens a file. Only on a Frank drive started by its
     launcher (which sets KB_DATA_ROOT)."""
@@ -170,4 +227,5 @@ def prepare() -> dict | None:
     root = Path(root)
     result = migrate(root)
     result["launcher"] = update_launcher(root)
+    result["chat"] = write_chat_launcher(root)
     return result

@@ -209,3 +209,55 @@ class FrankBatTidyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FAKE_OLLAMA_CS = r"""
+class P { static int Main(string[] a) {
+  if (a.Length > 0 && a[0] == "list") {
+    System.Console.WriteLine("NAME                                ID      SIZE     MODIFIED");
+    foreach (var n in new[] { "nomic-embed-text:latest", "hf.co/x/Qwen3-8B-GGUF:Q4_K_M", "hf.co/y/Qwen3.6-35B-GGUF:Q4_K_M" })
+      System.Console.WriteLine(n + "    0a1b2c    5.0 GB   2 days ago");
+    return 0;
+  }
+  if (a.Length > 1 && a[0] == "run") {
+    System.Console.WriteLine("RUN " + a[1] + " HOST=" + System.Environment.GetEnvironmentVariable("OLLAMA_HOST")
+      + " MODELS=" + System.Environment.GetEnvironmentVariable("OLLAMA_MODELS"));
+    return 0;
+  }
+  return 1;
+} }
+"""
+
+
+class ChatLauncherTests(unittest.TestCase):
+    def test_written_once_and_a_replaced_file_is_left_alone(self):
+        root = Path(tempfile.mkdtemp())
+        self.assertTrue(layout.write_chat_launcher(root))
+        self.assertFalse(layout.write_chat_launcher(root))  # already current
+        f = root / layout.CHAT_NAME
+        self.assertIn(b"\r\n", f.read_bytes())  # cmd needs CRLF for its labels
+        f.write_bytes(b"@echo off\r\nollama run mine\r\n")
+        self.assertFalse(layout.write_chat_launcher(root))
+        self.assertEqual(f.read_bytes(), b"@echo off\r\nollama run mine\r\n")
+
+    @unittest.skipUnless(sys.platform == "win32", "runs a .bat: Windows only")
+    def test_lists_the_drives_models_and_runs_the_one_picked(self):
+        csc = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
+        if not csc.exists():
+            self.skipTest("no C# compiler for the stand-in ollama.exe")
+        root = Path(tempfile.mkdtemp())
+        exe = root / "Program" / "runtime" / "ollama" / "ollama.exe"
+        exe.parent.mkdir(parents=True)
+        src = root / "fake.cs"
+        src.write_text(FAKE_OLLAMA_CS)
+        subprocess.run([str(csc), "/nologo", f"/out:{exe}", str(src)], check=True, capture_output=True, timeout=120)
+        layout.write_chat_launcher(root)
+        (root / "answer.txt").write_text("2\r\n")
+        out = root / "out.txt"
+        with open(root / "answer.txt", "rb") as stdin, open(out, "wb") as stdout:
+            subprocess.run(["cmd", "/c", str(root / layout.CHAT_NAME)], stdin=stdin, stdout=stdout,
+                           stderr=subprocess.STDOUT, timeout=60, cwd=root)
+        text = out.read_text(errors="replace")
+        self.assertIn("1. hf.co/x/Qwen3-8B-GGUF:Q4_K_M", text)
+        self.assertNotIn("nomic-embed", text)  # the search model isn't a chat model
+        self.assertIn(f"RUN hf.co/y/Qwen3.6-35B-GGUF:Q4_K_M HOST=127.0.0.1:11435 MODELS={root}\\models", text, text)

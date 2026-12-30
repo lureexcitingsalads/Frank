@@ -117,6 +117,9 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **Chat with a model, without Frank**: double-click `Chat with a model.bat` at the top of the drive
+  (Frank puts it there when it starts). It lists the models on the drive; type a number and chat
+  with it in plain Ollama. `/bye` quits.
 - **💭 Frank thinks, and knows things**: for ordinary questions the model uses its own knowledge
   and reasoning as well as your library (explaining, planning, comparing, code). What comes from
   your library is cited [1]; anything without a number is the model's own knowledge, and a line

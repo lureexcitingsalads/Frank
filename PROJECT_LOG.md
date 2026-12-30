@@ -1424,3 +1424,7 @@ User: "It still feels like we're building a search engine rather than an LLM." T
 - Page: live 💭 box while thinking, collapses to "Thought for N s" when the answer starts; a line under each answer says which mode answered; ⏱ shows thinking time. Verified in Chromium against a fake server streaming `delta.reasoning`.
 - Not verified on the user's PC: how long Qwen3 8B/35B think on the 2070, and whether careful/open detection fits real questions. Next: the agent loop (several searches, web, checking its own draft), then a code sandbox.
 
+## 58. "Chat with a model.bat" (2026-12-30)
+
+User wanted to try the 35B in plain Ollama, without Frank, and couldn't find the batch file I had only pasted into chat. `layout.write_chat_launcher` now writes `Chat with a model.bat` at the drive root on each start (rewritten only if it still carries Frank's marker line). It uses Program\runtime (or runtime) Ollama on port 11435 with OLLAMA_MODELS=<drive>\models, starts the server if needed (waits up to 20 s), lists chat models (not embed ones), and runs the one picked. Windows CI runs it against a stand-in ollama.exe compiled with the .NET Framework csc.
+
