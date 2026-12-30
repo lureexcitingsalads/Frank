@@ -100,5 +100,21 @@ class ScannedPdfTests(unittest.TestCase):
                     self.assertEqual(packs._read_pdf(pdf), sections)
 
 
+
+class BundledWordListTests(unittest.TestCase):
+    def test_word_list_ships_with_frank_and_splits_runs(self):
+        # Bundled because the drive's portable Python can't build the wordninja package.
+        self.assertTrue(ocr.WORD_LIST.exists())
+        old, ocr._costs = ocr._costs, None
+        try:
+            self.assertEqual(ocr.split_run("bladewithmanyteeth"), "blade with many teeth")
+        finally:
+            ocr._costs = old
+
+    def test_reader_install_needs_no_package_that_must_be_built(self):
+        from kb import library
+        cmd = library.Builder.__dict__["_command"](type("B", (), {"packs_dir": "p"})(), {"kind": "pip"})
+        self.assertNotIn("wordninja", cmd)
+
 if __name__ == "__main__":
     unittest.main()

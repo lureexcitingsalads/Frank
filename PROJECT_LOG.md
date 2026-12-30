@@ -1341,3 +1341,9 @@ User: the first question searched only frank-help, unrelated to the question. Ca
 - The packs/models and installed/downloaded patterns now need "you/we/I/Frank" or a sentence that ends at "installed/downloaded".
 - Regression test with both lists.
 
+## 48. Reader install failed on the portable Python (2026-12-30)
+
+The user's health check: "Install readers for ZIM files, PDFs and scans" failed with `No module named 'setuptools'`. wordninja is published only as source, and the drive's embeddable Python can't build packages; pip then aborts the whole install, so pypdfium2 and the OCR reader weren't installed either.
+- Frank only ever used wordninja's word-frequency list, so the list now ships in `kb/data/wordninja_words.txt.gz` with its MIT licence (`kb/data/wordninja_words.LICENSE`), and wordninja is out of the install list.
+- Verified with `pip download --only-binary=:all: --platform win_amd64 --python-version 3.13`: libzim, pypdf, pypdfium2, rapidocr_onnxruntime and all their dependencies have ready-built Windows wheels.
+

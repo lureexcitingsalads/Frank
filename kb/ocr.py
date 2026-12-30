@@ -31,7 +31,7 @@ _costs: dict[str, float] | None = None
 
 def available() -> bool:
     importlib.invalidate_caches()
-    return all(importlib.util.find_spec(m) is not None for m in ("pypdfium2", "rapidocr_onnxruntime", "wordninja"))
+    return all(importlib.util.find_spec(m) is not None for m in ("pypdfium2", "rapidocr_onnxruntime"))
 
 
 def _cache_dir() -> Path:
@@ -91,21 +91,22 @@ def reading_order(boxes: list[tuple[float, float, float, float, str]], width: fl
 # -- tidying the text --------------------------------------------------------------------
 # The OCR model often leaves out spaces in English ("bladewithmanyteeth"), and search can't
 # find a word inside a run like that. Runs that aren't words are split at the most likely word
-# boundaries (Zipf word costs, the method of the wordninja package, whose word list Frank uses
-# when it's installed). Lines that are mostly not words (photo labels, ad fine print) are dropped.
+# boundaries (Zipf word costs, the method of the wordninja package, whose word list ships with
+# Frank in kb/data, MIT licence). Lines that are mostly not words (photo labels, ad fine print) are dropped.
+# The list is bundled rather than installed: wordninja has no ready-built package, and the drive's
+# portable Python can't build one (no setuptools), which used to make the whole reader install fail.
+WORD_LIST = Path(__file__).resolve().parent / "data" / "wordninja_words.txt.gz"
+
 
 def _word_costs() -> dict[str, float]:
     global _costs
     if _costs is None:
         _costs = {}
-        spec = importlib.util.find_spec("wordninja")
-        if spec and spec.origin:
-            f = Path(spec.origin).parent / "wordninja" / "wordninja_words.txt.gz"
-            try:
-                words = gzip.decompress(f.read_bytes()).decode("utf-8").split()
-                _costs = {w: math.log((i + 1) * math.log(len(words))) for i, w in enumerate(words)}
-            except OSError:
-                pass
+        try:
+            words = gzip.decompress(WORD_LIST.read_bytes()).decode("utf-8").split()
+            _costs = {w: math.log((i + 1) * math.log(len(words))) for i, w in enumerate(words)}
+        except OSError:
+            pass
     return _costs
 
 
