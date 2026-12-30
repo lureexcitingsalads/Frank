@@ -112,10 +112,10 @@ class UiScriptTests(unittest.TestCase):
         html = (ROOT / "kb" / "ui.html").read_text(encoding="utf-8")
         self.assertIn('const HISTORY_KEY = "conversationHistory";', html)
         self.assertIn('store.get(HISTORY_KEY, [])', html)
-        self.assertIn('store.set(HISTORY_KEY, history)', html)
         self.assertIn('addMsg(item.role === "user" ? "user" : "bot"', html)
-        self.assertIn('history = history.slice(-4)', html)
-        self.assertIn('store.set(HISTORY_KEY, history);\n  log.innerHTML = "";', html)
+        # Phones keep the latest exchanges in the browser; the PC keeps whole chats on the drive.
+        self.assertIn('if (!chatsLocal) { store.set(HISTORY_KEY, chatHistory().slice(-4)); return; }', html)
+        self.assertIn('if (!chatsLocal) store.set(HISTORY_KEY, []);', html)  # New chat forgets it
 
 
 class MemoryTests(unittest.TestCase):

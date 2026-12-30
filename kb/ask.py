@@ -71,18 +71,24 @@ def format_sources(hits: list[Hit], max_words: int = 300) -> str:
     return "\n\n".join(blocks)
 
 
+NO_LIBRARY = """NO LIBRARY: the user switched the library off for this chat, so there are no sources. Answer from your own knowledge and reasoning, honestly: say when you're unsure or the answer may be out of date. Don't use citation numbers. For exact numbers someone's safety depends on (doses, ratings, canning times), say to check a reliable source or ask with the library on."""
+
+
 DEEP_RULES = """IN-DEPTH ANSWER: the user pressed "Go deeper" for a fuller answer than the quick one. Use every source that bears on the question. Give the steps in order with the reasons behind them, the amounts, times and limits the sources state, the common mistakes and when to stop and get help, and alternatives when the usual way isn't possible. Point out where sources disagree. Still cite every fact that comes from a source, and say plainly what the sources don't cover."""
 
 
 def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None,
                    about: str | None = None, self_question: bool = False, urgent: bool = False,
                    memories: list[dict] | None = None, deep: bool = False,
-                   careful: bool = True) -> list[dict]:
+                   careful: bool = True, library: bool = True) -> list[dict]:
     """``careful``: sources only (safety-critical topics). Otherwise the model may also use its own
     knowledge and reasoning, uncited so the user can tell it apart (OPEN_EVIDENCE)."""
     from . import safety, memory as memory_mod
     memory_context = memory_mod.format_context(memories or [])
+    if not library:
+        careful = urgent = False
     system = _PROMPT.replace("{evidence}", CAREFUL_EVIDENCE if careful or urgent else OPEN_EVIDENCE) \
+        + ("" if library else f"\n\n{NO_LIBRARY}") \
         + (f"\n\n{safety.PROMPT}" if urgent else "") \
         + (f"\n\n{DEEP_RULES}" if deep else "") \
         + (f"\n\n{WEB_RULES}" if any(h.pack == WEB_PACK for h in hits) else "") \
@@ -93,6 +99,8 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
                 f"Frank's manual, cite them only for how-to steps.\n\nSOURCES:\n\n{format_sources(hits)}"
                 f"\n\nQUESTION: {question}")
         return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": user}]
+    if not library:
+        return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": question}]
     user = (
         f"SOURCES:\n\n{format_sources(hits)}\n\nQUESTION: {question}"
         if hits

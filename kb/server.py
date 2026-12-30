@@ -40,7 +40,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import ask as ask_mod
 from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
-from . import meaning, night
+from . import chats, meaning, night
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -1614,6 +1614,14 @@ def make_handler(app: App, password: str | None = None):
                     limit = 200
                 self._json({"items": app.memory.list(q, limit=limit), "count": app.memory.count(),
                             "auto_capture": settings.load().get("memory_auto_capture", False)})
+            elif u.path == "/api/chats":
+                if not self._local():
+                    return self._json({"local": False, "chats": []})
+                cid = (qs.get("id") or [""])[0]
+                if cid:
+                    chat = chats.get(cid)
+                    return self._json(chat if chat else {"error": "That chat is gone."}, 200 if chat else 404)
+                self._json({"local": True, "chats": chats.listing()})
             elif u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 names = [n for n in (qs.get("packs") or [""])[0].split(",") if n]
@@ -1633,7 +1641,7 @@ def make_handler(app: App, password: str | None = None):
             if path == "/api/upload":
                 return self._upload()
             if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback",
-                            "/api/memory", "/api/research", "/api/autopilot"):
+                            "/api/memory", "/api/research", "/api/autopilot", "/api/chats"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -1655,6 +1663,21 @@ def make_handler(app: App, password: str | None = None):
                     return self._json({"error": "Research can only be managed on the computer running Frank."}, 403)
                 body, status = app.research_action(req)
                 return self._json(body, status)
+            if path == "/api/chats":
+                # Chats hold personal questions: like Memory, only on the computer running Frank.
+                if not self._local():
+                    return self._json({"error": "Saved chats are kept on the computer running Frank."}, 403)
+                action = str(req.get("action", ""))
+                try:
+                    if action == "save":
+                        return self._json({"ok": True, **chats.save(req.get("chat"))})
+                    if action == "rename":
+                        return self._json({"ok": chats.rename(str(req.get("id", "")), str(req.get("title", "")))})
+                    if action == "delete":
+                        return self._json({"ok": chats.delete(str(req.get("id", "")))})
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+                return self._json({"error": "unknown action"}, 400)
             if path == "/api/memory":
                 # Memories can hold personal details; a paired phone (or anyone holding its
                 # cookie) must not be able to read, rewrite, import or wipe them.
@@ -1733,8 +1756,12 @@ def make_handler(app: App, password: str | None = None):
             question = str(req.get("question", "")).strip()
             if not question:
                 return self._json({"error": "empty question"}, 400)
-            history = [m for m in req.get("history", [])[-4:]
-                       if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+            # The model's context is ~8k tokens: 3 exchanges beside the sources, 5 without (📚 off).
+            keep = 6 if req.get("library") is not False else 10
+            raw_history = req.get("history", []) if isinstance(req.get("history"), list) else []
+            history = [{"role": m["role"], "content": m["content"][:6000]} for m in raw_history[-keep:]
+                       if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+                       and isinstance(m.get("content"), str)]
 
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -1756,12 +1783,14 @@ def make_handler(app: App, password: str | None = None):
                     names = [m["name"] for m in ollama_api.models(app.url) or []]
                     model = wanted if wanted in names else (app.deep_model(model) or model)
                 force = req.get("followup") if isinstance(req.get("followup"), bool) else None
-                earlier = app.followup(question, history, force)
+                # 📚 off for this chat: the model alone, no library or web. Emergencies use the library anyway.
+                library = req.get("library") is not False or safety.is_urgent(question)
+                earlier = app.followup(question, history, force) if library else None
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
                 web_thread = None
-                if (web.enabled() and not safety.is_urgent(question)
+                if (library and web.enabled() and not safety.is_urgent(question)
                         and not router.is_self_question(question)):
                     skip = research.offline_copies(app.installed())  # sites the library already holds in full
                     web_q = f"{earlier} {question}" if earlier else question
@@ -1771,16 +1800,21 @@ def make_handler(app: App, password: str | None = None):
                     web_thread.start()
                 # Model pack picks cost a model call per question (seconds on a big model) and Smart
                 # searches every pack anyway, so they're off unless asked for.
-                hits, info = app.routed_search(question, req.get("packs") or None, model,
-                                               auto=req.get("auto") is True, history=history,
-                                               search_mode=req.get("search_mode", "smart"), earlier=earlier,
-                                               k=10 if deep else 6)
+                if library:
+                    hits, info = app.routed_search(question, req.get("packs") or None, model,
+                                                   auto=req.get("auto") is True, history=history,
+                                                   search_mode=req.get("search_mode", "smart"), earlier=earlier,
+                                                   k=10 if deep else 6)
+                else:
+                    hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
+                info["library"] = library
+                info["library_forced"] = library and req.get("library") is False
                 timings = info.setdefault("timings", {})
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 # Careful mode (safety-critical topics): the sources decide. Otherwise the model may use
                 # its own knowledge too, uncited. Thinking: before hard questions, Go deeper, or always.
-                careful = info["urgent"] or safety.needs_care(question)
+                careful = (info["urgent"] or safety.needs_care(question)) and library
                 think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "auto"
                 think = (not info["urgent"] and think_mode != "off"
                          and (think_mode == "on" or deep or safety.worth_thinking(question)))
@@ -1799,7 +1833,7 @@ def make_handler(app: App, password: str | None = None):
                 timings["sources"] = ms()
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
-                if (not hits and not info.get("self", False)
+                if (library and not hits and not info.get("self", False)
                         and settings.load().get("research_overnight")):
                     research.add(question, "no sources found")
                 # Memories stay on this PC; otherwise a phone could ask "what do you remember?"
@@ -1808,7 +1842,7 @@ def make_handler(app: App, password: str | None = None):
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
-                                                  memories=memories, deep=deep, careful=careful)
+                                                  memories=memories, deep=deep, careful=careful, library=library)
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
                 answer_parts = []

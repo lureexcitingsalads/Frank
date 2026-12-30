@@ -1428,3 +1428,13 @@ User: "It still feels like we're building a search engine rather than an LLM." T
 
 User wanted to try the 35B in plain Ollama, without Frank, and couldn't find the batch file I had only pasted into chat. `layout.write_chat_launcher` now writes `Chat with a model.bat` at the drive root on each start (rewritten only if it still carries Frank's marker line). It uses Program\runtime (or runtime) Ollama on port 11435 with OLLAMA_MODELS=<drive>\models, starts the server if needed (waits up to 20 s), lists chat models (not embed ones), and runs the one picked. Windows CI runs it against a stand-in ollama.exe compiled with the .NET Framework csc.
 
+## 59. Chats and model-only chats (2026-12-30)
+
+User: "Can I set up a sort of chats or sections like you have?" Before, the page kept only the last 2 exchanges in localStorage.
+- `kb/chats.py`: one JSON per chat in `DATA_DIR/chats` (id `YYYYmmdd-HHMMSS-xxxxxx`, validated: no path tricks), title from the first question, messages with their sources and a little meta (careful, think, model, deep, library, thought seconds), 4 MB / 400 messages max. `/api/chats` GET list/one, POST save/rename/delete; PC only, like Memory (phones get `local: false` and keep the old one-conversation behaviour).
+- Page: ＋ New chat and the chat list at the top of the sidebar; reopening renders answers with their source cards; reopens the latest chat if updated in the last 12 h; an old pre-chats conversation becomes the first saved chat. "Clear conversation" replaced by New chat.
+- 📚/💬 per-chat switch: `library: false` skips search, web, follow-up search terms and research queueing; `ask.NO_LIBRARY` prompt, the plain question as the user message, careful mode off (no sources to be careful with). Urgent questions search the library anyway (`library_forced`, shown).
+- History sent to the model: 6 messages with the library, 10 without, each capped at 6000 chars (8k-token context).
+- Bug caught in the browser test: POST routes are allow-listed in do_POST; `/api/chats` had to be added. Verified in Chromium against a fake model server (save, list, reopen with sources, rename, reload, delete; model-only request had no sources and the NO LIBRARY rule).
+- Next: a terminal Frank ("Chat with Frank.bat"): styled, / command menu, live thinking, same chats and library. The user likes the plain terminal chat.
+

@@ -117,6 +117,14 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **Chats**: **＋ New chat** at the top of the sidebar; past chats are listed under it, named after
+  their first question (✎ rename, 🗑 delete). They're saved on the drive in `Frank data\chats`, so
+  they travel with it, and like Memory only the PC running Frank can see them (phones keep one
+  conversation in their browser). The model sees the last 3 exchanges of the chat (5 with the
+  library off).
+- **📚 Library on / 💬 Model only**: the switch above the question box, per chat. Model only skips
+  your packs and the web: the model answers from its own knowledge, like plain Ollama but with
+  Frank's chats and thinking box. Emergency questions use the library anyway.
 - **Chat with a model, without Frank**: double-click `Chat with a model.bat` at the top of the drive
   (Frank puts it there when it starts). It lists the models on the drive; type a number and chat
   with it in plain Ollama. `/bye` quits.

@@ -91,6 +91,16 @@ textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent
 #libbtn, .sidebtn { width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--bg); cursor: pointer; text-align: left; display: flex; justify-content: space-between; align-items: center; }
 #libbtn:hover, .sidebtn:hover { border-color: var(--accent); }
+#newchat { justify-content: center; font-weight: 600; }
+#chatlist { max-height: 32vh; overflow-y: auto; margin: 6px 0 10px; }
+.chatrow { display: flex; align-items: center; gap: 2px; padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.chatrow:hover { background: var(--user); } .chatrow.on { background: var(--user); font-weight: 600; }
+.chatrow .ct { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chatrow .cbtn { border: 0; background: none; cursor: pointer; opacity: 0; padding: 0 3px; font-size: 12px; }
+.chatrow:hover .cbtn, .chatrow.on .cbtn { opacity: .7; }
+#chatbar { display: flex; justify-content: flex-start; margin: 0 0 6px; }
+#libtoggle { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--muted); }
+#libtoggle.off { border-color: var(--accent); color: var(--accent); }
 .hstat { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 700; flex: none; margin-top: 2px; background: var(--user); color: var(--muted); }
 .hstat.ok { background: #2e7d4f; color: #fff; } .hstat.warn { background: #d08a12; color: #fff; }
@@ -167,6 +177,8 @@ a.btn.primary { color: #fff; }
 <aside id="side">
   <h1>Frank</h1>
   <div class="tag">Offline answers from your own library</div>
+  <button type="button" id="newchat" class="sidebtn">＋ New chat</button>
+  <div id="chatlist" hidden></div>
   <button type="button" id="browsebtn" class="sidebtn"><span>📖 Browse</span><span class="meta" id="packsummary"></span></button>
   <button type="button" id="memorybtn" class="sidebtn"><span>🧠 Memory</span><span class="meta">saved context</span></button>
   <button type="button" id="researchbtn" class="sidebtn"><span>🔎 Research</span><span class="meta" id="researchmeta">online look-ups</span></button>
@@ -200,7 +212,6 @@ a.btn.primary { color: #fff; }
     <option value="auto">Auto: hard questions and Go deeper</option><option value="on">Always (slower)</option><option value="off">Off (fastest)</option>
   </select>
 
-  <button class="link" type="button" id="clear">Clear conversation</button>
 </aside>
 
 <main>
@@ -213,6 +224,7 @@ a.btn.primary { color: #fff; }
   </div>
   <div id="libview" hidden></div>
   <form id="f">
+    <div id="chatbar"><button type="button" id="libtoggle" title="Switch your library on or off for this chat"></button></div>
     <div id="followchip" hidden>↪ Following up on <b id="followq"></b><button type="button" id="followx" title="Ask as a new question instead">✕</button></div>
     <div class="box">
       <button id="attach" type="button" title="Add a document to your library (PDF, Markdown, text, HTML). You can also drag files onto the window.">📎</button>
@@ -430,7 +442,7 @@ async function doAsk(question, opts = {}) {
   const id = ++msgCount;
   const m = addMsg("bot", '<span class="thinking">Looking through your packs…</span>');
   const bubble = m.querySelector(".bubble");
-  let text = "", hits = [], failed = false, routed = null, timing = null, thoughts = null, thoughtText = "", thinkStart = 0;
+  let text = "", hits = [], failed = false, routed = null, timing = null, thoughts = null, thoughtText = "", thinkStart = 0, doneData = {};
   const follow = opts.followTo || null;
   const sendHistory = opts.history ? opts.history : opts.followup === false ? [] : follow
     ? [{ role: "user", content: follow.question }, { role: "assistant", content: follow.answer }] : history;
@@ -438,6 +450,7 @@ async function doAsk(question, opts = {}) {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history: sendHistory,
       deep: opts.deep === true, deep_model: opts.deep ? deepModel : undefined, think: $("#thinkmode").value,
+      library: chat.library !== false,
       followup: opts.followup ?? (follow ? true : undefined),
       auto: $("#autopick").checked, search_mode: searchMode }),
   });
@@ -481,7 +494,7 @@ async function doAsk(question, opts = {}) {
         const nt = document.createElement("div"); nt.className = "routed"; nt.textContent = "⚠ " + data;
         m.insertBefore(nt, bubble);
       }
-      else if (ev === "done") { timing = data && data.timings; }
+      else if (ev === "done") { timing = data && data.timings; doneData = data || {}; }
       else if (ev === "loading") {
         bubble.innerHTML = `<span class="thinking">Loading ${esc(data.model)}${data.deep
           ? "… the big model takes a minute or two to load the first time" : "…"}</span>`;
@@ -514,7 +527,10 @@ async function doAsk(question, opts = {}) {
   }
   if (routed && text && !routed.self) {
     const r = document.createElement("div"); r.className = "routed";
-    r.textContent = routed.careful
+    r.textContent = routed.library === false
+      ? "💬 Model only: the model's own knowledge, nothing from your library or the web"
+      : routed.library_forced ? "⚠ Emergency question: Frank used your library even though it's off for this chat"
+      : routed.careful
       ? "🛡️ Careful mode (safety topic): answered from your sources; anything else is marked “not from sources”"
       : "🧠 Parts without a [number] are Frank's own knowledge, not from your library: check anything important";
     m.appendChild(r);
@@ -552,12 +568,122 @@ async function doAsk(question, opts = {}) {
       `done ${s(timing.total)}`].filter(Boolean).join(" · ");
     m.appendChild(t);
   }
-  if (!failed && text && opts.followup !== false) {
-    history.push({ role: "user", content: question }, { role: "assistant", content: text });
-    history = history.slice(-4);
-    store.set(HISTORY_KEY, history);
+  if (!failed && text) {
+    chat.messages.push({ role: "user", content: question },
+      { role: "assistant", content: text, sources: hits,
+        meta: { careful: !!(routed && routed.careful), think: !!doneData.think, model: doneData.model || "",
+                deep: opts.deep === true, library: !(routed && routed.library === false),
+                thought: thoughtText ? Math.round((Date.now() - thinkStart) / 1000) : 0 } });
+    if (opts.followup !== false) history = chatHistory();
+    saveChat();
   }
 }
+
+// -- chats: saved on the PC's drive (Frank data/chats); phones keep one conversation in the browser
+let chat = { id: null, title: "", library: true, messages: [] }, chatList = [], chatsLocal = false;
+const EMPTY_HTML = $("#empty") ? $("#empty").outerHTML : "";
+const chatHistory = () => chat.messages.slice(-10).map(m => ({ role: m.role, content: m.content }));
+
+function renderLibToggle() {
+  const b = $("#libtoggle"), on = chat.library !== false;
+  b.classList.toggle("off", !on);
+  b.textContent = on ? "📚 Library on: answers use your packs" : "💬 Model only: no library or web";
+}
+function renderChatList() {
+  const el = $("#chatlist");
+  el.hidden = !chatsLocal;
+  if (!chatsLocal) return;
+  el.innerHTML = chatList.length ? chatList.map(c => `<div class="chatrow${chat.id === c.id ? " on" : ""}" data-id="${esc(c.id)}" title="${esc(c.title)} · ${esc(c.updated)}">
+      <span class="ct">${c.library ? "" : "💬 "}${esc(c.title)}</span>
+      <button class="cbtn" data-act="rename" title="Rename">✎</button><button class="cbtn" data-act="delete" title="Delete">🗑</button></div>`).join("")
+    : `<div class="hint">Your chats will be listed here.</div>`;
+}
+function renderChat() {
+  log.innerHTML = "";
+  if (!chat.messages.length) log.innerHTML = EMPTY_HTML;
+  for (const m of chat.messages) {
+    if (m.role === "user") { addMsg("user", esc(m.content)); continue; }
+    const id = ++msgCount, el = addMsg("bot", md(m.content, id)), meta = m.meta || {};
+    if (meta.thought) {
+      const t = document.createElement("div"); t.className = "routed"; t.textContent = `💭 Thought for ${meta.thought} s`;
+      el.insertBefore(t, el.querySelector(".bubble"));
+    }
+    const r = document.createElement("div"); r.className = "routed";
+    r.textContent = meta.library === false ? "💬 Model only" : meta.careful ? "🛡️ Careful mode (safety topic)" : "🧠 Uncited parts are the model's own knowledge";
+    if (meta.model) r.textContent += ` · ${meta.model}`;
+    el.appendChild(r);
+    if (m.sources && m.sources.length) el.appendChild(sourceCards(m.sources, id));
+  }
+  log.scrollTop = log.scrollHeight;
+  history = chatHistory();
+  renderLibToggle(); renderChatList();
+}
+function newChat() {
+  if (busy) return toast("Wait for the answer to finish");
+  chat = { id: null, title: "", library: true, messages: [] };
+  if (!chatsLocal) store.set(HISTORY_KEY, []);
+  setFollow(null); renderChat(); q.focus();
+  $("#side").classList.remove("open");
+}
+async function openChat(id) {
+  if (busy) return toast("Wait for the answer to finish");
+  const r = await fetch("/api/chats?id=" + encodeURIComponent(id));
+  if (!r.ok) { toast("That chat is gone"); return loadChats(); }
+  chat = await r.json(); setFollow(null); renderChat();
+  $("#side").classList.remove("open");
+}
+async function saveChat() {
+  if (!chatsLocal) { store.set(HISTORY_KEY, chatHistory().slice(-4)); return; }
+  const r = await fetch("/api/chats", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "save", chat }) }).then(r => r.json()).catch(() => ({}));
+  if (r.error) return toast(r.error);
+  if (r.id) { chat.id = r.id; chat.title = r.title; }
+  loadChats();
+}
+async function loadChats() {
+  const d = await fetch("/api/chats").then(r => r.json()).catch(() => ({ local: false, chats: [] }));
+  chatsLocal = !!d.local; chatList = d.chats || [];
+  renderChatList();
+  return d;
+}
+$("#newchat").onclick = newChat;
+$("#libtoggle").onclick = () => {
+  chat.library = chat.library === false;
+  renderLibToggle();
+  toast(chat.library ? "Library on for this chat" : "Model only for this chat: no library or web, like plain Ollama");
+  if (chat.id) saveChat();
+};
+$("#chatlist").addEventListener("click", async e => {
+  const row = e.target.closest(".chatrow"); if (!row) return;
+  const id = row.dataset.id, act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "rename") {
+    const t = prompt("Name this chat:", chatList.find(c => c.id === id)?.title || "");
+    if (t === null) return;
+    await fetch("/api/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rename", id, title: t }) });
+    if (chat.id === id) chat.title = t;
+    return loadChats();
+  }
+  if (act === "delete") {
+    if (!confirm(`Delete the chat “${chatList.find(c => c.id === id)?.title || ""}”?`)) return;
+    await fetch("/api/chats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", id }) });
+    if (chat.id === id) newChat();
+    return loadChats();
+  }
+  if (id !== chat.id) openChat(id);
+});
+// On the PC: reopen the latest chat if it's from today-ish, else start fresh. An old single
+// conversation from before chats existed becomes the first saved chat.
+loadChats().then(async d => {
+  if (!chatsLocal) { chat.messages = history.slice(); renderLibToggle(); return; }
+  if (!chatList.length && history.length) {
+    chat = { id: null, title: "", library: true, messages: history.slice() };
+    store.set(HISTORY_KEY, []);
+    await saveChat();
+  }
+  const last = chatList[0];
+  const recent = last && (Date.now() - new Date(last.updated.replace(" ", "T")).getTime()) < 12 * 3600e3;
+  if (recent) await openChat(last.id); else newChat();
+});
 
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
@@ -597,11 +723,7 @@ document.querySelectorAll("#rankmode button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#rankmode button").forEach(x => x.classList.toggle("on", x === b));
   $("#rankhint").textContent = rankHints[searchMode];
 });
-$("#clear").onclick = () => {
-  history = []; setFollow(null);
-  store.set(HISTORY_KEY, history);
-  log.innerHTML = "";
-};
+
 $("#menu").onclick = () => $("#side").classList.toggle("open");
 
 if (store.get("mode", "ask") === "search") document.querySelector('#mode [data-m="search"]').click();
