@@ -271,7 +271,7 @@ class Builder:
         py = [sys.executable, "-m"]
         if job["kind"] == "pip":
             return py + ["pip", "install", "--disable-pip-version-check", "libzim", "pypdf",
-                         "pypdfium2", "rapidocr_onnxruntime"]  # last two: OCR for scans (word list ships in kb/data)
+                         "pypdfium2", "rapidocr_onnxruntime", "numpy"]  # OCR for scans (word list ships in kb/data); numpy: meaning index
         if job["kind"] == "portable":
             return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(APP_DIR / "Make-Portable.ps1")]

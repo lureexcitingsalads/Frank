@@ -857,6 +857,28 @@ async function loadHealth(force = false) {
 }
 let autopilotState = null;
 const gb = n => (n / 1073741824).toFixed(n < 10737418240 ? 1 : 0) + " GB";
+function meaningHtml(lib) {
+  const m = lib && lib.meaning;
+  if (!m) return "";
+  const job = [lib.jobs.current, ...lib.jobs.queue].find(j => j && j.id === "task:meaning");
+  const ready = m.packs.filter(p => p.state === "ready").length;
+  const left = m.packs.filter(p => p.state !== "ready");
+  let h = `<h3>🧠 Meaning search</h3><div class="card">
+    <div class="hint">Finds articles by what they're about, not only by matching words ("get a tick off my kid" finds <i>Tick removal</i>). Each pack needs a one-time meaning index, made by the small search model (${esc(m.model)}) on this PC, no internet. Small packs take minutes; Wikipedia takes several nights and carries on where it stopped.</div>`;
+  if (!m.available)
+    h += `<div class="warn" style="margin-top:6px">Needs <b>numpy</b>, which installs with the PDF and scan readers (Library → install the readers).</div>`;
+  else {
+    h += `<div class="meta" style="margin-top:6px"><b>Ready for ${ready} of ${m.packs.length} packs</b>${left.length ? " · still to do: " + left.map(p =>
+      esc(p.title) + (p.state === "partial" && p.docs ? ` (${Math.floor(100 * p.done / p.docs)}%)` : "")).join(", ") : ""}</div>
+    <label class="hint autopick" style="display:flex;gap:8px;align-items:center;margin-top:6px">
+      <input type="checkbox" id="meaningOn" ${m.on ? "checked" : ""}> Build overnight (1–6 a.m.); steps aside when you use Frank</label>
+    <div class="field">${job ? `<span class="hint"><b>Working…</b> ${esc(job.progress || (lib.jobs.current && lib.jobs.current.id === "task:meaning" ? (lib.jobs.current.log || []).slice(-1)[0] || "" : "queued"))}</span>`
+      : left.length ? `<button class="btn" data-act="meaning-run">Build now</button>` : ""}</div>`;
+    if (m.last_run) h += `<div class="${m.last_run.ok ? "hint" : "warn"}" style="margin-top:6px"><b>Last run</b> ${esc(m.last_run.time)}: ${esc(m.last_run.message)}</div>`;
+  }
+  return h + `</div>`;
+}
+
 function autopilotHtml(lib) {
   const a = autopilotState;
   if (!a) return "";
@@ -1037,6 +1059,7 @@ function renderSetup(d, lib) {
     <div class="hint">Everything is stored in <code>${esc(d.data_root)}</code>. Copy that folder to a USB drive and it runs on another PC.</div>`;
   h += healthHtml(lib);
   h += autopilotHtml(lib);
+  h += meaningHtml(lib);
   h += `<h3>Answer models</h3>`;
   if (!d.ollama) {
     h += `<div class="card warn"><b>The model server (Ollama) isn't running.</b> Close Frank and start it again with <b>Start Frank</b>.
@@ -1203,6 +1226,9 @@ libview.addEventListener("change", async e => {
   if (e.target.id === "autopilotOn")
     return fetch("/api/autopilot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set", on: e.target.checked }) })
       .then(() => toast(e.target.checked ? "Autopilot on: Frank works on its gaps overnight" : "Autopilot off"));
+  if (e.target.id === "meaningOn")
+    return fetch("/api/autopilot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "meaning_set", on: e.target.checked }) })
+      .then(() => toast(e.target.checked ? "Meaning index builds overnight" : "Overnight meaning index off"));
   if (e.target.id === "webOn")
     return researchAction({ action: "web_set", url: $("#webForm").url.value.trim(), on: e.target.checked })
       .then(() => toast(e.target.checked ? "Web search on" : "Web search off: library only"));
@@ -1262,6 +1288,8 @@ libview.addEventListener("click", e => {
   if (act === "memory-import") return libview.querySelector("#memoryImportFile")?.click();
   if (act === "memory-edit") { memoryEditId = Number(b.dataset.id); return renderMemory(); }
   if (act === "memory-cancel") { memoryEditId = null; return renderMemory(); }
+  if (act === "meaning-run") { b.disabled = true; return fetch("/api/autopilot", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "meaning_run" }) }).then(() => pollLibrary()); }
   if (act === "autopilot-run") { b.disabled = true; return fetch("/api/autopilot", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "run" }) }).then(() => pollLibrary()); }
   if (act === "autopilot-delete") return confirm(`Delete ${b.dataset.name}? A newer copy is already downloaded.`) &&

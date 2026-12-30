@@ -92,6 +92,15 @@ class Embedder:
         return [_cosine(q[0], v) for v in vecs]
 
 
+    def query_vector(self, question: str) -> list[float] | None:
+        """The question's vector (cached: ranking passages reuses it)."""
+        q = self.embed([self.q_prefix + question], keys=[("q", self.model, question)])
+        return q[0] if q else None
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]] | None:
+        """Vectors for many documents at once, bypassing the cache (building the meaning index)."""
+        return self._post([self.d_prefix + t for t in texts])
+
     def related(self, a: str, b: str) -> float | None:
         """How alike two questions are in meaning (0..1), or None if the embedding model is unavailable."""
         vecs = self.embed([self.q_prefix + a, self.q_prefix + b], keys=[("q", self.model, a), ("q", self.model, b)])

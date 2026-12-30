@@ -117,6 +117,12 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **🧠 Meaning search**: finds articles by what they're about, not only by matching words ("get a
+  tick off my kid" finds *Tick removal*). Each pack gets a one-time meaning index (`<pack>.meaning`
+  beside it), made overnight by the small search model on your PC, no internet; small packs take
+  minutes, Wikipedia several nights (it carries on where it stopped, and steps aside when you use
+  Frank). Progress and **Build now** are on the Setup page. Needs numpy, which installs with the PDF
+  and scan readers.
 - **🔍 Go deeper**: the everyday model (e.g. an 8B) answers first, fast. **Go deeper** under an
   answer re-asks with the bigger model chosen under *Go deeper with* (e.g. a 35B): more sources,
   steps with reasons, limits and alternatives. Frank keeps only one answer model in memory, so the

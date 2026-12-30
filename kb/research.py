@@ -581,7 +581,7 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, a
         try:
             ok, msg = _run(logged, max_questions, per_question, opener, ask, offline or {}, budget)
         except night.StopNight as e:
-            ok, msg = True, f"Stopped for tonight: {e}. What was found so far is waiting for your review."
+            ok, msg = True, f"Stopped for tonight: {str(e).rstrip('.')}. What was found so far is waiting for your review."
         logged(budget.summary())
         return ok, msg
     finally:

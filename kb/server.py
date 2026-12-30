@@ -40,7 +40,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import ask as ask_mod
 from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
-from . import night
+from . import meaning, night
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -448,8 +448,74 @@ class App:
                 if research.due_tonight():
                     research.mark_ran_tonight()
                     self.start_research(automatic=True)
+                if self.meaning_due_tonight():
+                    settings.update(meaning_last_night=time.strftime("%Y-%m-%d"))
+                    self.start_meaning(automatic=True)
             except Exception as e:  # never let the clock thread die
                 print(f"Frank overnight schedule: {type(e).__name__}: {e}")
+
+    # -- meaning index (kb/meaning.py) ---------------------------------------------------
+    def meaning_state(self) -> dict:
+        data = settings.load()
+        packs = [{"name": p.name, "title": p.meta.get("title", p.name), **meaning.status(p.path, p.meta)}
+                 for p in list(self.packs) if p.name != "frank-help"]
+        return {"available": meaning.available(), "on": data.get("meaning_overnight", True) is not False,
+                "packs": packs, "model": self.embedder.model, "last_run": data.get("meaning_last_run")}
+
+    def meaning_due_tonight(self, now: time.struct_time | None = None) -> bool:
+        """Overnight, unless turned off: only local work (the small embedding model, no internet)."""
+        data = settings.load()
+        now = now or time.localtime()
+        return (data.get("meaning_overnight", True) is not False and meaning.available()
+                and night.START_HOUR <= now.tm_hour < night.END_HOUR
+                and data.get("meaning_last_night") != time.strftime("%Y-%m-%d", now)
+                and any(x["state"] != "ready" for x in self.meaning_state()["packs"]))
+
+    def _drop_meaning(self, path: Path) -> None:
+        for p in list(self.packs) + list(self._retired):
+            if p.path == path:
+                p.drop_meaning()
+
+    def start_meaning(self, automatic: bool = False) -> bool:
+        def job(log):
+            ok, msg = self._meaning_job(log, automatic)
+            settings.update(meaning_last_run={"time": time.strftime("%Y-%m-%d %H:%M"), "ok": ok, "message": msg})
+            return ok, msg
+        return self.builder.enqueue_task("task:meaning", "Meaning index" + (" (overnight)" if automatic else ""),
+                                         job, yields=automatic)
+
+    def _meaning_job(self, log, automatic: bool) -> tuple[bool, str]:
+        if not meaning.available():
+            return False, "Needs numpy, which comes with the PDF and scan readers: install them first (Library)."
+        todo = [p for p in list(self.packs) if p.name != "frank-help"
+                and meaning.status(p.path, p.meta)["state"] != "ready"]
+        if not todo:
+            return True, "Every pack already has its meaning index."
+        todo.sort(key=lambda p: int(p.meta.get("doc_count") or 0))  # small packs first: most done soonest
+        self.make_room(self.embedder.model)  # answer models out, so embedding gets the graphics card
+        budget = night.Budget(automatic=automatic, last_activity=lambda: self.last_question_at,
+                              minutes=(night.END_HOUR - night.START_HOUR) * 60)
+
+        def check():
+            if self.builder.cancelled():
+                raise InterruptedError
+            budget.check()
+        ready = 0
+        try:
+            for p in todo:
+                log(f"{p.meta.get('title', p.name)}: {int(p.meta.get('doc_count') or 0):,} articles")
+                ok, msg = meaning.build(p.path, p.meta, self.embedder.embed_documents, self.embedder.model,
+                                        log, check, release=lambda path=p.path: self._drop_meaning(path))
+                log("  " + msg)
+                ready += ok
+        except night.StopNight as e:
+            return True, f"Paused: {str(e).rstrip('.')}. {ready} pack(s) finished; the rest carries on next night."
+        except InterruptedError:
+            return False, f"Stopped. {ready} pack(s) finished; the rest carries on next time."
+        except (OSError, RuntimeError, ValueError) as e:
+            return False, (f"{ready} pack(s) finished, then: {type(e).__name__}: {e}. Is the embedding model "
+                           f"({self.embedder.model}) installed?")
+        return True, f"Meaning index ready for {ready} pack(s)."
 
     # -- autopilot ----------------------------------------------------------------------
     def _library_roots(self) -> list[Path]:
@@ -569,6 +635,11 @@ class App:
             return {"ok": True}, 200
         if action == "run":
             return {"queued": self.start_autopilot()}, 200
+        if action == "meaning_run":
+            return {"queued": self.start_meaning()}, 200
+        if action == "meaning_set":
+            settings.update(meaning_overnight=bool(req.get("on")))
+            return {"ok": True}, 200
         if action == "delete_old":
             target = str(req.get("file", ""))
             old = next((o for o in autopilot.superseded(self._library_roots()) if o["file"] == target), None)
@@ -1015,7 +1086,8 @@ class App:
                 "documents": str(library.source_roots()[0]),
                 "packs_dir": str(self.packs_dir), "libzim": library.libzim_installed(), "ocr": ocr.available(),
                 "sources": library.discover(self.packs_dir, installed), "packs": installed,
-                "busy": sorted(self.builder.busy_packs()), "jobs": self.builder.status()}
+                "busy": sorted(self.builder.busy_packs()), "jobs": self.builder.status(),
+                "meaning": self.meaning_state()}
 
     UPLOAD_FOLDER = "Your documents"
     MAX_UPLOAD = 300 * 1024 * 1024
@@ -1207,6 +1279,8 @@ class App:
                            extra_terms=terms, search_mode=search_mode,
                            rerank_text=f"{earlier} {question}" if earlier else None)
         info.setdefault("timings", {})["search"] = round((time.monotonic() - t0) * 1000)
+        if retrieve.last_meaning:
+            info["meaning"] = retrieve.last_meaning
         if civilian_terms:
             # Guarantee a small number of directly relevant civilian emergency
             # references when military survival manuals dominate broad occupation

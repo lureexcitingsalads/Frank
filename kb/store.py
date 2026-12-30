@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -165,6 +166,41 @@ class Pack:
         self.n_chunks = int(self.meta.get("chunk_count") or 0) or self.conn.execute(
             "SELECT count(*) FROM chunks").fetchone()[0]
         self._df: dict[str, int] = {}
+        self._meaning = False  # not looked for yet (see meaning())
+
+    def meaning(self):
+        """This pack's meaning index (kb/meaning.py), or None if it has none that fits this build."""
+        if self._meaning is False:
+            from . import meaning
+            self._meaning = meaning.open_for(self.path, self.meta)
+        return self._meaning
+
+    def drop_meaning(self) -> None:
+        """Let go of the meaning index file (it's being replaced); the next search looks again."""
+        m, self._meaning = self._meaning, False
+        if m:
+            m.close()
+
+    def article_passage(self, first_rowid: int, terms: list[str], limit: int = 40) -> Hit | None:
+        """The passage of the article starting at ``first_rowid`` that has the most of ``terms``
+        (its opening passage if none has more)."""
+        try:
+            rows = self.conn.execute(
+                "SELECT rowid, title, section, body, doc_id FROM chunks WHERE rowid >= ? AND rowid < ? ORDER BY rowid",
+                (first_rowid, first_rowid + limit)).fetchall()
+            if not rows:
+                return None
+            doc = rows[0][4]
+            rows = [r for r in rows if r[4] == doc]
+            src = self.conn.execute("SELECT source FROM docs WHERE id = ?", (doc,)).fetchone()
+        except sqlite3.ProgrammingError:
+            return None
+        want = set(terms)
+        def score(r):
+            words = set(re.findall(r"[\w][\w'\-]*", (r[2] + " " + r[3]).lower()))
+            return len(want & words)
+        best = max(rows, key=lambda r: (score(r), -r[0]))
+        return Hit(self.name, best[1], best[2], best[3], src[0] if src else None, 0.0, best[0])
 
     def doc_freq(self, term: str) -> int:
         """How many chunks contain ``term`` (cached). 0 if the pack was closed meanwhile."""
@@ -206,4 +242,5 @@ class Pack:
         return [Hit(self.name, t, sec, b, src, s, r) for t, sec, b, src, s, r in rows]
 
     def close(self) -> None:
+        self.drop_meaning()
         self.conn.close()

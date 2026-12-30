@@ -1403,3 +1403,15 @@ Added (`kb/night.py`, enforced in code, outside the model):
 - Each run's log ends with "Limits used: … Sites contacted: …"; the Research page lists the limits (🔒 Overnight limits) and which model judges.
 Not changed (flagged to the user): autopilot still installs the fixed reader packages from PyPI overnight when needed; the model has no say in it.
 
+## 56. V2 step 3: meaning index (2026-12-30)
+
+Keyword search can't connect "get a tick off my kid" with "Tick removal". Now each pack can have a meaning index: one vector per article (title + first ~120 words of its first passage), from the same embedding model that reranks (nomic-embed-text).
+- `kb/meaning.py`, `<pack>.meaning` beside the pack (packs untouched). Stamp = pack's built_at|chunk_count|doc_count, plus model name: a rebuilt pack or another embedding model makes the index ignored (and the nightly job rebuilds it).
+- Storage: full dimensions (no Matryoshka truncation: I couldn't verify Ollama's nomic is v1.5 from here), int8 + one float scale per article ≈ 780 bytes/article (full English Wikipedia ≈ 5 GB). Over 20k articles: spherical k-means into min(4096, 2√n) clusters, a question probes the 16 nearest. Synthetic benchmark (500k articles, here): 2 ms/question warm, finalize 7 s; real recall will be lower than the synthetic 1.0, cold reads from a USB drive slower.
+- Build: scans passages in rowid order (a new doc_id = an article's opening), embeds in batches of 64, appends to `.partial` (header + fixed-size records) so a stop loses at most one batch; finalize clusters and writes the final file, then swaps it in (drops the open index first: Windows).
+- Search (smart, and automatic when it reranks): up to 4 articles per pack, 12 overall, each article's passage with the most query words joins the rerank pool (not if that article is already there). The reranker decides as before; `info["meaning"]` counts additions.
+- Overnight (default on, toggle on Setup → 🧠 Meaning search; Build now there too): night.Budget window 1–6 a.m., stops when a question was asked in the last 10 minutes, unloads answer models first. Local only: no internet, no generative model. Small packs first.
+- numpy added to the readers install (it already came with the OCR package). Without numpy: off, the card says why.
+- Not measured: embedding throughput on the user's RTX 2070 (guess 100–300 articles/s → Wikipedia over several nights; the log prints the real rate and time left); how much answers actually improve. Next: add meaning-search questions to the quality tests.
+Also noted: the user wants Frank to handle complex problems (multi-step research, coding) "like you do"; an agent loop is the proposed next step after this.
+

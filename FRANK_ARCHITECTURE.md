@@ -90,6 +90,7 @@ The server process, model server, and browser are distinct processes. Closing a 
 |---|---|---|
 | `kb/server.py` | HTTP API, app lifecycle, UI serving, built-in help pack, self-description, health actions | Orchestrates; avoid putting ingestion or ranking algorithms here |
 | `kb/ui.html` | Browser interface and client-side interactions | Calls server API; test actual browser behaviour |
+| `kb/meaning.py` | Meaning index: one int8 vector per article (title + opening ~120 words) in `<pack>.meaning`; IVF clusters (spherical k-means) for packs over 20k articles, 16 clusters probed; resumable `.partial` build | Packs never rewritten; index ignored if the pack was rebuilt or the embedding model differs; needs numpy (comes with the readers), off without it |
 | `kb/night.py` | Hard limits for unattended work: time window, model-call/fetch/minute caps, stop on user activity, privacy filter for outgoing phrases | `StopNight` is a BaseException so research's skip-on-error handlers can't swallow it; nothing found is trusted without the user's Keep |
 | `kb/web.py` | Live web search via the user's SearXNG; offline copies in `frank-web.kbpack`; Keep/Remove | Library stays trusted; never blocks emergency answers; question text goes only to the user's search server |
 | `kb/retrieve.py` | Multi-pack retrieval, ranking, search modes | Search quality and latency must be measured separately |

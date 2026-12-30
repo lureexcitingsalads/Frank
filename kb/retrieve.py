@@ -148,7 +148,8 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
             should_embed = title_overlap < 0.25 or context_mismatch
         if mode == "fast" or not should_embed:
             return _diverse(scored, k)
-        pool = scored[:rerank_pool]
+        pool = _with_meaning(scored[:rerank_pool], packs, rerank_text or question, embedder, terms,
+                             lambda h, p: 0.0)
         sims = embedder.similarities(
             rerank_text or question,
             [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}"
@@ -171,29 +172,34 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
         idf[t] = math.log(1 + (total - df + 0.5) / (df + 0.5)) * (0.5 if t in extra else 1.0)
     idf_sum = sum(idf.values()) or 1.0
 
+    def present(term, words):
+        if term in words:
+            return True
+        # Small plural accommodation; FTS5's porter tokenizer handles
+        # richer morphology during candidate retrieval.
+        return (term.endswith("s") and term[:-1] in words) or (term + "s" in words)
+
+    def coverage(h, pack, rank):
+        # Tokenize each already-retrieved passage once instead of issuing
+        # two additional SQLite MATCH queries per term and per pack.
+        body_words = set(_WORD.findall((h.section + " " + h.body).lower()))
+        title_words = set(_WORD.findall(h.title.lower()))
+        text_cov = sum(idf[t] for t in all_terms if present(t, body_words)) / idf_sum
+        title_cov = sum(idf[t] for t in all_terms if present(t, title_words)) / idf_sum
+        return (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * weight(pack)
+
     scored = []
     found = _each(packs, lambda p: p.search(q, per_pack))
     for pack, raw in zip(packs, found):
         hits = [h for h in raw if not _junk_section(h.section)]
         for rank, h in enumerate(hits):
-            # Tokenize each already-retrieved passage once instead of issuing
-            # two additional SQLite MATCH queries per term and per pack.
-            body_words = set(_WORD.findall((h.section + " " + h.body).lower()))
-            title_words = set(_WORD.findall(h.title.lower()))
-            def present(term, words):
-                if term in words:
-                    return True
-                # Small plural accommodation; FTS5's porter tokenizer handles
-                # richer morphology during candidate retrieval.
-                return (term.endswith("s") and term[:-1] in words) or (term + "s" in words)
-            text_cov = sum(idf[t] for t in all_terms if present(t, body_words)) / idf_sum
-            title_cov = sum(idf[t] for t in all_terms if present(t, title_words)) / idf_sum
-            score = (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * weight(pack)
-            scored.append((score, h, pack))
+            scored.append((coverage(h, pack, rank), h, pack))
     scored.sort(key=lambda x: -x[0])
 
-    if embedder is not None and scored:
-        pool = scored[:rerank_pool]
+    if embedder is not None:
+        pool = _with_meaning(scored[:rerank_pool], packs, rerank_text or question, embedder, all_terms,
+                             lambda h, p: coverage(h, p, per_pack))
+    if embedder is not None and pool:
         sims = embedder.similarities(
             rerank_text or question,
             [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}"
@@ -207,6 +213,43 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
             pool.sort(key=lambda x: -x[0])
             scored = pool
     return _diverse(scored, k)
+
+
+last_meaning = 0  # how many candidates the meaning index added to the last search
+
+
+def _with_meaning(pool: list, packs: list[Pack], text: str, embedder, terms: list[str], score,
+                  per_pack: int = 4, total: int = 12) -> list:
+    """Add the articles nearest in meaning to the question (packs with a meaning index) to the
+    candidates the reranker sees. Their best passage competes on equal terms with keyword hits."""
+    global last_meaning
+    last_meaning = 0
+    from . import meaning
+    if not meaning.available() or not hasattr(embedder, "query_vector"):
+        return pool
+    model = getattr(embedder, "model", "")
+    idx = [(p, m) for p in packs for m in [p.meaning()] if m and meaning.same_model(m.model, model)]
+    if not idx:
+        return pool
+    vec = embedder.query_vector(text)
+    if vec is None:
+        return pool
+    q = meaning.as_query(vec)
+    found = _each(idx, lambda pm: [(s, r, pm[0]) for s, r in pm[1].search(q, per_pack)])
+    best = sorted((x for f in found for x in f), key=lambda x: -x[0])[:total]
+    have = {(p.path.name, h.rowid) for _, h, p in pool}
+    have_docs = {(p.path.name, h.title) for _, h, p in pool}
+    added = []
+    for _, rowid, pack in best:
+        # One after another: several lookups at once on one pack's connection upset SQLite.
+        hit = pack.article_passage(rowid, terms)
+        if not hit or _junk_section(hit.section) or (pack.path.name, hit.rowid) in have \
+                or (pack.path.name, hit.title) in have_docs:
+            continue
+        have.add((pack.path.name, hit.rowid))
+        added.append((score(hit, pack), hit, pack))
+    last_meaning = len(added)
+    return pool + added
 
 
 def _diverse(scored: list[tuple[float, Hit, Pack]], k: int) -> list[Hit]:
