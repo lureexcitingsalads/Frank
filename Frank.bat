@@ -25,6 +25,9 @@ rem One-time tidy-up on a portable drive: move the program and its Python/Ollama
 rem Nothing runs from them yet, so the folders can be renamed. They move together or not at all
 rem (the drive's Python finds Frank by the relative path ..\..\Frank). If Windows refuses, e.g. a
 rem window is open in there, everything stays where it is and Frank starts as before.
+rem Only from the temporary copy: a launcher running from inside Frank\ can't move its own folder
+rem (Windows reads the next line from the file, which would no longer be there).
+if /i "%~dp0"=="%FRANK_APP%" goto tidy_done
 for %%I in ("%FRANK_APP:~0,-1%") do set "APPNAME=%%~nxI"
 if /i not "%APPNAME%"=="Frank" goto tidy_done
 if not exist "%ROOT%\runtime\python\python.exe" goto tidy_done

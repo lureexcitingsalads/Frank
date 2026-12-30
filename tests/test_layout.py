@@ -150,8 +150,10 @@ class FrankBatTidyTests(unittest.TestCase):
         (root / "Start Frank.bat").write_bytes(layout.launcher_text(0).encode("ascii"))
         return root
 
-    def run_launcher(self, root, tidy_only=True):
+    def run_launcher(self, root, tidy_only=True, temp=None):
         env = {k: v for k, v in os.environ.items() if k != "FRANK_APP"}
+        # Pack builds in earlier tests point TEMP at their own (since deleted) scratch folders.
+        env["TEMP"] = env["TMP"] = str(temp or root.parent)
         if tidy_only:
             env["FRANK_TIDY_ONLY"] = "1"
         log = root.parent / f"{root.name}-launcher.log"
@@ -174,6 +176,13 @@ class FrankBatTidyTests(unittest.TestCase):
         out = self.run_launcher(root)  # the next start goes through Program\Frank and changes nothing
         self.assertIn("Program\\runtime", out)
         self.assertTrue((root / "Program" / "Frank" / "Frank.bat").exists())
+
+    def test_nothing_moves_if_the_launcher_cannot_run_from_a_copy(self):
+        root = self.drive()
+        out = self.run_launcher(root, temp=root / "no-such-folder")  # the copy to TEMP fails
+        self.assertTrue((root / "Frank" / "Frank.bat").exists(), out)
+        self.assertTrue((root / "runtime" / "python" / "python.exe").exists(), out)
+        self.assertIn("tidy-only", out)  # and it still carried on
 
     def test_the_whole_launcher_runs_to_the_end(self):
         # Past the tidy-up too: finding Python/Ollama in Program\runtime and trying to start them
