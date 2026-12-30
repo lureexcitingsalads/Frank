@@ -37,19 +37,22 @@ class ModelMemoryTests(unittest.TestCase):
         self.assertNotIsInstance(err, llm.ModelTooBig)
         self.assertIn("500", str(err))
 
-    def test_smaller_model_is_the_smallest_other_answer_model(self):
+    def test_fallback_is_a_clearly_smaller_answer_model(self):
         from pathlib import Path
         import tempfile
         from kb import server
-        with tempfile.TemporaryDirectory() as d:
-            app = server.App(Path(d), "qwen3.5:35b", "http://127.0.0.1:9/v1")
-            installed = [{"name": "qwen3.5:35b", "size": "23.9 GB"}, {"name": "qwen3:8b", "size": "5.2 GB"},
-                         {"name": "qwen3:4b", "size": "2.5 GB"}, {"name": "nomic-embed-text:latest", "size": "0.3 GB"}]
-            with patch.object(server.ollama_api, "models", return_value=installed):
-                self.assertEqual(app.smaller_model("qwen3.5:35b"), "qwen3:8b")
-                self.assertEqual(app.smaller_model("qwen3:8b"), "qwen3:4b")
-            with patch.object(server.ollama_api, "models", return_value=installed[:1]):
-                self.assertIsNone(app.smaller_model("qwen3.5:35b"))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)  # registered first, so it runs after the packs are closed
+        d = tmp.name
+        app = server.App(Path(d), "qwen3.5:35b", "http://127.0.0.1:9/v1")
+        self.addCleanup(lambda: [p.close() for p in app.packs])  # Windows can't delete open files
+        installed = [{"name": "qwen3.5:35b", "size": "23.9 GB"}, {"name": "qwen3:8b", "size": "5.2 GB"},
+                     {"name": "qwen3:4b", "size": "2.5 GB"}, {"name": "nomic-embed-text:latest", "size": "0.3 GB"}]
+        with patch.object(server.ollama_api, "models", return_value=installed):
+            self.assertEqual(app.smaller_model("qwen3.5:35b"), "qwen3:8b")
+            self.assertEqual(app.smaller_model("qwen3:8b"), "qwen3:4b")
+        with patch.object(server.ollama_api, "models", return_value=installed[:1]):
+            self.assertIsNone(app.smaller_model("qwen3.5:35b"))
 
 
 if __name__ == "__main__":
