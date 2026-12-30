@@ -49,11 +49,14 @@ def run(app) -> list[dict]:
 
     # -- Python & search engine ------------------------------------------------
     portable = str(settings.DATA_ROOT / "runtime" / "python") in sys.executable
+    conn = sqlite3.connect(":memory:")
     try:
-        sqlite3.connect(":memory:").execute("CREATE VIRTUAL TABLE t USING fts5(x)")
+        conn.execute("CREATE VIRTUAL TABLE t USING fts5(x)")
         fts = True
     except sqlite3.Error:
         fts = False
+    finally:
+        conn.close()
     checks.append(_check(
         "python", "Python and search engine", "ok" if fts else "fail",
         f"Python {platform.python_version()} ({'from this drive' if portable else 'installed on this PC'}), "
@@ -94,11 +97,21 @@ def run(app) -> list[dict]:
             size, vram = m.get("size") or 0, m.get("size_vram") or 0
             if size and vram < size * 0.95:
                 pct = 100 * vram / size
+                if vram < 0.02 * size:
+                    checks.append(_check(
+                        "gpu", "Graphics card", "warn",
+                        f"{m['name']} is running entirely on the processor: the graphics card isn't being used at all. "
+                        "Usually the NVIDIA driver is too old for this version of Ollama: update it (NVIDIA App, or the "
+                        "latest Game Ready driver from nvidia.com) and restart the PC."))
+                    break
+                smaller = [x for x in answer_models if x != m["name"]]
                 checks.append(_check(
                     "gpu", "Graphics card", "warn",
-                    f"{m['name']} is only {pct:.0f}% on the graphics card; the rest runs on the CPU, which is much slower. "
-                    "Use a smaller model (e.g. qwen3:4b) or close other programs using the graphics card.",
-                    fix={"action": "pull_model", "model": "qwen3:4b", "label": "Download qwen3:4b"}))
+                    f"{m['name']} is {pct:.0f}% on the graphics card ({vram / GB:.1f} of {size / GB:.1f} GB); the rest "
+                    "runs on the processor, which is slower. That's expected for a model bigger than the card. "
+                    + (f"For faster answers pick a smaller model in the Model menu ({', '.join(sorted(smaller))})."
+                       if smaller else "For faster answers, download a smaller model that fits the card."),
+                    fix=None if smaller else {"action": "pull_model", "model": "qwen3:8b", "label": "Download qwen3:8b"}))
                 break
         else:
             if ps:

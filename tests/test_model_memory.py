@@ -66,6 +66,30 @@ class ModelMemoryTests(unittest.TestCase):
                 list(llm.chat_stream([{"role": "user", "content": "x"}], model=name))
         self.assertEqual([("think" in p) for p in sent], [True, True, False])
 
+    def _gpu_check(self, vram_share, installed):
+        import tempfile
+        from kb import doctor, server
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        app = server.App(Path(tmp.name), "big:35b", "http://127.0.0.1:9/v1")
+        self.addCleanup(lambda: [p.close() for p in app.packs])
+        size = 22 * doctor.GB
+        with patch.object(doctor.ollama_api, "models", return_value=[{"name": n, "size": "1 GB"} for n in installed]), \
+                patch.object(doctor, "_ollama_ps", return_value=[{"name": "big:35b", "size": size,
+                                                                  "size_vram": int(size * vram_share)}]):
+            return next(c for c in doctor.run(app) if c["id"] == "gpu")
+
+    def test_graphics_card_advice_fits_the_situation(self):
+        none = self._gpu_check(0.0, ["big:35b", "small:8b"])
+        self.assertIn("isn't being used at all", none["detail"])
+        self.assertIn("driver", none["detail"])
+        part = self._gpu_check(0.3, ["big:35b", "small:8b", "nomic-embed-text:latest"])
+        self.assertIn("expected for a model bigger than the card", part["detail"])
+        self.assertIn("small:8b", part["detail"])
+        self.assertIsNone(part.get("fix"))  # no download pushed when a smaller model is already installed
+        alone = self._gpu_check(0.3, ["big:35b"])
+        self.assertEqual(alone["fix"]["model"], "qwen3:8b")
+
     def test_other_server_errors_stay_as_they_were(self):
         err = llm._server_error(500, "something else broke", "m")
         self.assertNotIsInstance(err, llm.ModelTooBig)

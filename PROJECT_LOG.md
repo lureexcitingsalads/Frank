@@ -1330,3 +1330,7 @@ The user's Frank kept nagging to download qwen3:8b although they had chosen thei
 - Setup recommends the official `qwen3.6:35b` (with an honest note on memory) alongside qwen3:8b and qwen3:4b. The built-in default stays qwen3:8b so a fresh install on a modest PC works; each user's chosen model overrides it.
 - USB card lists the models stored on the drive (read from `<data>/models/manifests`) and warns about installed models that live only in the PC's own Ollama and so won't travel.
 
+## 46. Graphics card advice that fits (2026-12-30)
+
+With the user's 21 GB model on an 8 GB card, the health check said "use a smaller model, download qwen3:4b". Now: 0% on the card → "not using the graphics card at all, update the NVIDIA driver"; partly on the card → says that's expected for a model bigger than the card and names the smaller models already installed (download offered only if there are none). The user also saw RAM fill first and the GPU work only later on the first question: that's the model loading, not a fault.
+
