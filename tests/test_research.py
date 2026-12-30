@@ -245,7 +245,9 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(rec["title"], "Tick bites")
         self.assertEqual(research.approved(), [])
         with self.assertRaises(ValueError):
-            research.add_page("http://example.org/guide", opener=web)
+            research.add_page("ftp://example.org/guide", opener=web)
+        self.assertEqual(research.add_page("http://example.org/guide", opener=web)["url"],
+                         "https://example.org/guide")  # upgraded: Frank only reads https
 
     def test_overnight_only_when_on_at_night_with_something_queued(self):
         night = time.strptime("2026-12-04 02:30", "%Y-%m-%d %H:%M")

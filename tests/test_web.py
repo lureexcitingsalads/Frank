@@ -183,6 +183,27 @@ class WebTests(unittest.TestCase):
         self.assertNotIn("WEB PASSAGES", system)
 
 
+class KeepPageAddressTests(unittest.TestCase):
+    def test_search_server_address_in_the_page_box_points_to_the_right_box(self):
+        from kb import research
+        for addr in ("http://100.108.29.115:8888", "192.168.1.20:8888", "searxng.local"):
+            with self.assertRaises(ValueError) as e:
+                research.add_page(addr, opener=lambda *a, **k: None)
+            self.assertIn("Live web search", str(e.exception), addr)
+
+    def test_addresses_without_https_are_completed(self):
+        from kb import research
+        seen = []
+
+        def opener(req, timeout=None):
+            seen.append(req.full_url)
+            raise urllib.error.URLError("stop here")
+        for addr in ("www.example.org/page", "http://www.example.org/page"):
+            with self.assertRaises(OSError):
+                research.add_page(addr, opener=opener)
+        self.assertTrue(all(u.startswith("https://www.example.org/") for u in seen), seen)
+
+
 class RefreshTests(unittest.TestCase):
     def test_unchanged_packs_stay_open_when_another_changes(self):
         from kb import packs as packs_mod, server

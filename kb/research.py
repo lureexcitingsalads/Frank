@@ -472,9 +472,17 @@ def _store(q: str, words: list[str], page: dict) -> dict:
 def add_page(url: str, opener=None) -> dict:
     """Fetch one page the user chose themselves (any HTTPS site); it still waits for approval."""
     url = str(url or "").strip()
+    if url and "://" not in url:
+        url = "https://" + url            # "www.example.org/page" is what people paste
+    elif url.lower().startswith("http://"):
+        url = "https://" + url[7:]        # nearly every site serves https; Frank only reads https
     u = urllib.parse.urlsplit(url)
-    if u.scheme != "https" or not u.hostname:
-        raise ValueError("Use a full https:// address.")
+    if u.scheme != "https" or not u.hostname or "." not in u.hostname:
+        raise ValueError("That isn't a web page address. Paste the page's full address, like https://www.example.org/page")
+    from .web import _local_host
+    if _local_host(u.hostname):
+        raise ValueError("That looks like a computer on your own network, such as your search server. "
+                         "A search server's address goes in the Live web search box at the top of this page.")
     html, final = Fetcher({u.hostname}, opener).text(url)
     page = _page(html, final, u.hostname)
     if not page:
