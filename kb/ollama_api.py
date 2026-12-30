@@ -107,16 +107,17 @@ def delete(name: str, url: str | None = None) -> None:
 
 def drive_models(models_dir) -> list[str]:
     """Model names stored in an Ollama models folder (the drive's), read from its manifests."""
-    root = Path(models_dir) / "manifests"
-    out = []
-    if root.is_dir():
-        for tag in root.glob("*/*/*/*"):
+    out = set()
+    # Newer Ollama versions keep a model they create or change only in manifests-v2, where their own
+    # library is called ollama.com.
+    for folder in ("manifests", "manifests-v2"):
+        for tag in (Path(models_dir) / folder).glob("*/*/*/*"):
             if not tag.is_file():
                 continue
             host, ns, repo = tag.parts[-4], tag.parts[-3], tag.parts[-2]
-            prefix = "" if host == "registry.ollama.ai" and ns == "library" else \
-                f"{ns}/" if host == "registry.ollama.ai" else f"{host}/{ns}/"
-            out.append(f"{prefix}{repo}:{tag.name}")
+            own = host in ("registry.ollama.ai", "ollama.com")
+            prefix = "" if own and ns == "library" else f"{ns}/" if own else f"{host}/{ns}/"
+            out.add(f"{prefix}{repo}:{tag.name}")
     return sorted(out)
 
 

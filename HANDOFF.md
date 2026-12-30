@@ -39,7 +39,8 @@ built recent features could not connect to the PC, so this session does the on-t
    several lines, `/phone` QR on a dark background. Report anything that looks wrong.
 
 ## Rules
-- Tests: `python -m unittest discover -s tests` from the repo root (use the drive's Python in
+- Tests: set `KB_DATA_ROOT` to an empty temp folder first (older tests otherwise use the real data), then
+  `python -m unittest discover -s tests` from the repo root (use the drive's Python in
   Program\runtime). Commit to `main` only when tests pass. Frank's updater installs only commits that
   passed CI (GitHub Actions: windows + ubuntu, Python 3.11 and 3.13).
 - Commit messages end with the co-author trailers the user's setup gives you. No model names in

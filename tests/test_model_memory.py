@@ -1,6 +1,7 @@
 """A model too big for free memory gets a plain explanation, and answers fall back to a smaller model."""
 import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 import urllib.error
@@ -53,6 +54,17 @@ class ModelMemoryTests(unittest.TestCase):
             self.assertEqual(ollama_api.drive_models(d), [
                 "batiai/qwen3.6-35b:q6", "hf.co/mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF:Q4_K_M", "qwen3.6:35b"])
         self.assertEqual(ollama_api.drive_models("/nonexistent"), [])
+
+    def test_models_in_ollamas_newer_manifest_folder_are_listed_once(self):
+        from kb import ollama_api
+        with tempfile.TemporaryDirectory() as d:
+            for parts in (("manifests", "registry.ollama.ai", "library", "nomic-embed-text", "latest"),
+                          ("manifests-v2", "ollama.com", "library", "nomic-embed-text", "latest"),
+                          ("manifests-v2", "hf.co", "x", "Qwen3-8B-GGUF", "Q4_K_M")):
+                f = Path(d).joinpath(*parts)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text("{}")
+            self.assertEqual(ollama_api.drive_models(d), ["hf.co/x/Qwen3-8B-GGUF:Q4_K_M", "nomic-embed-text:latest"])
 
     def test_hidden_thinking_is_off_for_qwen3_models_from_hugging_face_too(self):
         sent = []

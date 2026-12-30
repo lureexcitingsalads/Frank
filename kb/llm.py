@@ -72,11 +72,9 @@ def chat_parts(
         payload["reasoning_effort"] = "none"  # quick answers: no hidden wait before the first word
     if seed is not None:
         payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)
-    req = urllib.request.Request(
-        base_url.rstrip("/") + "/chat/completions",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
-    )
+    headers = {"Content-Type": "application/json", "Authorization": "Bearer local"}
+    req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions", data=json.dumps(payload).encode(),
+                                 headers=headers)
     # Local server: never route through an HTTP proxy.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -87,7 +85,9 @@ def chat_parts(
                 k in detail.lower() for k in ("think", "reason", "effort")):
             # A model or server without the thinking switch: ask again without it.
             payload.pop("reasoning_effort")
-            req = urllib.request.Request(req.full_url, data=json.dumps(payload).encode(), headers=dict(req.header_items()))
+            # Fresh headers, never the first request's: they hold its Content-Length, and with a shorter
+            # body the server waits for the missing bytes until the timeout (10 minutes of nothing).
+            req = urllib.request.Request(req.full_url, data=json.dumps(payload).encode(), headers=headers)
             try:
                 resp = opener.open(req, timeout=timeout)
             except urllib.error.HTTPError as e2:

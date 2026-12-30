@@ -71,7 +71,9 @@ _SELF = [
                r"knowledge|repositor\w*|manual|ui|interface|server|version)\b", re.I),
     re.compile(r"\bfrank\b.{0,30}\b(phone|tablet|usb|portable|another (?:pc|computer))\b", re.I),
     # "what repositories/packs do we have downloaded", "what packs do you have" (not "which car models have ...")
-    re.compile(r"\b(what|which|how many|list)\b.{0,40}\b(packs?|repositor\w*|librar\w*|databases?|knowledge|models?)\b"
+    # Not "which library should I use in Python": that's a programming question.
+    re.compile(r"(?!.*\blibrar\w*\s+(?:should|can|could)\s+(?:we|i)\b)"
+               r"\b(what|which|how many|list)\b.{0,40}\b(packs?|repositor\w*|librar\w*|databases?|knowledge|models?)\b"
                r".{0,40}(\b(installed|downloaded|built)\b|\b(you|we|i|frank)\b.{0,12}\b(have|got|use|using|running)\b)", re.I),
     # "what's installed", "what have we downloaded" (not "what should be installed in a smoke detector")
     re.compile(r"^\W*(what|which)\b.{0,20}\b(is|are|'s|have|has|got)\b.{0,15}\b(installed|downloaded)\W*$", re.I),
@@ -100,6 +102,26 @@ def _about_you(q: str) -> bool:
     return all(w in _ABOUT_YOU for w in tail)
 
 
+# "Give me an inventory of your library", "what's in your library", "list your packs": the whole
+# question asks for Frank's own pack list. Anchored at both ends, so "list the best packs for hiking",
+# "what is a library" and "what's in the Library of Congress" are ordinary questions.
+_OWN = r"(?:your|frank'?s|its|my|our|the)\s+(?:own\s+|whole\s+|entire\s+|offline\s+|installed\s+|knowledge\s+)*(?:library|libraries|packs?)"
+_INVENTORY = re.compile(
+    r"^\W*(?:(?:hey|hi|ok|okay|please|frank)\W+)*(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:"
+    r"(?:(?:give|show|get|tell|write|make)\s+(?:me\s+)?)?(?:an?\s+|the\s+)?(?:full\s+|complete\s+|quick\s+)?"
+    r"(?:inventory|list|listing|catalog(?:ue)?|contents|overview)\s+(?:of\s+)?(?:all\s+)?(?:of\s+)?(?:what'?s\s+in\s+)?" + _OWN +
+    r"|(?:show|list|tell)\s+(?:me\s+)?(?:all\s+)?(?:of\s+)?(?:what'?s\s+in\s+)?" + _OWN +
+    r"|what(?:'?s|\s+is|\s+are)?\s+(?:all\s+)?in\s+" + _OWN +
+    r"|what\s+(?:do|have)\s+you\s+(?:have|got)\s+in\s+" + _OWN +
+    r"|(?:what|which)\s+(?:knowledge\s+)?packs\s+(?:do\s+(?:you|we|i)\s+have|are\s+(?:there|installed)|have\s+(?:you|we|i)\s+got)"
+    r")(?:\s+(?:please|now|right\s+now|frank|installed|(?:do\s+)?you\s+have))*\W*$", re.I)
+
+
+def is_library_inventory(question: str) -> bool:
+    """The question just asks which packs Frank has: the pack list itself is the answer."""
+    return len(question) < 120 and bool(_INVENTORY.match(question))
+
+
 def is_self_question(question: str) -> bool:
     """Questions about the assistant itself, recognised without asking the model."""
     q = question.strip()
@@ -109,7 +131,8 @@ def is_self_question(question: str) -> bool:
     # what they want. Classify each sentence so the follow-up does not hide the
     # self-reference in the opening question.
     parts = [q, *re.split(r"(?<=[.!?])\s+", q)]
-    return any(p.search(part) for part in parts for p in _SELF) or any(_about_you(part) for part in parts)
+    return any(is_library_inventory(part) for part in parts) \
+        or any(p.search(part) for part in parts for p in _SELF) or any(_about_you(part) for part in parts)
 
 
 def describe(pack) -> str:

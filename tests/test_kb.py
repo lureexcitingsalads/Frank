@@ -551,6 +551,38 @@ class EndToEnd(unittest.TestCase):
             srv.server_close()
         self.assertEqual(text, "Gear pumps are robust [1].")
 
+    def test_a_model_that_refuses_thinking_is_asked_again_at_once(self):
+        # A model without a chat template gets a 400 for reasoning_effort. The retry carried the first
+        # request's Content-Length, so Ollama waited for bytes that never came: a 10-minute hang.
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.connection.settimeout(3)
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))  # as strict as Ollama
+                seen.append(body)
+                refuse = "reasoning_effort" in body
+                reply = (b'{"error":{"message":"\\"m\\" does not support thinking"}}' if refuse else
+                         b'data: {"choices": [{"delta": {"content": "Hello."}}]}\n\ndata: [DONE]\n\n')
+                self.send_response(400 if refuse else 200)
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            parts = list(llm.chat_parts([{"role": "user", "content": "hi"}], model="m", timeout=2, think=True,
+                                        base_url=f"http://127.0.0.1:{srv.server_port}/v1"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual("".join(p for kind, p in parts if kind == "text"), "Hello.")
+        self.assertEqual([b.get("reasoning_effort") for b in seen], ["high", None])
+
     def test_web_ui_server(self):
         import urllib.request
         from kb import server

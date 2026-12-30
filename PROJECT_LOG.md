@@ -1477,3 +1477,12 @@ User asked terminal Frank for "an inventory of its library": 300 s and counting 
 - Server: self-questions (router.is_self_question) never think first.
 - Spinner shows how many words the model has thought so far, so slow vs stuck is visible.
 
+
+## 64. The 300-second inventory: a hung retry, not a slow model (2026-12-30)
+
+First session on the user's own PC. The main model was the 8B (not the 35B guessed in §63). Reproduced on the real models with the installed code and packs: GPU at 0% for over four minutes. The original run's logs were gone, but settings and symptoms match.
+- **Cause:** that 8B GGUF has no chat template, so Ollama says it can't think and refuses `reasoning_effort: "high"` with a 400. `llm.chat_parts` retried without it but copied the first request's headers, Content-Length included; Ollama waited for the missing bytes until the 600 s timeout. So with thinking on (the default), every ordinary question to that model hung. Fresh headers now. The new test reads the body as strictly as a real server and fails on the old code; the earlier fakes never refused a request.
+- **Inventory questions:** "give me an inventory of your library" wasn't a self-question, so outside the terminal's shortcut both models answered from Wikipedia's article on library inventories. `router.is_library_inventory` (whole question, anchored) now serves the terminal and the server. The terminal's old pattern also caught "which library should I use in python"; that question no longer counts as one about Frank either.
+- **The 8B's template (this PC only, not in the repo):** the model was re-created under the same name with Qwen3's template and sampling settings; same 5 GB file. Thinking now switches on and off properly. Downloading that model again would undo it; the retry fix covers that case.
+- Ollama 0.40 keeps models it creates only in `models\manifests-v2`; `ollama_api.drive_models` reads both folders.
+- Running the tests on this PC: set `KB_DATA_ROOT` to an empty folder first, or older tests read the user's settings and documents, and one saves a web page into their library.

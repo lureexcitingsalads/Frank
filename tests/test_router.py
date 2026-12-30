@@ -164,6 +164,21 @@ class RouterTests(unittest.TestCase):
                   "Which models are installed?", "Can I trust you?", "What are your sources?"):
             self.assertTrue(router.is_self_question(q), q)
 
+    def test_asking_for_the_pack_list_is_a_question_about_frank(self):
+        # "give me an inventory of your library" went to Wikipedia's article on library inventories.
+        for q in ("give me an inventory of your library", "Give me an inventory of your library.",
+                  "What's in your library?", "what do you have in your library", "list your packs",
+                  "Show me your library", "Can you please list all of your packs?", "what packs do you have",
+                  "Frank, show me what's in your library", "Which packs are installed?"):
+            self.assertTrue(router.is_library_inventory(q), q)
+            self.assertTrue(router.is_self_question(q), q)
+        for q in ("which library should I use in python", "what python library parses html", "what is a library",
+                  "list the best packs for hiking", "What's in the Library of Congress?",
+                  "how do I inventory a library", "show me how to build a battery pack",
+                  "what does your library say about burns"):
+            self.assertFalse(router.is_library_inventory(q), q)
+            self.assertFalse(router.is_self_question(q), q)
+
     def test_bad_reply_means_search_everything(self):
         FakeRouterLLM.reply = "I don't know"
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))
