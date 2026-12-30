@@ -70,16 +70,34 @@ _SELF = [
     re.compile(r"\bfrank'?s?\s+(packs?|library|settings|memory|setup|update|password|model|answers?|"
                r"knowledge|repositor\w*|manual|ui|interface|server|version)\b", re.I),
     re.compile(r"\bfrank\b.{0,30}\b(phone|tablet|usb|portable|another (?:pc|computer))\b", re.I),
-    # "what can't you do", "who are you", "how do you work", "are you working"
-    re.compile(r"^\W*(what|who|how|are|can|do|does|why|where)\b[^?]{0,25}\b(you|your|yourself)\b[^?]{0,25}\??\W*$", re.I),
-    # "what repositories/packs do we have downloaded", "what's installed"
+    # "what repositories/packs do we have downloaded", "what packs do you have" (not "which car models have ...")
     re.compile(r"\b(what|which|how many|list)\b.{0,40}\b(packs?|repositor\w*|librar\w*|databases?|knowledge|models?)\b"
-               r".{0,40}\b(have|got|installed|downloaded|built|available|using)\b", re.I),
-    re.compile(r"\b(what|which)\b.{0,30}\b(installed|downloaded)\b", re.I),
+               r".{0,40}(\b(installed|downloaded|built)\b|\b(you|we|i|frank)\b.{0,12}\b(have|got|use|using|running)\b)", re.I),
+    # "what's installed", "what have we downloaded" (not "what should be installed in a smoke detector")
+    re.compile(r"^\W*(what|which)\b.{0,20}\b(is|are|'s|have|has|got)\b.{0,15}\b(installed|downloaded)\W*$", re.I),
     # Architecture and implementation questions can be phrased as instructions.
     re.compile(r"\b(explain|describe|show|outline|map|inspect|review)\b.{0,60}\b(your|frank'?s|the)\b.{0,60}\b(architecture|implementation|components|system|code|configuration|documentation|capabilities|limitations)\b", re.I),
     re.compile(r"\b(where|what|which)\b.{0,40}\b(your|frank'?s)\b.{0,50}\b(architecture|implementation|components|system|code|source|documentation|docs|configuration)\b", re.I),
 ]
+
+
+# "Who are you", "what can't you do", "how do you work", "are you working", "how are you implemented":
+# a short question whose only words after "you/your" are about the assistant itself. "How do you
+# purify water?" and "What do you do if a pipe bursts?" use "you" generically and are not about Frank.
+_YOU_Q = re.compile(r"^\W*(what|who|how|are|can|could|do|does|why|where|will|would)\b([^?]{0,25})\b(you|your|yourself)\b([^?]{0,40})\??\W*$", re.I)
+_ABOUT_YOU = set("""work works working do doing are know help there online offline ok okay alright alive implemented built
+made trained called named limits limitation limitations capabilities capability abilities purpose name version model models
+sources source packs pack remember me with yourself can cant can't cannot not so really actually exactly here now today
+reliable accurate sure connected up running updated programmed designed different better trust trusted for good bad smart
+memory learn learning think a an the of be i""".split())
+
+
+def _about_you(q: str) -> bool:
+    m = _YOU_Q.match(q)
+    if not m:
+        return False
+    tail = re.findall(r"[a-z']+", m.group(4).lower())
+    return all(w in _ABOUT_YOU for w in tail)
 
 
 def is_self_question(question: str) -> bool:
@@ -91,7 +109,7 @@ def is_self_question(question: str) -> bool:
     # what they want. Classify each sentence so the follow-up does not hide the
     # self-reference in the opening question.
     parts = [q, *re.split(r"(?<=[.!?])\s+", q)]
-    return any(p.search(part) for part in parts for p in _SELF)
+    return any(p.search(part) for part in parts for p in _SELF) or any(_about_you(part) for part in parts)
 
 
 def describe(pack) -> str:

@@ -150,6 +150,20 @@ class RouterTests(unittest.TestCase):
                   "Is Frank Lloyd Wright's architecture modernist?"):
             self.assertFalse(router.is_self_question(q), q)
 
+    def test_generic_you_questions_are_not_about_frank(self):
+        # "How do you purify water?" was sent to Frank's own manual instead of the library.
+        for q in ("How do you purify water?", "How do you treat a burn?", "What do you do if a pipe bursts?",
+                  "Do you need to boil snow?", "Where do you find water in the desert?",
+                  "Can you tell me how to splint a leg?", "How do you start a fire without matches?",
+                  "What do you know about hypothermia?", "Which car models have the best towing?",
+                  "What should be installed in a smoke detector?", "Why do you bleed a radiator?"):
+            self.assertFalse(router.is_self_question(q), q)
+        for q in ("Who are you?", "What can't you do?", "How do you work?", "Are you working?",
+                  "What are your limitations?", "What can you do?", "How do you work offline?",
+                  "What packs do you have?", "What's installed?", "What have we downloaded?",
+                  "Which models are installed?", "Can I trust you?", "What are your sources?"):
+            self.assertTrue(router.is_self_question(q), q)
+
     def test_bad_reply_means_search_everything(self):
         FakeRouterLLM.reply = "I don't know"
         self.assertIsNone(router.choose("anything", self.packs, "m", self.url))

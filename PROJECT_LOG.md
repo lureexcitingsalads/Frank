@@ -1334,3 +1334,10 @@ The user's Frank kept nagging to download qwen3:8b although they had chosen thei
 
 With the user's 21 GB model on an 8 GB card, the health check said "use a smaller model, download qwen3:4b". Now: 0% on the card → "not using the graphics card at all, update the NVIDIA driver"; partly on the card → says that's expected for a model bigger than the card and names the smaller models already installed (download offered only if there are none). The user also saw RAM fill first and the GPU work only later on the first question: that's the model loading, not a fault.
 
+## 47. "How do you…" questions were answered from Frank's manual (2026-12-30)
+
+User: the first question searched only frank-help, unrelated to the question. Cause: a self-question pattern matched any short question with "you" in it: "How do you purify water?", "What do you do if a pipe bursts?", "Do you need to boil snow?" (7 of 9 everyday probes). Two more patterns caught "Which car models have the best towing?" and "What should be installed in a smoke detector?". Self-question mode searches only the manual, so these got unrelated sources. Long-standing bug, not from today's changes.
+- "you" questions count as about Frank only if every word after "you/your" is about the assistant ("how do you work", "what are your limitations", "can I trust you").
+- The packs/models and installed/downloaded patterns now need "you/we/I/Frank" or a sentence that ends at "installed/downloaded".
+- Regression test with both lists.
+
