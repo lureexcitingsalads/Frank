@@ -1358,3 +1358,10 @@ User asked how to add a PDF as a reputable source, then: "It would be nice to be
 - Security gap found while doing this (pre-existing): the server accepted POSTs from any website open in the browser (a page can send `text/plain` POSTs to localhost), and any Host name (DNS rebinding could read memories). Now: requests at host names other than this PC's own (localhost, PC name, IPs, .local/.lan/.ts.net, plus `allowed_hosts` in settings) get 403; POSTs with a foreign `Origin` or `Sec-Fetch-Site: cross-site` get 403; uploads also need an `X-Frank-Upload` header.
 - Verified live: upload → built → the next question cited it from "your-documents"; forged Origin and rebinding Host both 403; 📎 flow checked in Chromium.
 
+## 51. "Cannot operate on a closed database" mid-question (2026-12-30)
+
+User's console: a question crashed in `Pack.doc_freq` because the pack had been closed under it. A finished build (`_built` → `refresh(force=True)`) closed and reopened *every* pack while another thread was searching; drag-and-drop builds and web saves made this much more frequent.
+- `refresh` reuses every unchanged pack even when forced; only changed, added or removed files are touched.
+- Replaced packs are retired and closed 2 minutes later (a question in flight finishes on the old handle); held packs (being rebuilt or deleted) still close at once, since Windows can't replace an open file. `App.close()` closes everything now (tests, shutdown).
+- `Pack.search/doc_freq/rows_matching` treat a closed pack as empty instead of raising, so the worst case is one pack skipped for one question.
+

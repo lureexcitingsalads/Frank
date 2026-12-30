@@ -167,11 +167,14 @@ class Pack:
         self._df: dict[str, int] = {}
 
     def doc_freq(self, term: str) -> int:
-        """How many chunks contain ``term`` (cached)."""
+        """How many chunks contain ``term`` (cached). 0 if the pack was closed meanwhile."""
         if term not in self._df:
-            self._df[term] = self.conn.execute(
-                "SELECT count(*) FROM chunks WHERE chunks MATCH ?", (_quote(term),)
-            ).fetchone()[0]
+            try:
+                self._df[term] = self.conn.execute(
+                    "SELECT count(*) FROM chunks WHERE chunks MATCH ?", (_quote(term),)
+                ).fetchone()[0]
+            except sqlite3.ProgrammingError:  # closed for a rebuild while a question was searching
+                return 0
         return self._df[term]
 
     def rows_matching(self, term: str, rowids: list[int], columns: str) -> set[int]:
@@ -180,20 +183,26 @@ class Pack:
             return set()
         marks = ",".join("?" * len(rowids))
         q = f"{{{columns}}} : {_quote(term)}"
-        return {r for (r,) in self.conn.execute(
-            f"SELECT rowid FROM chunks WHERE chunks MATCH ? AND rowid IN ({marks})", (q, *rowids))}
+        try:
+            return {r for (r,) in self.conn.execute(
+                f"SELECT rowid FROM chunks WHERE chunks MATCH ? AND rowid IN ({marks})", (q, *rowids))}
+        except sqlite3.ProgrammingError:
+            return set()
 
     def search(self, fts_query: str, k: int = 8) -> list[Hit]:
         # FTS5's hidden rank column is optimized for ORDER BY rank LIMIT.
         # Supplying the BM25 weights through rank MATCH preserves our title/section
         # weighting while allowing FTS5 to stop early instead of sorting every match.
-        rows = self.conn.execute(
-            """SELECT c.title, c.section, c.body, d.source, rank AS s, c.rowid
-                FROM chunks c JOIN docs d ON d.id = c.doc_id
-                WHERE chunks MATCH ? AND rank MATCH 'bm25(3.0,1.5,1.0)'
-                ORDER BY rank LIMIT ?""",
-            (fts_query, k),
-        ).fetchall()
+        try:
+            rows = self.conn.execute(
+                """SELECT c.title, c.section, c.body, d.source, rank AS s, c.rowid
+                    FROM chunks c JOIN docs d ON d.id = c.doc_id
+                    WHERE chunks MATCH ? AND rank MATCH 'bm25(3.0,1.5,1.0)'
+                    ORDER BY rank LIMIT ?""",
+                (fts_query, k),
+            ).fetchall()
+        except sqlite3.ProgrammingError:  # closed for a rebuild or delete: skip it this time
+            return []
         return [Hit(self.name, t, sec, b, src, s, r) for t, sec, b, src, s, r in rows]
 
     def close(self) -> None:

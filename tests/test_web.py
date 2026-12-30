@@ -205,6 +205,29 @@ class KeepPageAddressTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.TestCase):
+    def test_a_finished_build_does_not_close_packs_a_question_is_reading(self):
+        # Reported: "Cannot operate on a closed database" when a build finished mid-question.
+        from kb import packs as packs_mod, retrieve, server
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for name in ("a", "b"):
+                (d / name).mkdir()
+                (d / name / "x.md").write_text(f"# {name}\n\n" + "Water purification by boiling. " * 30, encoding="utf-8")
+                packs_mod.build(str(d / name), str(d / "packs" / f"{name}.kbpack"))
+            app = server.App(d / "packs", "m", "http://127.0.0.1:9/v1")
+            try:
+                in_flight = list(app.packs)                 # a question picked these packs...
+                app._release("b")                           # ...then b is rebuilt
+                app._built("b")
+                hits = retrieve.search(in_flight, "water boiling", k=4)  # must not raise
+                self.assertTrue(any(h.pack == "a" for h in hits))
+                self.assertIn("a", [p.name for p in app.packs])
+                self.assertIs(next(p for p in app.packs if p.name == "a"),
+                              next(p for p in in_flight if p.name == "a"))  # untouched pack kept open
+            finally:
+                for p in app.packs:
+                    p.close()
+
     def test_unchanged_packs_stay_open_when_another_changes(self):
         from kb import packs as packs_mod, server
         with tempfile.TemporaryDirectory() as d:
@@ -222,9 +245,9 @@ class RefreshTests(unittest.TestCase):
                 now = {p.name: p for p in app.packs}
                 self.assertIs(now["a"], first["a"])
                 self.assertIsNot(now["b"], first["b"])
+                first["b"].conn.execute("SELECT count(*) FROM docs").fetchone()  # still open for a question in flight
             finally:
-                for p in app.packs:
-                    p.close()
+                app.close()
 
 
 if __name__ == "__main__":

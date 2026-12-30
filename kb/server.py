@@ -91,6 +91,7 @@ class App:
         # update that hasn't restarted yet); reports must name what actually ran.
         self.loaded_version = updater.current_version().get("sha", "?")
         self.embedder = embed.Embedder(base_url=url)
+        self._retired: list = []  # replaced packs a question may still be reading; closed shortly after
         self.memory = memory_mod.MemoryStore(settings.DATA_ROOT / "frank-memory.sqlite3")
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
@@ -747,6 +748,8 @@ class App:
             return {"title": title, "sections": sections, "source": source, "siblings": siblings,
                     "view": self.zims.view_url(pack_name, pack.meta, source)}
 
+    _retired: list = []
+
     def refresh(self, force: bool = False) -> None:
         """Pick up packs that were added, rebuilt or deleted since the last look."""
         files = sorted(p for p in Path(self.packs_dir).glob("*.kbpack") if p.stem not in self.hold)
@@ -756,20 +759,39 @@ class App:
         with self.lock:
             # Reopen only what changed: the web pack changes with every question that uses the web,
             # and reopening every pack (Wikipedia included) each time would throw away their caches.
+            # A question may still be reading a replaced pack: close it a little later, not now. Packs
+            # being rebuilt or deleted (held) close at once, because Windows can't replace an open file.
             old = {p.path: p for p in self.packs}
-            packs = []
+            packs, retire = [], []
             for f in files:
                 p = old.pop(f, None)
-                if p is not None and not force and self._seen.get(f) == current[f]:
+                if p is not None and self._seen.get(f) == current[f]:
                     packs.append(p)
                     continue
                 if p is not None:
-                    p.close()
+                    retire.append(p)
                 packs.append(retrieve.Pack(f))
             for p in old.values():
-                p.close()
+                (p.close() if p.path.stem in self.hold or p.name in self.hold else retire.append(p))
             self.packs = packs
             self._seen = current
+        if retire:
+            self._retired.extend(retire)
+            def close_later(retire=retire):
+                for p in retire:
+                    p.close()
+                    if p in self._retired:
+                        self._retired.remove(p)
+            timer = threading.Timer(120, close_later)
+            timer.daemon = True
+            timer.start()
+
+    def close(self) -> None:
+        """Close every pack file now, retired ones included (shutdown, tests)."""
+        with self.lock:
+            for p in [*self.packs, *self._retired]:
+                p.close()
+            self._retired.clear()
 
     def _release(self, pack: str) -> None:
         """Close a pack's file so it can be rebuilt or deleted (Windows locks open files)."""
