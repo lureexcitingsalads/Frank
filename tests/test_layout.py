@@ -253,14 +253,16 @@ class ChatLauncherTests(unittest.TestCase):
         exe.parent.mkdir(parents=True)
         src = root / "fake.cs"
         src.write_text(FAKE_OLLAMA_CS)
-        built = subprocess.run([str(csc), "/nologo", f"/out:{exe}", str(src)], capture_output=True, timeout=120)
+        # Other tests' pack builds point TMP/TEMP at folders that are gone by now (store.PackWriter)
+        env = {**os.environ, "TMP": str(root), "TEMP": str(root)}
+        built = subprocess.run([str(csc), "/nologo", f"/out:{exe}", str(src)], capture_output=True, timeout=120, env=env)
         self.assertEqual(built.returncode, 0, built.stdout.decode(errors="replace") + built.stderr.decode(errors="replace"))
         layout.write_chat_launcher(root)
         (root / "answer.txt").write_text("2\r\n")
         out = root / "out.txt"
         with open(root / "answer.txt", "rb") as stdin, open(out, "wb") as stdout:
             subprocess.run(["cmd", "/c", str(root / layout.CHAT_NAME)], stdin=stdin, stdout=stdout,
-                           stderr=subprocess.STDOUT, timeout=60, cwd=root)
+                           stderr=subprocess.STDOUT, timeout=60, cwd=root, env=env)
         text = out.read_text(errors="replace")
         self.assertIn("1. hf.co/x/Qwen3-8B-GGUF:Q4_K_M", text)
         self.assertNotIn("nomic-embed", text)  # the search model isn't a chat model
