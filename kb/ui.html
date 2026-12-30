@@ -451,7 +451,7 @@ async function doAsk(question, opts = {}) {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, packs: selectedPacks(), model: $("#model").value, history: sendHistory,
       deep: opts.deep === true, deep_model: opts.deep ? deepModel : undefined, think: $("#thinkmode").value,
-      library: chat.library !== false, strict: $("#strict").checked,
+      library: chat.library !== false, strict: $("#strict").checked, chat_id: chat.id || undefined,
       followup: opts.followup ?? (follow ? true : undefined),
       auto: $("#autopick").checked, search_mode: searchMode }),
   });
@@ -495,7 +495,14 @@ async function doAsk(question, opts = {}) {
         const nt = document.createElement("div"); nt.className = "routed"; nt.textContent = "⚠ " + data;
         m.insertBefore(nt, bubble);
       }
-      else if (ev === "done") { timing = data && data.timings; doneData = data || {}; }
+      else if (ev === "done") {
+        timing = data && data.timings; doneData = data || {};
+        if (doneData.past_chats && doneData.past_chats.length) {
+          const r = document.createElement("div"); r.className = "routed";
+          r.textContent = "↺ Also drew on your earlier chats: " + doneData.past_chats.join(", ");
+          m.insertBefore(r, bubble);
+        }
+      }
       else if (ev === "loading") {
         bubble.innerHTML = `<span class="thinking">Loading ${esc(data.model)}${data.deep
           ? "… the big model takes a minute or two to load the first time" : "…"}</span>`;

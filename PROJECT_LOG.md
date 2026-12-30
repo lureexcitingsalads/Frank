@@ -1449,3 +1449,14 @@ Why plain Ollama was better: Frank sent a ~40-line rulebook, put 6 loosely match
 - Old behaviour kept as a sidebar option, "🛡️ Sources only on safety topics" (`strict: true`): careful mode, temperature 0.2, 6 passages, the old prompt. Off by default. Self-questions ("what can you do") still use the about-Frank prompt.
 - Tradeoff stated to the user: an 8B can misremember a dose; in model-first mode the library passage sits under the answer to check, but the model isn't forced to follow it.
 - Not measured on the user's PC yet; next, compare the raw 35B with Frank on the same questions again.
+
+## 61. Terminal Frank, cross-referencing chats (2026-12-30)
+
+The user likes the plain model's terminal: "Lets just go for a stylized terminal with a memory, maybe a List recent chats sort of thing ... All chats should cross reference though." Then: "No offline assistant line, no fluff. Its just Frank, and he will be an ASCII owl at the top."
+- `kb/terminal.py`: `serve` now chats in its own window when started in a console (`--page` for the old behaviour; piped/redirected runs stay page-only). The HTTP server runs in a thread; the terminal asks it like the page does, so answers, chats and settings are the same. Server prints go to `Frank data/frank.log` while the chat owns the window.
+- Look: owl + "Frank" + one dim status line; accent `›` prompt; answers start with `◆`; streaming markdown renderer (bold, inline code, ``` blocks a line at a time, headings, bullets with hanging indent, [n] citations in accent, word wrap at ≤100 columns); output is identical however the stream is cut (tested). Spinner with seconds while searching/thinking; "Thought for Ns", /thoughts shows it. Footer: sources (cited ones highlighted), earlier chats used, model, time.
+- Commands with unique-prefix matching; /chats then a bare number opens one; starts a new chat each launch with the last one offered (/resume). Started by auto-reopening the last chat, as the page does, but a capture showed a water question landing in an unrelated sourdough chat.
+- Esc stops an answer in a Windows console (msvcrt); Ctrl+C also works, but in a .bat window Windows then asks "Terminate batch job?" on exit. Not tested on a real Windows console here.
+- Cross-referencing (`chats.context`, both page and terminal): recent chat titles (8), plus up to 3 past exchanges from other chats that share at least 2 of the question's real words (FTS5 BM25 over an in-memory index rebuilt when a chat file changes; at most 2 per chat; clipped to 300/700 chars). Goes in the system prompt as EARLIER CHATS. Local requests only, not on urgent questions. The page shows "↺ Also drew on your earlier chats".
+- Verified: piped sessions and a pseudo-terminal capture (colour) against a fake model; not yet on the user's Windows console (fonts for ◆ • ╭ in old conhost, VT colour mode).
+

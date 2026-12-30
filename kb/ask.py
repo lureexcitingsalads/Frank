@@ -95,7 +95,8 @@ def _reference(hits: list[Hit]) -> str:
 def build_messages(question: str, hits: list[Hit], history: list[dict] | None = None,
                    about: str | None = None, self_question: bool = False, urgent: bool = False,
                    memories: list[dict] | None = None, deep: bool = False,
-                   careful: bool = True, library: bool = True, model_first: bool = False) -> list[dict]:
+                   careful: bool = True, library: bool = True, model_first: bool = False,
+                   past_chats: str = "") -> list[dict]:
     """``model_first`` (Frank's default): the model answers as itself with the passages after the
     question as backup reference. Otherwise library first: ``careful`` = sources only (strict mode on
     safety topics), else OPEN_EVIDENCE (own knowledge allowed, uncited)."""
@@ -104,7 +105,8 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     if model_first and not careful and not self_question:
         system = MODEL_FIRST_PROMPT + ("" if library else f"\n\n{NO_LIBRARY}") \
             + (f"\n\n{DEEP_RULES}" if deep else "") \
-            + (f"\n\n{memory_context}" if memory_context else "")
+            + (f"\n\n{memory_context}" if memory_context else "") \
+            + (f"\n\n{past_chats}" if past_chats else "")
         return [{"role": "system", "content": system}, *(history or []),
                 {"role": "user", "content": question + (_reference(hits) if library else "")}]
     if not library:
@@ -115,7 +117,8 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
         + (f"\n\n{DEEP_RULES}" if deep else "") \
         + (f"\n\n{WEB_RULES}" if any(h.pack == WEB_PACK for h in hits) else "") \
         + (f"\n\nABOUT YOU (current, accurate):\n{about}" if about else "") \
-        + (f"\n\n{memory_context}" if memory_context else "")
+        + (f"\n\n{memory_context}" if memory_context else "") \
+        + (f"\n\n{past_chats}" if past_chats else "")
     if self_question:
         user = (f"This question is about you, Frank. Answer it from ABOUT YOU; the sources below are "
                 f"Frank's manual, cite them only for how-to steps.\n\nSOURCES:\n\n{format_sources(hits)}"

@@ -1,0 +1,860 @@
+"""Frank in the terminal: the window Frank runs in becomes the chat.
+
+Same answers as the page (it asks Frank's own server on this PC), same saved chats, same library,
+and every answer can draw on your other chats. The page keeps running for Setup, the library,
+clickable sources and phones: /web opens it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from datetime import datetime
+
+from . import chats, settings
+
+# -- colours -----------------------------------------------------------------------------------------
+ACCENT, DIM, BOLD, ITALIC, CODE, RED, GREEN = "38;5;173", "2", "1", "3", "36", "31", "32"
+
+
+def enable_colour(stream) -> bool:
+    if os.environ.get("NO_COLOR") or not getattr(stream, "isatty", lambda: False)():
+        return False
+    if os.name != "nt":
+        return True
+    try:  # Windows 10+: switch the console to understand colour codes
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.GetStdHandle(-11)
+        mode = ctypes.c_uint32()
+        return bool(k.GetConsoleMode(h, ctypes.byref(mode)) and k.SetConsoleMode(h, mode.value | 0x0004))
+    except Exception:
+        return False
+
+
+class Out:
+    """Writes to the terminal, with or without colour; one lock so the spinner and the answer don't mix."""
+
+    def __init__(self, stream, colour: bool):
+        self.stream, self.colour, self.lock = stream, colour, threading.RLock()
+
+    def c(self, code: str, text: str) -> str:
+        return f"\x1b[{code}m{text}\x1b[0m" if self.colour and text else text
+
+    def write(self, text: str):
+        with self.lock:
+            try:
+                self.stream.write(text)
+            except UnicodeEncodeError:
+                enc = getattr(self.stream, "encoding", None) or "ascii"
+                self.stream.write(text.encode(enc, "replace").decode(enc))
+            self.stream.flush()
+
+    def line(self, text: str = ""):
+        self.write(text + "\n")
+
+    def width(self) -> int:
+        return max(40, min(shutil.get_terminal_size((100, 30)).columns - 2, 100))
+
+
+# -- streaming markdown ------------------------------------------------------------------------------
+class Renderer:
+    """Turns the model's markdown into styled, word-wrapped terminal text as it streams in.
+    Handles **bold**, `code`, ``` blocks, # headings, - bullets and [1] citations; holds back a
+    marker that might be cut in half between two pieces of the stream."""
+
+    def __init__(self, out: Out, indent: str = "  ", first: str = "", base: str = ""):
+        self.out, self.indent, self.base = out, indent, base
+        self.width = out.width()
+        self.pend = ""
+        self.word: list[tuple[str, str]] = []   # (style, char)
+        self.col = 0
+        self.line_start = True
+        self.bold = self.code = self.fence = self.heading = False
+        self.first = first or indent
+        self.started = False
+        self.hang = ""                           # indent for the wrapped lines of a bullet
+        self.code_line = ""
+
+    def _style(self) -> str:
+        if self.fence or self.code:
+            return CODE
+        parts = []
+        if self.bold or self.heading:
+            parts.append(BOLD)
+        if self.heading:
+            parts.append(ACCENT)
+        return ";".join(parts) or self.base
+
+    def _begin_line(self):
+        if not self.started:
+            self.out.write(self.first)
+            self.started = True
+        else:
+            self.out.write(self.indent)
+        self.col = len(self.indent)
+
+    def _flush_word(self):
+        if not self.word:
+            return
+        if self.col == 0:
+            self._begin_line()
+        w = len(self.word)
+        if self.col + w > self.width and self.col > len(self.indent) + len(self.hang):
+            self.out.write("\n" + self.indent + self.hang)
+            self.col = len(self.indent) + len(self.hang)
+        text, cur = "", None
+        for style, ch in self.word:
+            if style != cur:
+                if cur and self.out.colour:
+                    text += "\x1b[0m"
+                if style and self.out.colour:
+                    text += f"\x1b[{style}m"
+                cur = style
+            text += ch
+        if cur and self.out.colour:
+            text += "\x1b[0m"
+        self.out.write(text)
+        self.col += w
+        self.word = []
+
+    def _newline(self):
+        self._flush_word()
+        if self.col == 0 and not self.started:
+            self._begin_line()
+        self.out.write("\n")
+        self.col = 0
+        self.line_start = True
+        self.heading = False
+        self.hang = ""
+
+    def _code_line_out(self, newline: bool = True):
+        if self.col == 0 and (self.code_line or newline):
+            self._begin_line()
+        self.out.write(self.out.c(CODE, self.code_line) + ("\n" if newline else ""))
+        self.col = 0 if newline else self.col + len(self.code_line)
+        self.code_line = ""
+
+    def feed(self, text: str):
+        self.pend += text
+        self._run(final=False)
+
+    def finish(self):
+        self._run(final=True)
+        self._flush_word()
+        if self.col:
+            self.out.write("\n")
+        self.col = 0
+
+    def _run(self, final: bool):
+        p = self.pend
+        i = 0
+        while i < len(p):
+            rest = p[i:]
+            ch = p[i]
+            if self.fence:
+                if self.line_start and not final and len(rest) < 3 and "```".startswith(rest):
+                    break
+                if self.line_start and rest.startswith("```"):
+                    end = rest.find("\n")
+                    if end < 0 and not final:
+                        break
+                    self.fence = False
+                    i += (end + 1) if end >= 0 else len(rest)
+                    self.line_start = True
+                    continue
+                nl = rest.find("\n")
+                if nl < 0:  # code is printed a whole line at a time
+                    self.code_line += rest
+                    i = len(p)
+                    self.line_start = False
+                    if final:
+                        self._code_line_out(newline=False)
+                    break
+                self.code_line += rest[:nl]
+                self._code_line_out()
+                i += nl + 1
+                self.line_start = True
+                continue
+            if self.line_start:
+                if not final and len(rest) < 4 and any(m.startswith(rest) for m in ("```", "# ", "## ", "### ", "- ", "* ")):
+                    break
+                if rest.startswith("```"):
+                    end = rest.find("\n")
+                    if end < 0 and not final:
+                        break
+                    self._flush_word()
+                    self.fence = True
+                    i += (end + 1) if end >= 0 else len(rest)
+                    continue
+                m = re.match(r"#{1,6} ", rest)
+                if m:
+                    self.heading = True
+                    i += m.end()
+                    self.line_start = False
+                    continue
+                m = re.match(r"([ \t]*)[-*] ", rest)
+                if m:
+                    lead = m.group(1).replace("\t", "  ")
+                    self._flush_word()
+                    if self.col == 0:
+                        self._begin_line()
+                    self.out.write(lead + self.out.c(ACCENT, "•") + " ")
+                    self.col += len(lead) + 2
+                    self.hang = lead + "  "
+                    i += m.end()
+                    self.line_start = False
+                    continue
+                m = re.match(r"([ \t]*)(\d+)\. ", rest)
+                if m:
+                    self.hang = m.group(1) + " " * (len(m.group(2)) + 2)
+            if ch == "\n":
+                self._newline()
+                i += 1
+                continue
+            self.line_start = False
+            if ch == "*":
+                if rest.startswith("**"):
+                    self.bold = not self.bold
+                    i += 2
+                    continue
+                if len(rest) < 2 and not final:
+                    break
+            if ch == "`":
+                if rest.startswith("```"):  # ``` in the middle of a line: show as it is
+                    self.word.extend((self._style(), c) for c in "```")
+                    i += 3
+                    continue
+                if len(rest) < 3 and not final and "```".startswith(rest):
+                    break
+                self.code = not self.code
+                i += 1
+                continue
+            if ch == "[":
+                m = re.match(r"\[(\d{1,3}(?:,\s*\d{1,3})*)\]", rest)
+                if m:
+                    self.word.extend((ACCENT, c) for c in m.group(0))
+                    i += m.end()
+                    continue
+                if not final and re.fullmatch(r"\[[\d,\s]{0,12}", rest):
+                    break
+            if ch == " " and not self.code:
+                self._flush_word()
+                if self.col and self.col < self.width:
+                    self.out.write(" ")
+                    self.col += 1
+                i += 1
+                continue
+            self.word.append((self._style(), ch))
+            i += 1
+        self.pend = p[i:]
+
+
+# -- the chat ----------------------------------------------------------------------------------------
+COMMANDS = [
+    ("new", "", "start a new chat"),
+    ("chats", "", "list recent chats, then type a number to open one"),
+    ("resume", "", "continue your last chat"),
+    ("open", "<n>", "open chat n from the list"),
+    ("rename", "<name>", "rename this chat"),
+    ("delete", "", "delete this chat"),
+    ("library", "", "this chat: answers backed by your library, or the model only"),
+    ("model", "", "choose the model"),
+    ("deep", "", "ask the last question again with the big model, in depth"),
+    ("think", "", "thinking first: always / hard questions only / off"),
+    ("strict", "", "sources only on safety topics (doses, wiring, gas, canning): on / off"),
+    ("sources", "[n]", "the last answer's sources; /sources 2 shows one in full"),
+    ("thoughts", "", "what the model thought before the last answer"),
+    ("remember", "<fact>", "save a fact to Frank's memory"),
+    ("web", "", "open Frank's page (Setup, library, downloads)"),
+    ("startup", "", "when Frank starts: just this chat, or open the page too"),
+    ("clear", "", "clear the screen"),
+    ("help", "", "this list"),
+    ("quit", "", "close Frank"),
+]
+THINK_MODES = {"on": "always", "auto": "hard questions only", "off": "off"}
+
+
+def when(stamp: str) -> str:
+    try:
+        t = datetime.strptime(stamp[:16], "%Y-%m-%d %H:%M")
+    except ValueError:
+        return stamp
+    s = (datetime.now() - t).total_seconds()
+    if s < 3600:
+        return f"{max(1, int(s // 60))} min ago"
+    if s < 86400:
+        return f"{int(s // 3600)} h ago"
+    if s < 2 * 86400:
+        return "yesterday"
+    if s < 7 * 86400:
+        return f"{int(s // 86400)} days ago"
+    return t.strftime("%b %d")
+
+
+class EscWatch:
+    """Esc stops an answer in a Windows console. (Ctrl+C works too, but in a window started from a .bat
+    file Windows then asks "Terminate batch job?" when Frank closes.) Keys typed during an answer are
+    dropped; elsewhere Ctrl+C is the stop key."""
+
+    def __init__(self, interactive: bool):
+        self.on = interactive and os.name == "nt"
+        self.hint = "Esc to stop" if self.on else ("Ctrl+C to stop" if interactive else "")
+
+    def pressed(self) -> bool:
+        if not self.on:
+            return False
+        try:
+            import msvcrt
+            hit = False
+            while msvcrt.kbhit():
+                hit = msvcrt.getwch() == "\x1b" or hit
+            return hit
+        except Exception:
+            return False
+
+
+class Spinner:
+    FRAMES = "◐◓◑◒"
+
+    def __init__(self, out: Out):
+        self.out, self.text, self.started = out, "", 0.0
+        self.hint = ""
+        self.running = False
+        self.thread = None
+
+    def start(self, text: str):
+        self.text, self.started, self.running = text, time.monotonic(), True
+        if not self.out.colour:  # plain output (piped, tests): one line, no animation
+            self.out.line(f"  {text}")
+            return
+        self.thread = threading.Thread(target=self._spin, daemon=True)
+        self.thread.start()
+
+    def set(self, text: str):
+        if text != self.text:
+            self.text = text
+            if not self.out.colour:
+                self.out.line(f"  {text}")
+
+    def _spin(self):
+        n = 0
+        while self.running:
+            secs = int(time.monotonic() - self.started)
+            with self.out.lock:
+                if self.running:
+                    self.out.write("\r\x1b[2K  " + self.out.c(ACCENT, self.FRAMES[n % 4]) + " "
+                                   + self.out.c(DIM, f"{self.text} {secs}s" + (f" · {self.hint}" if self.hint else "")))
+            n += 1
+            time.sleep(0.15)
+
+    def stop(self):
+        if not self.running:
+            return
+        self.running = False
+        if self.thread:
+            self.thread.join(1)
+            self.out.write("\r\x1b[2K")
+
+
+class Terminal:
+    def __init__(self, base_url: str, inp=None, out=None, colour: bool | None = None, page_url: str = ""):
+        self.base = base_url.rstrip("/")
+        self.page = page_url or self.base + "/"
+        self.inp = inp or sys.stdin
+        stream = out or sys.stdout
+        self.out = Out(stream, enable_colour(stream) if colour is None else colour)
+        self.interactive = getattr(self.inp, "isatty", lambda: False)() and self.inp is sys.stdin
+        self.chat = {"id": None, "title": "", "library": True, "messages": []}
+        self.picking: list[dict] = []
+        self.last_hits: list[dict] = []
+        self.last_thoughts = ""
+        self.last_question = ""
+        s = settings.load()
+        self.model = s.get("model") or None
+        self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "on"
+        self.strict = bool(s.get("terminal_strict"))
+
+    # -- talking to Frank's server ------------------------------------------------------------------
+    def _get(self, path: str):
+        with urllib.request.urlopen(self.base + path, timeout=30) as r:
+            return json.loads(r.read())
+
+    # -- output helpers -----------------------------------------------------------------------------
+    def say(self, text: str = "", style: str = ""):
+        self.out.line(("  " + self.out.c(style, text)) if text else "")
+
+    def dim(self, text: str):
+        self.say(text, DIM)
+
+    OWL = ['   ,_,', '  (O,O)', '  (   )', '  -"-"-']
+
+    def banner(self, info: dict):
+        o = self.out
+        if o.colour:
+            o.write("\x1b]0;Frank\x07")  # the window's title
+        status = f"{info.get('model') or 'no model yet'} · {info.get('packs', 0)} packs · / for commands"
+        side = ["", o.c(BOLD, "Frank"), o.c(DIM, status), ""]
+        o.line()
+        for owl, text in zip(self.OWL, side):
+            o.line(o.c(ACCENT, f"{owl:<10}") + text if text else o.c(ACCENT, owl))
+
+    def show_chat(self, last: int = 2):
+        msgs = self.chat["messages"]
+        pairs = [(i, m) for i, m in enumerate(msgs) if m["role"] == "user"]
+        shown = pairs[-last:]
+        hidden = len(pairs) - len(shown)
+        self.out.line()
+        self.say(self.chat["title"] or "New chat", BOLD)
+        if hidden:
+            self.dim(f"… {hidden} earlier question{'s' if hidden != 1 else ''} (the model still sees the latest ones)")
+        for i, m in shown:
+            self.out.line()
+            self.out.line(self.out.c(ACCENT, "› ") + m["content"].split("\n")[0][:200])
+            if i + 1 < len(msgs) and msgs[i + 1]["role"] == "assistant":
+                self.out.line()
+                r = Renderer(self.out, first=self.mark())
+                r.feed(msgs[i + 1]["content"])
+                r.finish()
+                self.last_hits = msgs[i + 1].get("sources") or []
+                self.last_question = m["content"]
+        self.out.line()
+        self.dim("Library on" if self.chat.get("library", True) else "Model only: no library or web in this chat")
+
+    # -- chats --------------------------------------------------------------------------------------
+    def save(self):
+        try:
+            r = chats.save(self.chat)
+            self.chat["id"], self.chat["title"] = r["id"], r["title"]
+        except (ValueError, OSError) as e:
+            self.say(f"Couldn't save this chat: {e}", RED)
+
+    def new_chat(self, quiet: bool = False):
+        self.chat = {"id": None, "title": "", "library": True, "messages": []}
+        self.last_hits, self.last_thoughts, self.last_question = [], "", ""
+        if not quiet:
+            self.out.line()
+            self.dim("New chat. Ask anything.")
+
+    def list_chats(self):
+        items = chats.listing(20)
+        self.out.line()
+        if not items:
+            self.dim("No saved chats yet. Every chat is saved as you go.")
+            return
+        self.say("Recent chats", BOLD)
+        for n, c in enumerate(items, 1):
+            mark = self.out.c(ACCENT, " ●") if c["id"] == self.chat.get("id") else "  "
+            title = (c["title"] if c["library"] else "(model only) " + c["title"])[:52]
+            self.out.line(f"  {self.out.c(DIM, f'{n:>2}')}{mark} {title:<54} {self.out.c(DIM, when(c['updated']))}")
+        self.dim("Type a number to open a chat, or keep asking.")
+        self.picking = items
+
+    def open_chat(self, chat_id: str):
+        c = chats.get(chat_id)
+        if not c:
+            return self.say("That chat is gone.", RED)
+        self.chat = {"id": c["id"], "title": c.get("title", ""), "library": c.get("library", True) is not False,
+                     "messages": c.get("messages", [])}
+        self.last_thoughts = ""
+        self.show_chat()
+
+    def history(self) -> list[dict]:
+        return [{"role": m["role"], "content": m["content"]} for m in self.chat["messages"][-10:]]
+
+    # -- asking -------------------------------------------------------------------------------------
+    def ask(self, question: str, deep: bool = False):
+        body = {"question": question, "history": self.history(), "model": self.model, "deep": deep,
+                "think": self.think, "library": self.chat.get("library", True), "strict": self.strict,
+                "chat_id": self.chat.get("id"), "search_mode": "smart"}
+        spin = Spinner(self.out)
+        spin.start("Searching your library…" if self.chat.get("library", True) else "Asking the model…")
+        text, hits, info, done, thoughts = "", [], {}, {}, ""
+        think_from = None
+        renderer = None
+        failed = stopped = False
+        req = urllib.request.Request(self.base + "/api/ask", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        keys = EscWatch(self.interactive)
+        spin.hint = keys.hint
+        try:
+            with urllib.request.urlopen(req, timeout=900) as resp:
+                event = None
+                for raw in resp:
+                    if keys.pressed():
+                        raise KeyboardInterrupt
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    if line.startswith("event: "):
+                        event = line[7:]
+                        continue
+                    if not line.startswith("data: "):
+                        continue
+                    data = json.loads(line[6:])
+                    if event == "routed":
+                        info = data
+                        if info.get("library_forced"):
+                            spin.stop()
+                            self.say("Emergency question: Frank used your library even though it's off here.", ACCENT)
+                            spin.start("Searching your library…")
+                        spin.set("Thinking…" if info.get("think") else "Writing…")
+                    elif event == "sources":
+                        hits = data
+                    elif event == "loading":
+                        spin.set(f"Loading {data.get('model')} (the first answer after a switch is slow)…")
+                    elif event == "think":
+                        if think_from is None:
+                            think_from = time.monotonic()
+                            spin.set("Thinking…")
+                        thoughts += data
+                    elif event == "notice":
+                        spin.stop()
+                        self.dim(str(data))
+                        spin.start("Writing…")
+                    elif event == "error":
+                        spin.stop()
+                        self.say(str(data), RED)
+                        failed = True
+                    elif event == "token":
+                        if renderer is None:
+                            spin.stop()
+                            if think_from is not None:
+                                self.dim(f"Thought for {max(1, round(time.monotonic() - think_from))}s · /thoughts to read it")
+                            self.out.line()
+                            renderer = Renderer(self.out, first=self.mark())
+                        text += data
+                        renderer.feed(data)
+                    elif event == "done":
+                        done = data
+        except KeyboardInterrupt:
+            stopped = True
+            spin.stop()
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            failed = True
+            spin.stop()
+            self.say(f"Frank's server didn't answer ({e}).", RED)
+        spin.stop()
+        if renderer:
+            renderer.finish()
+        if stopped:
+            self.dim("Stopped.")
+        self.last_hits, self.last_thoughts, self.last_question = hits, thoughts, question
+        if failed or not text:
+            if not failed and not stopped:
+                self.dim("No answer came back.")
+            return
+        self.footer(info, done, hits, text)
+        meta = {"careful": bool(done.get("careful")), "think": bool(done.get("think")),
+                "model": done.get("model") or "", "deep": deep, "library": info.get("library", True) is not False,
+                "thought": int(time.monotonic() - think_from) if think_from else 0}
+        self.chat["messages"] += [{"role": "user", "content": question},
+                                  {"role": "assistant", "content": text + ("\n\n(stopped)" if stopped else ""),
+                                   "sources": hits, "meta": meta}]
+        self.save()
+
+    def mark(self) -> str:
+        """Where an answer starts: a small accent diamond in the margin."""
+        return ("  " + self.out.c(ACCENT, "◆") + " ") if self.out.colour else "  "
+
+    def footer(self, info: dict, done: dict, hits: list[dict], text: str):
+        self.out.line()
+        if hits:
+            cited = {int(n) for group in re.findall(r"\[([\d,\s]{1,20})\]", text) for n in re.findall(r"\d+", group)}
+            parts = []
+            for n, h in enumerate(hits[:8], 1):
+                name = h["title"] + (" (web)" if h.get("web") else "")
+                parts.append(self.out.c(ACCENT if n in cited else DIM, f"[{n}]") + " " + self.out.c(DIM, name[:40]))
+            self.out.line("  " + self.out.c(DIM, "Sources  ") + "   ".join(parts[:4]))
+            if len(parts) > 4:
+                self.out.line("           " + "   ".join(parts[4:]))
+        if done.get("past_chats"):
+            self.dim("Also drew on your earlier chats: " + ", ".join(done["past_chats"]))
+        bits = [done.get("model") or ""]
+        total = (done.get("timings") or {}).get("total")
+        if total:
+            bits.append(f"{total / 1000:.1f}s")
+        if info.get("library") is False:
+            bits.append("model only")
+        elif done.get("careful"):
+            bits.append("sources only (safety topic)")
+        if not done.get("deep"):
+            bits.append("/deep for more")
+        self.dim(" · ".join(b for b in bits if b))
+
+    # -- commands -----------------------------------------------------------------------------------
+    def help(self):
+        self.out.line()
+        self.say("Commands", BOLD)
+        for name, arg, what in COMMANDS:
+            left = f"/{name}" + (f" {arg}" if arg else "")
+            self.out.line(f"  {self.out.c(ACCENT, f'{left:<18}')} {what}")
+        self.dim('Paste several lines at once, or start and end a long message with """ on its own line.')
+
+    def command(self, line: str) -> bool:
+        """Run a / command. Returns False to quit."""
+        name, _, arg = line[1:].strip().partition(" ")
+        arg = arg.strip()
+        if not name:
+            self.help()
+            return True
+        matches = [c[0] for c in COMMANDS if c[0].startswith(name.lower())] + (["quit"] if name in ("bye", "exit", "q") else [])
+        if len(matches) != 1:
+            self.say(f"No command /{name}." if not matches else
+                     "Which one? " + ", ".join("/" + m for m in matches), RED if not matches else "")
+            if not matches:
+                self.help()
+            return True
+        cmd = matches[0]
+        if cmd == "quit":
+            return False
+        if cmd == "help":
+            self.help()
+        elif cmd == "new":
+            self.new_chat()
+        elif cmd == "chats":
+            self.list_chats()
+        elif cmd == "resume":
+            last = [c for c in chats.listing(2) if c["id"] != self.chat.get("id")]
+            if last:
+                self.open_chat(last[0]["id"])
+            else:
+                self.dim("No earlier chat to continue.")
+        elif cmd == "open":
+            if not self.picking:
+                self.picking = chats.listing(20)
+            if arg.isdigit() and 1 <= int(arg) <= len(self.picking):
+                self.open_chat(self.picking[int(arg) - 1]["id"])
+            else:
+                self.list_chats()
+        elif cmd == "rename":
+            if not self.chat["messages"]:
+                self.dim("Ask something first; then the chat can be renamed.")
+            elif not arg:
+                self.dim("Type the new name after it, like: /rename Water filter build")
+            else:
+                self.chat["title"] = " ".join(arg.split())[:80]
+                self.save()
+                self.dim(f"Renamed to “{self.chat['title']}”.")
+        elif cmd == "delete":
+            if not self.chat.get("id"):
+                self.new_chat()
+            else:
+                if self.confirm(f"Delete “{self.chat['title']}”? (y/n) "):
+                    chats.delete(self.chat["id"])
+                    self.dim("Deleted.")
+                    self.new_chat()
+        elif cmd == "library":
+            self.chat["library"] = not self.chat.get("library", True)
+            if self.chat.get("id"):
+                self.save()
+            self.dim("Library on: answers are backed by your library and the web." if self.chat["library"] else
+                     "Model only for this chat: no library or web, like plain Ollama. Emergencies still use the library.")
+        elif cmd == "model":
+            self.pick_model(arg)
+        elif cmd == "deep":
+            if not self.last_question:
+                self.dim("Ask something first.")
+            else:
+                self.out.line(self.out.c(ACCENT, "› ") + self.out.c(DIM, "(in depth) ") + self.last_question[:200])
+                self.ask(self.last_question, deep=True)
+        elif cmd == "think":
+            order = ["on", "auto", "off"]
+            self.think = arg if arg in order else order[(order.index(self.think) + 1) % 3]
+            settings.update(terminal_think=self.think)
+            self.dim(f"Thinking first: {THINK_MODES[self.think]}.")
+        elif cmd == "strict":
+            self.strict = not self.strict
+            settings.update(terminal_strict=self.strict)
+            self.dim("Safety topics: answers stick to your sources." if self.strict else
+                     "The model answers freely on every topic; your library backs it up.")
+        elif cmd == "sources":
+            self.show_sources(arg)
+        elif cmd == "thoughts":
+            if self.last_thoughts:
+                self.out.line()
+                r = Renderer(self.out, base=DIM)
+                r.feed(self.last_thoughts.strip())
+                r.finish()
+            else:
+                self.dim("The last answer came without visible thinking.")
+        elif cmd == "remember":
+            self.remember(arg)
+        elif cmd == "startup":
+            on = not settings.load().get("open_page_on_start")
+            settings.update(open_page_on_start=on)
+            self.dim("Frank will open the page in your browser too when it starts." if on else
+                     "Frank starts here only. /web opens the page whenever you want it.")
+        elif cmd == "web":
+            webbrowser.open(self.page)
+            self.dim(f"Opened {self.page}")
+        elif cmd == "clear":
+            self.out.write("\x1b[2J\x1b[H" if self.out.colour else "\n" * 3)
+        return True
+
+    def confirm(self, prompt: str) -> bool:
+        try:
+            self.out.write("  " + prompt)
+            return self.readline().strip().lower() in ("y", "yes")
+        except EOFError:
+            return False
+
+    def pick_model(self, arg: str):
+        try:
+            d = self._get("/api/models")
+        except (urllib.error.URLError, OSError, ValueError):
+            return self.say("Couldn't reach the model server.", RED)
+        names = [m for m in d.get("models", []) if "embed" not in m]
+        if not names:
+            return self.dim("No models installed yet. /web → Setup to download one.")
+        current = self.model or d.get("default")
+        if not arg:
+            self.out.line()
+            self.say("Models", BOLD)
+            for n, m in enumerate(names, 1):
+                mark = self.out.c(ACCENT, "●") if m == current else " "
+                deep = self.out.c(DIM, "  (used by /deep)") if m == d.get("deep") else ""
+                self.out.line(f"  {self.out.c(DIM, f'{n:>2}')} {mark} {m}{deep}")
+            self.out.write("  Number (Enter keeps the current one): ")
+            try:
+                arg = self.readline().strip()
+            except EOFError:
+                return
+        if not arg:
+            return
+        pick = names[int(arg) - 1] if arg.isdigit() and 1 <= int(arg) <= len(names) else (arg if arg in names else None)
+        if not pick:
+            return self.say("No such model.", RED)
+        try:
+            r = self._post_json("/api/setup", {"action": "set_model", "model": pick})
+            if r.get("error"):
+                return self.say(r["error"], RED)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return self.say(f"Couldn't switch: {e}", RED)
+        self.model = pick
+        self.dim(f"Model: {pick}. The first answer loads it, which can take a minute for a big one.")
+
+    def _post_json(self, path: str, body: dict) -> dict:
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read() or b"{}")
+
+    def show_sources(self, arg: str):
+        if not self.last_hits:
+            return self.dim("The last answer had no sources.")
+        if arg.isdigit() and 1 <= int(arg) <= len(self.last_hits):
+            h = self.last_hits[int(arg) - 1]
+            self.out.line()
+            self.say(f"[{arg}] {h['title']}" + (f" › {h['section']}" if h.get("section") else ""), BOLD)
+            self.dim(("Web page, unreviewed: " if h.get("web") else f"Pack: {h['pack']}") +
+                     (f" · {h['source']}" if h.get("source") else ""))
+            self.out.line()
+            r = Renderer(self.out)
+            r.feed(h.get("body", ""))
+            r.finish()
+            link = self.page.rstrip("/") + (h.get("view") or h.get("read") or "")
+            self.dim(f"Whole article: {link}")
+            return
+        self.out.line()
+        for n, h in enumerate(self.last_hits, 1):
+            where = "web, unreviewed" if h.get("web") else h["pack"]
+            self.out.line(f"  {self.out.c(ACCENT, f'[{n}]')} {h['title']}" + self.out.c(DIM, f"  · {where}"))
+        self.dim("/sources <n> shows one in full.")
+
+    def remember(self, fact: str):
+        if not fact:
+            return self.dim("Type the fact after it, like: /remember My well is 40 m deep")
+        r = self._post_json("/api/memory", {"action": "add", "content": fact, "provenance": "user_stated"})
+        self.dim("Remembered. Frank uses it when it's relevant (see Memory on the page)." if r.get("ok")
+                 else f"Couldn't save it: {r.get('error', 'unknown error')}")
+
+    # -- input --------------------------------------------------------------------------------------
+    def readline(self) -> str:
+        if self.interactive:
+            return input()
+        line = self.inp.readline()
+        if not line:
+            raise EOFError
+        if not self.interactive:
+            self.out.write(line if line.endswith("\n") else line + "\n")
+        return line.rstrip("\r\n")
+
+    def _pending(self) -> bool:
+        """More pasted lines waiting? Then they belong to the same message."""
+        if not self.interactive:
+            return False
+        try:
+            if os.name == "nt":
+                import msvcrt
+                time.sleep(0.03)
+                return msvcrt.kbhit()
+            import select
+            return bool(select.select([sys.stdin], [], [], 0.03)[0])
+        except Exception:
+            return False
+
+    def read_message(self) -> str:
+        self.out.write("\n" + self.out.c(ACCENT + ";" + BOLD, "› "))
+        first = self.readline()
+        if first.strip() == '"""':
+            lines = []
+            while True:
+                self.out.write(self.out.c(DIM, "… "))
+                nxt = self.readline()
+                if nxt.strip() == '"""':
+                    break
+                lines.append(nxt)
+            return "\n".join(lines).strip()
+        lines = [first]
+        while self._pending():
+            lines.append(self.readline())
+        return "\n".join(lines).strip()
+
+    # -- main loop ----------------------------------------------------------------------------------
+    def run(self, info: dict | None = None):
+        self.banner(info or {})
+        recent = chats.listing(1)
+        if recent:
+            self.out.line()
+            title = recent[0]["title"] if len(recent[0]["title"]) <= 40 else recent[0]["title"][:39] + "…"
+            self.dim(f"Last chat: “{title}” · {when(recent[0]['updated'])} · /resume")
+        interrupts = 0
+        while True:
+            try:
+                line = self.read_message()
+                interrupts = 0
+            except EOFError:
+                break
+            except KeyboardInterrupt:
+                interrupts += 1
+                if interrupts > 1:
+                    break
+                self.out.line()
+                self.dim("Press Ctrl+C again, or type /quit, to close Frank.")
+                continue
+            if not line:
+                continue
+            if self.picking and line.isdigit():
+                n = int(line)
+                if 1 <= n <= len(self.picking):
+                    self.open_chat(self.picking[n - 1]["id"])
+                    self.picking = []
+                    continue
+            self.picking = [] if not line.startswith("/") else self.picking
+            if line.startswith("/") and not line.startswith("//"):
+                if not self.command(line):
+                    break
+                continue
+            self.ask(line.lstrip("/") if line.startswith("//") else line)
+        self.out.line()
+        self.dim("Bye. Your chats are saved.")

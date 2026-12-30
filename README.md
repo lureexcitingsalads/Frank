@@ -117,6 +117,17 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   an answer is saved in the **Saved from the web** pack, so it's still there offline. Keep a page
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
+- **Frank's window is the chat**: start Frank and type in its window, like a command line: an owl,
+  the model, and answers with colour, bullets and [1] citations. Every chat is saved as you go.
+  Type `/` for the commands: `/new`, `/chats` (then a number to open one), `/resume` (the last
+  chat), `/library` (on, or model only), `/model`, `/deep`, `/think`, `/sources`, `/thoughts`,
+  `/remember`, `/web` (opens the page for Setup and the library), `/quit`. **Esc** stops an answer.
+  Paste several lines at once, or wrap a long message in `"""` lines. The page keeps running for
+  Setup, the library, clickable sources and phones; it opens by itself only when something needs
+  setting up (`/startup` to always open it). Messages Frank used to print go to `Frank data\frank.log`.
+- **Chats cross-reference**: each answer can draw on your other saved chats. Frank tells the model
+  your recent chat titles, plus the past exchanges that share real words with your question, and
+  says under the answer which chats it used. PC only; phones never get them.
 - **Chats**: **＋ New chat** at the top of the sidebar; past chats are listed under it, named after
   their first question (✎ rename, 🗑 delete). They're saved on the drive in `Frank data\chats`, so
   they travel with it, and like Memory only the PC running Frank can see them (phones keep one

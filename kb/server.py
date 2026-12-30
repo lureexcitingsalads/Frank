@@ -1842,12 +1842,20 @@ def make_handler(app: App, password: str | None = None):
                     research.add(question, "no sources found")
                 # Memories stay on this PC; otherwise a phone could ask "what do you remember?"
                 memories = app.memory.relevant(question) if self._local() else []
+                # Cross-referencing: the user's other saved chats, also PC only (chats are personal).
+                past, info["past_chats"] = "", []
+                if self._local() and req.get("past_chats") is not False and not info.get("urgent"):
+                    chat_id = req.get("chat_id") if isinstance(req.get("chat_id"), str) else None
+                    try:
+                        past, info["past_chats"] = chats.context(question, exclude=chat_id)
+                    except Exception:  # a broken chat file never stops an answer
+                        past = ""
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
                                                   memories=memories, deep=deep, careful=careful, library=library,
-                                                  model_first=not careful)
+                                                  model_first=not careful, past_chats=past)
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
                 answer_parts = []
@@ -1878,7 +1886,8 @@ def make_handler(app: App, password: str | None = None):
                     stream(smaller)
                 timings.pop("thinking_from", None)
                 timings["total"] = ms()
-                send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful})
+                send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful,
+                              "past_chats": info.get("past_chats", [])})
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)
@@ -1895,7 +1904,8 @@ def make_handler(app: App, password: str | None = None):
 
 
 def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: str | None = None,
-          model: str = llm.DEFAULT_MODEL, url: str = llm.DEFAULT_URL, open_browser: bool = True):
+          model: str = llm.DEFAULT_MODEL, url: str = llm.DEFAULT_URL, open_browser: bool = True,
+          terminal: bool = False):
     # Listen on the network by default; other devices are still refused until
     # phone access is turned on (a password set in Setup). The PC never needs it.
     host = host or "0.0.0.0"
@@ -1907,6 +1917,8 @@ def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: 
         raise SystemExit(f"Port {port} is busy. Is Frank already running? Close the other Frank window, "
                          f"or open http://localhost:{port}/ in your browser.")
     link = f"http://localhost:{port}/"
+    if terminal:
+        return _serve_terminal(app, httpd, port, link, open_browser)
     print(f"Frank is running at {link}  ({len(app.packs)} packs)")
     print("  Keep this window open while you use Frank (and while packs build). Close it to stop.")
     if host != "127.0.0.1":
@@ -1924,3 +1936,56 @@ def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: 
         pass
     finally:
         httpd.server_close()
+
+
+class _LogFile:
+    """While the terminal chat owns the window, Frank's other messages go to "Frank data/frank.log"."""
+
+    def __init__(self, path: Path):
+        self.lock = threading.Lock()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.f = open(path, "w", encoding="utf-8", errors="replace")
+        except OSError:
+            self.f = None
+
+    def write(self, text):
+        with self.lock:
+            if self.f:
+                self.f.write(text)
+                self.f.flush()
+        return len(text)
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+
+def _serve_terminal(app: "App", httpd, port: int, link: str, open_browser: bool):
+    """The window Frank runs in becomes a chat (kb/terminal.py); the page keeps being served."""
+    from . import terminal
+    real_out = sys.stdout
+    threading.Thread(target=httpd.serve_forever, daemon=True, name="frank-http").start()
+    installed = ollama_api.models(app.url)
+    answer_models = [m for m in installed or [] if "embed" not in m["name"]]
+    # The page is where Frank is set up: open it when something's missing, or if the user asked to.
+    needs_setup = not app.packs or not answer_models
+    if open_browser and (needs_setup or settings.load().get("open_page_on_start")):
+        threading.Timer(0.8, lambda: webbrowser.open(link)).start()
+    log = _LogFile(settings.DATA_DIR / "frank.log")
+    sys.stdout = sys.stderr = log
+    try:
+        t = terminal.Terminal(f"http://127.0.0.1:{port}", out=real_out, page_url=link)
+        if needs_setup:
+            t.out.line()
+            t.say("Frank needs setting up" + (": no model server found" if installed is None else
+                  ": no model yet" if not answer_models else ": no library packs yet")
+                  + f". The page opened in your browser ({link}).", terminal.ACCENT)
+        t.run({"model": app.model, "packs": len(app.packs)})
+    finally:
+        sys.stdout, sys.stderr = real_out, sys.__stderr__
+        httpd.shutdown()
+        httpd.server_close()
+

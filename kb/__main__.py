@@ -206,8 +206,10 @@ def cmd_serve(args):
     from . import server
 
     host = "127.0.0.1" if args.local_only else args.host
+    # In a terminal window Frank's window is the chat; run any other way (or with --page) it only serves the page.
+    terminal = args.terminal or (not args.page and sys.stdin.isatty() and sys.stdout.isatty())
     server.serve(_packs_dir(args), host=host, port=args.port, password=args.password, model=args.model,
-                 url=args.url, open_browser=not args.no_browser)
+                 url=args.url, open_browser=not args.no_browser, terminal=terminal)
 
 
 def main(argv=None):
@@ -279,6 +281,8 @@ def main(argv=None):
     p.add_argument("--model", default=llm.DEFAULT_MODEL)
     p.add_argument("--url", default=llm.DEFAULT_URL, help="OpenAI-compatible base URL")
     p.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
+    p.add_argument("--page", action="store_true", help="just serve the page; the window shows Frank's messages")
+    p.add_argument("--terminal", action="store_true", help="chat in this window (the default in a terminal)")
     p.add_argument("--password", help="phone-access password (normally set in the app under Setup)")
     p.set_defaults(func=cmd_serve)
 

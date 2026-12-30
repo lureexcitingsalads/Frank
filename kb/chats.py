@@ -11,6 +11,8 @@ import json
 import os
 import re
 import secrets
+import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -109,3 +111,109 @@ def listing(limit: int = 200) -> list[dict]:
                     "library": c.get("library", True) is not False})
     out.sort(key=lambda c: (c["updated"], c["id"] or ""), reverse=True)
     return out[:limit]
+
+
+# -- cross-referencing: every answer can draw on the user's other chats ------------------------------
+# A small in-memory full-text index of all saved exchanges, rebuilt when a chat file changes. Chats
+# are personal, so the server only uses this for questions asked on the PC itself.
+
+_index = {"sig": None, "db": None}
+_index_lock = threading.Lock()
+CONTEXT_EXCHANGES = 3        # past exchanges put beside a question
+RECENT_TITLES = 8            # recent chat titles the model is told about
+_WORD = re.compile(r"[^\W_]+", re.U)
+
+
+def _exchanges(chat: dict):
+    """(question, answer) pairs of a saved chat, in order."""
+    msgs = chat.get("messages") or []
+    for i, m in enumerate(msgs):
+        if m.get("role") == "user":
+            nxt = msgs[i + 1] if i + 1 < len(msgs) and msgs[i + 1].get("role") == "assistant" else {}
+            yield m.get("content", ""), nxt.get("content", "")
+
+
+def _db():
+    files = sorted(_dir().glob("*.json")) if _dir().exists() else []
+    sig = tuple((f.name, f.stat().st_mtime_ns) for f in files)
+    if _index["sig"] == sig and _index["db"] is not None:
+        return _index["db"]
+    db = sqlite3.connect(":memory:", check_same_thread=False)
+    db.execute("CREATE VIRTUAL TABLE ex USING fts5(q, a, chat UNINDEXED, title UNINDEXED, "
+               "updated UNINDEXED, n UNINDEXED, tokenize='unicode61 remove_diacritics 2')")
+    for f in files:
+        try:
+            c = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for n, (q, a) in enumerate(_exchanges(c)):
+            db.execute("INSERT INTO ex VALUES (?,?,?,?,?,?)",
+                       (q[:4000], a[:8000], c.get("id"), c.get("title", ""), c.get("updated", ""), n))
+    db.commit()
+    if _index["db"] is not None:
+        _index["db"].close()
+    _index.update(sig=sig, db=db)
+    return db
+
+
+def _terms(text: str) -> list[str]:
+    from .retrieve import STOPWORDS
+    out = []
+    for w in _WORD.findall(text.lower()):
+        if len(w) > 2 and w not in STOPWORDS and w not in out:
+            out.append(w)
+    return out[:24]
+
+
+def search(question: str, exclude: str | None = None, limit: int = CONTEXT_EXCHANGES) -> list[dict]:
+    """Past exchanges from other chats that share real words with the question, best first.
+    An exchange needs two of the question's words (one if the question has only one), so a chat
+    that merely shares a common word doesn't come along."""
+    terms = _terms(question)
+    if not terms:
+        return []
+    need = min(2, len(terms))
+    match = " OR ".join('"' + t.replace('"', "") + '"' for t in terms)
+    with _index_lock:
+        try:
+            rows = _db().execute("SELECT q, a, chat, title, updated, n, bm25(ex, 2.0, 1.0) FROM ex "
+                                 "WHERE ex MATCH ? ORDER BY bm25(ex, 2.0, 1.0) LIMIT 60", (match,)).fetchall()
+        except sqlite3.Error:
+            return []
+    out, per_chat = [], {}
+    for q, a, chat, title, updated, n, _score in rows:
+        if chat == exclude or per_chat.get(chat, 0) >= 2:
+            continue
+        words = set(_WORD.findall((q + " " + a).lower()))
+        if sum(1 for t in terms if t in words) < need:
+            continue
+        per_chat[chat] = per_chat.get(chat, 0) + 1
+        out.append({"chat": chat, "title": title, "updated": updated, "question": q, "answer": a})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _clip(text: str, n: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + " …"
+
+
+def context(question: str, exclude: str | None = None) -> tuple[str, list[str]]:
+    """Text for the model about the user's other chats, and the titles of chats it quotes from."""
+    others = [c for c in listing(RECENT_TITLES + 1) if c["id"] != exclude][:RECENT_TITLES]
+    if not others:
+        return "", []
+    found = search(question, exclude)
+    lines = ["EARLIER CHATS: the user's own past conversations with you, saved on this PC. Use them when "
+             "they help (the user may refer to them), say which chat you mean, and don't bring them up "
+             "when they're unrelated.",
+             "Recent chats: " + "; ".join(f'"{c["title"]}" ({c["updated"][:10]})' for c in others)]
+    for f in found:
+        lines.append(f'From "{f["title"]}" ({f["updated"][:10]}):\n  User: {_clip(f["question"], 300)}\n'
+                     f'  You: {_clip(f["answer"], 700)}')
+    titles = []
+    for f in found:
+        if f["title"] not in titles:
+            titles.append(f["title"])
+    return "\n".join(lines), titles
