@@ -136,17 +136,19 @@ class LauncherTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "runs Frank.bat: Windows only")
 class FrankBatTidyTests(unittest.TestCase):
-    """Runs the real launcher on a fake drive. Python and Ollama are empty stand-ins, so Frank itself
-    doesn't start; only the folder moves are checked."""
+    """Runs the real launcher on a fake drive. Python and Ollama are stand-ins, so Frank itself
+    doesn't start; the folder moves and the launcher's path handling are checked."""
 
     def drive(self):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
         (root / "Frank").mkdir()
         shutil.copy(REPO / "Frank.bat", root / "Frank" / "Frank.bat")
+        # Stand-ins that run and exit at once (an empty .exe makes Windows show a dialog and wait).
+        stand_in = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "where.exe"
         for exe in ("python/python.exe", "ollama/ollama.exe"):
             (root / "runtime" / exe).parent.mkdir(parents=True, exist_ok=True)
-            (root / "runtime" / exe).write_bytes(b"")
+            shutil.copy(stand_in, root / "runtime" / exe)
         (root / "Start Frank.bat").write_bytes(layout.launcher_text(0).encode("ascii"))
         return root
 
