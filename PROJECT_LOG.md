@@ -1449,4 +1449,3 @@ Why plain Ollama was better: Frank sent a ~40-line rulebook, put 6 loosely match
 - Old behaviour kept as a sidebar option, "🛡️ Sources only on safety topics" (`strict: true`): careful mode, temperature 0.2, 6 passages, the old prompt. Off by default. Self-questions ("what can you do") still use the about-Frank prompt.
 - Tradeoff stated to the user: an 8B can misremember a dose; in model-first mode the library passage sits under the answer to check, but the model isn't forced to follow it.
 - Not measured on the user's PC yet; next, compare the raw 35B with Frank on the same questions again.
-\n
