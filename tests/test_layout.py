@@ -179,9 +179,11 @@ class FrankBatTidyTests(unittest.TestCase):
         # Past the tidy-up too: finding Python/Ollama in Program\runtime and trying to start them
         # (they're empty stand-ins, so starting fails; the launcher must still finish, not hang).
         root = self.drive()
-        out = self.run_launcher(root, tidy_only=False)
+        with patch.dict(os.environ, {"FRANK_TRACE": "1"}):  # print each line as it runs, for the failure message
+            out = self.run_launcher(root, tidy_only=False)
         self.assertTrue((root / "Program" / "Frank" / "Frank.bat").exists(), out)
-        self.assertIn("Program", out)
+        self.assertIn("Starting the model server from this drive", out, out[-6000:])
+        self.assertIn("-m kb serve", out, out[-6000:])
 
     def test_nothing_moves_if_the_program_folder_is_in_use(self):
         root = self.drive()

@@ -1,4 +1,5 @@
 @echo off
+if defined FRANK_TRACE echo on
 title Frank
 rem ======================================================================
 rem  Start Frank. Double-click this (or "Start Frank" one folder up).
