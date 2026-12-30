@@ -1486,3 +1486,19 @@ First session on the user's own PC. The main model was the 8B (not the 35B guess
 - **The 8B's template (this PC only, not in the repo):** the model was re-created under the same name with Qwen3's template and sampling settings; same 5 GB file. Thinking now switches on and off properly. Downloading that model again would undo it; the retry fix covers that case.
 - Ollama 0.40 keeps models it creates only in `models\manifests-v2`; `ollama_api.drive_models` reads both folders.
 - Running the tests on this PC: set `KB_DATA_ROOT` to an empty folder first, or older tests read the user's settings and documents, and one saves a web page into their library.
+
+## 65. Speed measured on the real PC (2026-12-30)
+
+Four everyday questions (boiling water at 1500 m, a drill battery that won't charge, MOSFET vs relay, a photo-renaming script) through Frank with the real packs, one run each, web search off, extra search words on (the user's setting). Median seconds:
+
+| Model | Thinking | First word | Whole answer |
+|---|---|---|---|
+| 8B | off | 12 | 21 |
+| 8B | on | 26 | 39 |
+| 35B | on | 64 | 83 (one took 154) |
+| 35B | off | 11 and 27 | 32 and 33 (only two valid runs) |
+
+- **The 35B failed to fit in two of eight questions** (`std::bad_alloc`, both with thinking off) and Frank answered with the 8B; that also cost a reload (about 23 s) on each following question. Windows' commit limit is 33.9 GB (32 GB RAM plus a page file of about 2 GB) and 0.5 GB was free with the 35B loaded.
+- **Library search takes 4-20 s**, most of the wait before the first word on the 8B without thinking. Measured alone: 3 s for the question's own words, 7 s with the 8 extra search words (`query_expansion`). English Wikipedia and Wikisource take nearly all of it. The rest of the time inside Frank isn't explained yet.
+- Quality, only four questions: on the water question the 8B without thinking said 3 minutes while quoting the rule that means 1; with thinking, and on the 35B, 1 minute. None of the scripts were run.
+- Conclusion: 8B as main model with `/deep` on the 35B, which is already how the user's settings work out.
