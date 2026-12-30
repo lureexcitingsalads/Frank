@@ -1351,3 +1351,10 @@ The user's health check: "Install readers for ZIM files, PDFs and scans" failed 
 
 `std::bad_alloc` from llama-server ("error while running the model") is the same out-of-memory problem as a failed load, worded differently; it wasn't recognised, so no fallback to the smaller model. Added to `_NO_MEMORY`. Likely trigger on the user's PC: the 20 GB model plus a build or OCR job and Windows in 32 GB RAM.
 
+## 50. Drop a document on the chat; other websites can't drive Frank (2026-12-30)
+
+User asked how to add a PDF as a reputable source, then: "It would be nice to be able to drag it into the chat window."
+- Drag files onto the window (overlay "Drop to add to your library") or click 📎. `POST /api/upload?name=` takes the raw file (no multipart parsing; `cgi` is gone in Python 3.13), up to 300 MB, PDF/Markdown/text/HTML only, name cleaned, never overwrites (`name (2).pdf`), written via `.part` then renamed. Saved in `packs-src/Your documents` (pack.json: "your-documents", title "Your documents") and that pack is (re)built automatically; if it is being built at that moment, it is built again afterwards.
+- Security gap found while doing this (pre-existing): the server accepted POSTs from any website open in the browser (a page can send `text/plain` POSTs to localhost), and any Host name (DNS rebinding could read memories). Now: requests at host names other than this PC's own (localhost, PC name, IPs, .local/.lan/.ts.net, plus `allowed_hosts` in settings) get 403; POSTs with a foreign `Origin` or `Sec-Fetch-Site: cross-site` get 403; uploads also need an `X-Frank-Upload` header.
+- Verified live: upload → built → the next question cited it from "your-documents"; forged Origin and rebinding Host both 403; 📎 flow checked in Chromium.
+

@@ -69,6 +69,13 @@ form { border-top: 1px solid var(--line); padding: 14px clamp(16px, 5vw, 64px); 
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 8px 14px; }
 .box:focus-within { border-color: var(--accent); }
 textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; max-height: 200px; padding: 6px 0; }
+#attach { border: 0; background: none; font-size: 20px; cursor: pointer; padding: 4px 6px; color: var(--muted); }
+#attach:hover { color: var(--text); }
+#dropzone { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.45); color: #fff; font: 600 22px system-ui, sans-serif; pointer-events: none; }
+#dropzone.on { display: flex; }
+#dropzone div { border: 3px dashed #fff; border-radius: 16px; padding: 40px 60px; text-align: center; }
+#dropzone small { display: block; font-weight: 400; font-size: 15px; margin-top: 8px; }
 #send { border: 0; background: var(--accent); color: #fff; border-radius: 10px; padding: 8px 16px; cursor: pointer; font-weight: 600; }
 #send:disabled { opacity: .5; cursor: default; }
 
@@ -193,11 +200,14 @@ a.btn.primary { color: #fff; }
   <div id="libview" hidden></div>
   <form id="f">
     <div class="box">
+      <button id="attach" type="button" title="Add a document to your library (PDF, Markdown, text, HTML). You can also drag files onto the window.">📎</button>
+      <input id="attachInput" type="file" hidden multiple accept=".pdf,.md,.markdown,.txt,.rst,.html,.htm">
       <textarea id="q" rows="1" placeholder="Ask a question…" title="Enter to send, Shift+Enter for a new line"></textarea>
       <button id="send" type="submit">Send</button>
     </div>
   </form>
 </main>
+<div id="dropzone"><div>📄 Drop to add to your library<small>PDF, Markdown, text or HTML. Frank builds it into “Your documents”.</small></div></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -1324,6 +1334,38 @@ if (new URLSearchParams(location.search).get("paired")) {
       : "tap <b>⋮</b> (Chrome menu) → <b>Add to Home screen</b>"}${window.matchMedia("(display-mode: standalone)").matches ? "" : ""}.</p>
     <p class="hint">Works anywhere while Tailscale is on, as long as the PC is on with Frank running.</p>`);
 }
+// -- adding documents: drag onto the window, or 📎 --------------------------------------
+const DOC_EXT = /\.(pdf|md|markdown|txt|rst|html?)$/i;
+async function uploadDocs(files) {
+  for (const f of files) {
+    if (!DOC_EXT.test(f.name)) { toast(`${f.name}: Frank can add PDF, Markdown, text and HTML files`); continue; }
+    const note = addMsg("bot", `<span class="thinking">Adding ${esc(f.name)}…</span>`).querySelector(".bubble");
+    try {
+      const r = await fetch(`/api/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f,
+        headers: { "X-Frank-Upload": "1", "Content-Type": "application/octet-stream" } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { note.innerHTML = `<div class="error">Couldn't add ${esc(f.name)}: ${esc(d.error || r.statusText)}</div>`; continue; }
+      note.innerHTML = `📄 Added <b>${esc(d.file)}</b> to <b>${esc(d.folder)}</b>, part of your trusted library. `
+        + (d.queued ? `Building it now; you can ask about it once the build finishes (progress in <a href="#" data-open="library">📚 Library</a>).`
+                    : `It will be included in the next build of that pack.`)
+        + (d.scanned ? ` If it's a scanned PDF (photos of pages), install the readers first: see the health check.` : "");
+    } catch (err) { note.innerHTML = `<div class="error">Couldn't add ${esc(f.name)}: ${esc(String(err))}</div>`; }
+  }
+  pollLibrary();
+}
+$("#attach").onclick = () => $("#attachInput").click();
+$("#attachInput").onchange = e => { uploadDocs([...e.target.files]); e.target.value = ""; };
+let dragDepth = 0;
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+window.addEventListener("dragenter", e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $("#dropzone").classList.add("on"); });
+window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", e => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $("#dropzone").classList.remove("on"); } });
+window.addEventListener("drop", e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $("#dropzone").classList.remove("on");
+  uploadDocs([...e.dataTransfer.files]);
+});
+
 loadPacks(); loadModels(); pollLibrary(); loadHealth(); q.focus();
 </script>
 </body>

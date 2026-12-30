@@ -947,6 +947,60 @@ class App:
                 "sources": library.discover(self.packs_dir, installed), "packs": installed,
                 "busy": sorted(self.builder.busy_packs()), "jobs": self.builder.status()}
 
+    UPLOAD_FOLDER = "Your documents"
+    MAX_UPLOAD = 300 * 1024 * 1024
+
+    def add_document(self, name: str, stream, length: int) -> dict:
+        """Save a dropped document into packs-src/Your documents and (re)build that pack."""
+        ext = Path(name or "").suffix.lower()
+        if ext not in packs_mod.TEXT_EXT:
+            raise ValueError("Frank can add PDF, Markdown, text and HTML files (.pdf .md .txt .html).")
+        if length <= 0:
+            raise ValueError("That file is empty.")
+        if length > self.MAX_UPLOAD:
+            raise ValueError("That file is over 300 MB. Copy it into a packs-src folder instead.")
+        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", Path(name).stem).strip(" .")[:120] or "document"
+        folder = library.APP_DIR / "packs-src" / self.UPLOAD_FOLDER
+        folder.mkdir(parents=True, exist_ok=True)
+        manifest = folder / "pack.json"
+        if not manifest.exists():
+            manifest.write_text(json.dumps({
+                "name": "your-documents", "title": "Your documents",
+                "description": "Documents you added to Frank yourself (dropped into the chat): your own trusted references"},
+                indent=1), encoding="utf-8")
+        dest, n = folder / f"{stem}{ext}", 2
+        while dest.exists():
+            dest, n = folder / f"{stem} ({n}){ext}", n + 1
+        part = dest.with_name(dest.name + ".part")
+        left = length
+        try:
+            with open(part, "wb") as f:
+                while left > 0:
+                    chunk = stream.read(min(left, 1 << 20))
+                    if not chunk:
+                        raise ValueError("The upload was cut off. Try again.")
+                    f.write(chunk)
+                    left -= len(chunk)
+            part.replace(dest)
+        finally:
+            part.unlink(missing_ok=True)
+        src = next((x for x in self.library_state()["sources"] if x["kind"] == "folder"
+                    and Path(x["path"]).name == self.UPLOAD_FOLDER), None)
+        queued = False
+        if src:
+            queued = self.builder.enqueue(src, overwrite=src["built"])
+            cur = self.builder.current
+            if not queued and cur and cur.get("id") == src["id"]:
+                # Building right now, maybe without this file: build again once it's done.
+                def again(src=src):
+                    while self.builder.current and self.builder.current.get("id") == src["id"]:
+                        time.sleep(3)
+                    self.builder.enqueue(src, overwrite=True)
+                threading.Thread(target=again, daemon=True, name="frank-upload-rebuild").start()
+                queued = True
+        return {"ok": True, "file": dest.name, "folder": self.UPLOAD_FOLDER, "queued": queued,
+                "scanned": ext == ".pdf" and not ocr.available()}
+
     def library_action(self, req: dict) -> tuple[dict, int]:
         action, target = req.get("action"), req.get("id") or req.get("name") or ""
         state = self.library_state()
@@ -1098,6 +1152,29 @@ class App:
             return []
 
 
+def known_host(hostname: str, extra=()) -> bool:
+    """Addresses Frank is reached by: this PC (localhost, its name, an IP address), the home network
+    and Tailscale. Anything else is a website name pointed at this PC (DNS rebinding) and is refused."""
+    h = (hostname or "").strip().lower().strip("[]").rstrip(".")
+    if not h or "." not in h or h in {x.lower() for x in extra}:
+        return True
+    if re.fullmatch(r"[0-9.]+|[0-9a-f:]+", h):
+        return True  # an IP address
+    return h.endswith((".ts.net", ".local", ".lan", ".home", ".home.arpa", ".internal"))
+
+
+def same_site(host: str, origin: str | None, fetch_site: str | None) -> bool:
+    """A request that changes something must come from Frank's own page, not from another website
+    open in the same browser (which can send requests to localhost too)."""
+    if (fetch_site or "").lower() == "cross-site":
+        return False
+    if origin is None:
+        return True  # not sent by a browser (scripts, curl), or an older browser on Frank's own page
+    if origin == "null":
+        return False
+    return urlparse(origin).netloc.lower() == (host or "").lower()
+
+
 def _authorized(header: str | None, password: str) -> bool:
     """HTTP Basic auth: any username, the password must match."""
     if not header or not header.startswith("Basic "):
@@ -1175,9 +1252,22 @@ def make_handler(app: App, password: str | None = None):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _refuse(self, why: str) -> bool:
+            body = why.encode()
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return False
+
         def _check_auth(self) -> bool:
             """The PC itself never needs a password. Other devices need phone access
             turned on (a password set in Setup) and must give that password."""
+            host = self.headers.get("Host") or ""
+            if not known_host(host.rsplit(":", 1)[0] if not host.endswith("]") else host,
+                              settings.load().get("allowed_hosts") or ()):
+                return self._refuse("Frank only answers at this PC's own addresses.")
             if self._local():
                 return True
             if settings.check_device(self._cookie(COOKIE) or self._cookie(LEGACY_COOKIE)):
@@ -1273,6 +1363,18 @@ def make_handler(app: App, password: str | None = None):
             self.end_headers()
             self.wfile.write(data)
 
+        def _upload(self):
+            """A document dropped on the chat (raw file body, its name in ?name=)."""
+            if self.headers.get("X-Frank-Upload") != "1":
+                return self._json({"error": "bad request"}, 400)
+            name = (parse_qs(urlparse(self.path).query).get("name") or [""])[0]
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                body, status = app.add_document(name, self.rfile, length), 200
+            except ValueError as e:
+                body, status = {"error": str(e)}, 400
+            return self._json(body, status)
+
         def do_GET(self):
             u = urlparse(self.path)
             if u.path == "/pair":  # before the auth check: the code IS the authentication
@@ -1363,6 +1465,11 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             path = urlparse(self.path).path
+            if not same_site(self.headers.get("Host") or "", self.headers.get("Origin"),
+                             self.headers.get("Sec-Fetch-Site")):
+                return self._refuse("Requests from other websites are refused.")
+            if path == "/api/upload":
+                return self._upload()
             if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback",
                             "/api/memory", "/api/research", "/api/autopilot"):
                 return self._json({"error": "not found"}, 404)
