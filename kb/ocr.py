@@ -151,9 +151,17 @@ def _surely_glued(parts: list[str]) -> bool:
             or len(parts) > 2 and any(small) and all(s or len(p) > 3 for s, p in zip(small, parts)))
 
 
+def mend_numbers(text: str) -> str:
+    """What scans do to fractions and decimals: a printed 1½ comes out as 11/2 or 11/zin, and 1.5 as 1·5."""
+    text = re.sub(r"(?<=\d)·(?=\d)", ".", text)
+    text = re.sub(r"(?<=\d)/[zZ₂](?=\s?(?:in|ft|cm|m|km|hours?|pints?|miles?|lb|oz)\b|[)\s,.])", "/2", text)
+    return re.sub(r"(?<![\d/.,])(\d{1,2})(1/2|[13]/4)(?![\d/])", r"\1 \2", text)
+
+
 def split_runs(text: str) -> str:
     """Put spaces back where words ran together. Where that is rare, the page is spaced properly and an
     unknown long word is just that (Heimlich, decoction, a plant's name): only sure cases are split."""
+    text = mend_numbers(text)
     if not _word_costs():
         return text
     words = re.findall(r"[A-Za-z]{2,}", text)

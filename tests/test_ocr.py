@@ -47,6 +47,13 @@ class TidyTests(unittest.TestCase):
         self.assertEqual(ocr.split_run("transmission"), "transmission")  # a real word stays whole
         self.assertEqual(ocr.split_run("Tnuckosinouoret"), "Tnuckosinouoret")  # junk isn't chopped into letters
 
+    def test_fractions_and_decimals(self):
+        for scanned, printed in (("boil for 11/2 hours", "boil for 1 1/2 hours"), ("4m (131/2ft)", "4m (13 1/2ft)"), ("(21/zin)", "(2 1/2in)"),
+                                 ("up to 1·5m", "up to 1.5m"), ("23/4 cups", "2 3/4 cups")):
+            self.assertEqual(ocr.mend_numbers(scanned), printed)
+        for fine in ("1/2in", "3/4 full", "on 11/2/2009", "open 24/7", "11/16 spanner", "1.25cm (1/2in)", "ratio 1/20"):
+            self.assertEqual(ocr.mend_numbers(fine), fine)
+
     def test_junk_lines_go_and_broken_words_are_joined(self):
         page = ("Sawbladesaremost effective when sharp.\n68 12\nfeSunrue WIARD WZARD THE\n"
                 "Soak the blade in turpen-\ntine. A general-\npurpose blade.\nModel 1050-B, 3/8 in. x 24 in.")

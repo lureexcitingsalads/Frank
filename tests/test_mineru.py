@@ -21,7 +21,7 @@ class CleanTests(unittest.TestCase):
 
     def test_formulas_become_plain_text(self):
         for tex, want in ((r"to $-56^{\circ}C\left(-81^{\circ}F\right)$ in", "to -56°C(-81°F) in"),
-                          (r"$3 7 ^ { \circ } \mathrm { C }$", "37°C"), (r"$\frac{1}{2}$ cup", "1/2 cup"),
+                          (r"$3 7 ^ { \circ } \mathrm { C }$", "37°C"), (r"$\frac{1}{2}$ cup", "1/2 cup"), ("$1 1 / 2$ hours", "11/2 hours"),
                           ("costs $5 or $6 each", "costs $5 or $6 each")):
             self.assertEqual(mineru.clean(tex), want)
 

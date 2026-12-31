@@ -1721,3 +1721,8 @@ Found while reading the SAS handbook again with MinerU, before anything was repl
   handbook), so they couldn't be found. Pages where words really ran together have 6% or more unknown long words, well-spaced ones
   under 5% nearly always (697 and 114 pages looked at): below that only sure cases are split.
 - Formulas such as `$-56^{\circ}C$` are written as -56°C.
+- **A printed 1½ was read as 11/2** by both readers ("boil for 11/2 hours"). Written as 1 1/2 now, 1·5 as 1.5 (`ocr.mend_numbers`).
+
+The handbook, 576 pages, compared before it was replaced: 16 topics searched for, 8 found before, 14 after (sheep and diphtheria still not).
+Measurements: 25 of 974 didn't match, and those looked at were the same number written differently, or right only in the new version.
+The old pack is kept as `Library/Packs/.old/your-documents 2026-12-31.kbpack`.

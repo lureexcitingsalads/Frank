@@ -70,6 +70,8 @@ def clean(text: str) -> str:
 
 def _formula(tex: str) -> str:
     """$-56^{\\circ}C$ as -56°C. Anything that isn't a formula (prices) stays as it was."""
+    if re.fullmatch(r"[\d\s/]+/[\d\s]+", tex):
+        return re.sub(r"\s", "", tex)
     if not re.search(r"[\\^_{]", tex):
         return f"${tex}$"
     tex = re.sub(r"\\(?:mathrm|mathsf|mathbf|mathbb|text|operatorname)\s*", "", tex)
