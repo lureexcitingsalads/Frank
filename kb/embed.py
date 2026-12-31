@@ -92,6 +92,12 @@ class Embedder:
         return [_cosine(q[0], v) for v in vecs]
 
 
+    def forget_questions(self) -> None:
+        """Drop the questions kept in memory (a private chat ended). Passages stay."""
+        with self._lock:
+            for k in [k for k in self._cache if k[0] == "q"]:
+                del self._cache[k]
+
     def query_vector(self, question: str) -> list[float] | None:
         """The question's vector (cached: ranking passages reuses it)."""
         q = self.embed([self.q_prefix + question], keys=[("q", self.model, question)])

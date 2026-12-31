@@ -1667,3 +1667,20 @@ Stopped half-way through 60 pages of a scanned book: the pages done were kept an
 Tested in the real window with the real model: a question, two pictures (31 and 29 s), another question. Esc's path was
 tested by stopping the real program at step 2 (nothing left behind), not by pressing the key. The installer's addresses
 and checksums were checked against the sites; the 8 GB download itself was not run again. NVIDIA on Windows only.
+
+## 78. /private (2026-12-31)
+
+User: "add /private to make a chat that saves nothing at all and deletes all traces after it is /quit".
+
+- Never written: the chat file, automatic memory, the gaps list, web pages used for an answer. `/remember`, `/rename`, `/gaps add`
+  and dropped files say that they would save something and do nothing.
+- Wiped at `/quit`, `/new`, or opening another chat: the window and its scrollback, the lines Windows keeps for the up arrow,
+  pictures (kept in `Frank data/private pictures` meanwhile, under a number, not opened), question vectors, and the model server's memory of the
+  conversation, by unloading the models. Frank loads the model again if it stays open (about 20 s).
+- Window closed with X: only pictures can be left; the next start deletes them.
+- Answers may still use the library, memory and earlier chats: that is reading, not saving.
+- It can't undo: web searches that went out (`/private offline`), Windows' page file, and recovery of deleted pictures
+  from the disk with special tools.
+
+Tested with the real model: a secret word in two questions and a picture; afterwards it was in no file or log, no model was loaded, and in a
+real console window the typed lines were gone. Clearing the scrollback was not looked at by eye.

@@ -286,6 +286,21 @@ class App:
         installed = {m["name"] for m in ollama_api.models(self.url) or []}
         return chosen if chosen in installed and chosen != (everyday or self.model) else None
 
+    def end_private(self, again: bool) -> bool:
+        """A private chat is over. The model server keeps the last conversation in memory to answer faster:
+        unload the models to clear it, and load the main one again if Frank stays open."""
+        self.embedder.forget_questions()
+        for name in ollama_api.loaded(self.url):
+            ollama_api.unload(name, self.url)
+        for _ in range(50):
+            left = ollama_api.loaded(self.url)
+            if not left:
+                break
+            time.sleep(0.2)
+        if again and self.stay_loaded:
+            threading.Thread(target=self.load_model, daemon=True, name="frank-load-model").start()
+        return not left
+
     def make_room(self, model: str) -> bool:
         """Before answering with ``model``, unload other answer models (an 8B and a 35B together don't
         fit in this kind of PC's memory). True if ``model`` itself still has to be loaded (slow)."""
@@ -1766,6 +1781,8 @@ def make_handler(app: App, password: str | None = None):
                 try:
                     if action == "save":
                         return self._json({"ok": True, **chats.save(req.get("chat"))})
+                    if action == "end_private":
+                        return self._json({"ok": app.end_private(again=req.get("again") is True)})
                     if action == "rename":
                         return self._json({"ok": chats.rename(str(req.get("id", "")), str(req.get("title", "")))})
                     if action == "delete":
@@ -1848,6 +1865,9 @@ def make_handler(app: App, password: str | None = None):
                     return self._json({"error": "Do this on the PC running Frank."}, 403)
                 body, status = app.doctor_fix(req)
                 return self._json(body, status)
+            # A private chat (/private): the answer is made as usual and nothing about it is written down.
+            private = req.get("private") is True
+            use_web = web.enabled() and not (private and req.get("web") is False)
             question = str(req.get("question", "")).strip()
             if not question:
                 return self._json({"error": "empty question"}, 400)
@@ -1909,11 +1929,11 @@ def make_handler(app: App, password: str | None = None):
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
                 web_thread = None
-                if recent and web.enabled():
+                if recent and use_web:
                     skip = research.offline_copies(app.installed())  # sites the library already holds in full
                     web_q = f"{earlier} {question}" if earlier else question
                     def run_web():
-                        web_box["r"] = web.lookup(web_q, app.packs_dir, skip_hosts=skip)
+                        web_box["r"] = web.lookup(web_q, app.packs_dir, skip_hosts=skip, keep_pages=not private)
                     web_thread = threading.Thread(target=run_web, daemon=True, name="frank-web")
                     web_thread.start()
                 # Model pack picks cost a model call per question (seconds on a big model) and Smart
@@ -1966,11 +1986,12 @@ def make_handler(app: App, password: str | None = None):
                 judged = f"{earlier} {question}" if earlier else question
                 gap = (library and kind == "fact" and not info.get("self") and not personal and not info["urgent"]
                        and not careful and not gaps.covered(judged, hits))
-                if gap and online and not recent and web.enabled():
+                if gap and online and not recent and use_web:
                     send("searching", gaps.web_query(judged))
                     t0 = time.monotonic()
                     more, info["web"] = web.lookup(gaps.web_query(judged), app.packs_dir,
-                                                   skip_hosts=research.offline_copies(app.installed()))
+                                                   skip_hosts=research.offline_copies(app.installed()),
+                                                   keep_pages=not private)
                     timings["web_wait"] = round((time.monotonic() - t0) * 1000)
                     known = {h.source for h in hits if h.source}
                     hits = hits + [h for h in more if h.source not in known]
@@ -1981,7 +2002,7 @@ def make_handler(app: App, password: str | None = None):
                 timings["sources"] = ms()
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
-                if gap or library and not hits and not info.get("self", False):
+                if not private and (gap or library and not hits and not info.get("self", False)):
                     research.add(question, "my sources didn't cover it")
                 # Memories stay on this PC; otherwise a phone could ask "what do you remember?"
                 memories = app.memory.relevant(question) if self._local() else []
@@ -2019,8 +2040,8 @@ def make_handler(app: App, password: str | None = None):
                     send("searching", query)
                     found = app.routed_search(query, req.get("packs") or None, model, auto=False, expand=False, k=4,
                                               earlier="")[0]
-                    if online and web.enabled() and fresh.needs_fresh(f"{question} {query}"):
-                        found = web.lookup(query, app.packs_dir)[0] + found
+                    if online and use_web and fresh.needs_fresh(f"{question} {query}"):
+                        found = web.lookup(query, app.packs_dir, keep_pages=not private)[0] + found
                     known = {(h.pack, h.rowid, h.title, h.section) for h in hits}
                     found = [h for h in found if (h.pack, h.rowid, h.title, h.section) not in known]
                     if not found:
@@ -2081,7 +2102,9 @@ def make_handler(app: App, password: str | None = None):
                 send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful,
                               "past_chats": info.get("past_chats", []),
                               "used": used_line(hits, "".join(answer_parts), titles, did, timings,
-                                                info.get("self", False), bool(info.get("past_chats")), gap)})
+                                                info.get("self", False), bool(info.get("past_chats")), gap and not private)})
+                if private:
+                    return
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)

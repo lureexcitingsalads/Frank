@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 import webbrowser
 from datetime import datetime
+from pathlib import Path
 
 from . import chats, picture, router, settings
 from .terminal_setup import SetupCommands, dropped
@@ -259,6 +260,18 @@ class Renderer:
         self.pend = p[i:]
 
 
+def forget_typed() -> None:
+    """Windows keeps the lines typed in a window (the up arrow brings them back). Clear them."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        for exe in {Path(sys.executable).name, Path(getattr(sys, "_base_executable", sys.executable)).name}:
+            ctypes.WinDLL("kernel32").ExpungeConsoleCommandHistoryW(ctypes.c_wchar_p(exe))
+    except (OSError, AttributeError):
+        pass
+
+
 # -- the chat ----------------------------------------------------------------------------------------
 COMMANDS = [
     # (name, argument, what it does, section)
@@ -266,6 +279,7 @@ COMMANDS = [
     ("chats", "", "list recent chats, then type a number to open one", "Chats"),
     ("resume", "", "continue your last chat", "Chats"),
     ("open", "<n>", "open chat n from the list", "Chats"),
+    ("private", "[offline]", "a chat that saves nothing and is wiped by /quit or /new; offline: no web look-ups either", "Chats"),
     ("rename", "<name>", "rename this chat", "Chats"),
     ("delete", "", "delete this chat", "Chats"),
     ("library", "", "this chat: library when offline / always / never", "Answers"),
@@ -398,6 +412,8 @@ class Terminal(SetupCommands):
         self.last_thoughts = ""
         self.last_question = ""
         self.last_picture: tuple[str, str] | None = None
+        self.private = False      # /private: nothing is saved, and it is wiped when it ends
+        self.private_web = True
         s = settings.load()
         self.model = s.get("model") or None
         self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "auto"
@@ -452,13 +468,44 @@ class Terminal(SetupCommands):
 
     # -- chats --------------------------------------------------------------------------------------
     def save(self):
+        if self.private:
+            return
         try:
             r = chats.save(self.chat)
             self.chat["id"], self.chat["title"] = r["id"], r["title"]
         except (ValueError, OSError) as e:
             self.say(f"Couldn't save this chat: {e}", RED)
 
+    def start_private(self, arg: str):
+        if self.private:
+            self.end_private()
+        self.new_chat(quiet=True)
+        self.private, self.private_web = True, arg.lower() not in ("offline", "noweb", "no web")
+        self.out.line()
+        self.say("Private chat. Nothing is saved, and /quit or /new wipes it.", ACCENT)
+        self.dim("No web look-ups in this chat." if not self.private_web else
+                 "A web look-up still sends the topic words out, if you have it on. /private offline stops that.")
+
+    def end_private(self, closing: bool = False):
+        """Wipe a private chat: this window, what was typed, its pictures, and the model's memory of it."""
+        if not self.private:
+            return
+        self.chat = {"id": None, "title": "", "library": True, "messages": []}
+        self.last_hits, self.last_thoughts, self.last_question, self.last_picture = [], "", "", None
+        self.private = False
+        if self.out.colour:
+            self.out.write("\x1b[H\x1b[2J\x1b[3J")
+        forget_typed()
+        kept = [] if picture.forget_private() else [f"its pictures (delete {picture.private_folder()} yourself)"]
+        if not self.api("/api/chats", {"action": "end_private", "again": not closing}).get("ok"):
+            kept.append("the model server's memory of it (gone when the model server stops)")
+        if kept:
+            self.say("Private chat ended, but this couldn't be wiped: " + "; ".join(kept) + ".", RED)
+        else:
+            self.dim("Private chat wiped. Nothing was saved.")
+
     def new_chat(self, quiet: bool = False):
+        self.end_private()
         self.chat = {"id": None, "title": "", "library": True, "messages": []}
         self.last_hits, self.last_thoughts, self.last_question = [], "", ""
         if not quiet:
@@ -483,6 +530,7 @@ class Terminal(SetupCommands):
         c = chats.get(chat_id)
         if not c:
             return self.say("That chat is gone.", RED)
+        self.end_private()
         self.chat = {"id": c["id"], "title": c.get("title", ""), "library": "on" if c.get("library") == "on" else c.get("library", True) is not False,
                      "messages": c.get("messages", [])}
         self.last_thoughts = ""
@@ -496,6 +544,8 @@ class Terminal(SetupCommands):
         body = {"question": question, "history": self.history(), "model": self.model, "deep": deep,
                 "think": self.think, "library": self.chat.get("library", True), "strict": self.strict,
                 "chat_id": self.chat.get("id"), "search_mode": "smart"}
+        if self.private:
+            body.update(private=True, web=self.private_web)
         spin = Spinner(self.out)
         spin.start("Working on it…")
         text, hits, info, done, thoughts = "", [], {}, {}, ""
@@ -623,8 +673,12 @@ class Terminal(SetupCommands):
         cmd = matches[0]
         if cmd == "quit":
             return False
-        if cmd == "help":
+        if self.private and (cmd in ("remember", "rename") or cmd == "gaps" and arg):
+            self.dim("Private chat: that would be saved, so nothing was done.")
+        elif cmd == "help":
             self.help()
+        elif cmd == "private":
+            self.start_private(arg)
         elif cmd == "new":
             self.new_chat()
         elif cmd == "chats":
@@ -750,7 +804,7 @@ class Terminal(SetupCommands):
         spin.start("Drawing, about half a minute…")
         try:
             path = picture.make(what, size, on_step=lambda n, of: self.out.colour and spin.set(f"Drawing, step {n} of {of}…"),
-                                stopped=keys.pressed)
+                                stopped=keys.pressed, private=self.private)
         except (picture.Stopped, KeyboardInterrupt):
             spin.stop()
             return self.dim("Stopped. No picture was kept.")
@@ -759,6 +813,8 @@ class Terminal(SetupCommands):
             return self.say(f"No picture: {e}.", RED)
         spin.stop()
         self.say(str(path))
+        if self.private:
+            return self.dim("Deleted when this chat ends. Not opened for you: Windows may remember pictures it opens.")
         self.dim("/picture again draws a new version.")
         if self.interactive and os.name == "nt":
             try:
@@ -872,7 +928,7 @@ class Terminal(SetupCommands):
             return False
 
     def read_message(self) -> str:
-        self.out.write("\n" + self.out.c(ACCENT + ";" + BOLD, "› "))
+        self.out.write("\n" + self.out.c(ACCENT + ";" + BOLD, "private › " if self.private else "› "))
         first = self.readline()
         if first.strip() == '"""':
             lines = []
@@ -913,6 +969,7 @@ class Terminal(SetupCommands):
 
     def run(self, info: dict | None = None):
         self.banner(info or {})
+        picture.forget_private()  # left behind if the window was closed in the middle of a private chat
         recent = chats.listing(1)
         if recent:
             self.out.line()
@@ -967,4 +1024,6 @@ class Terminal(SetupCommands):
                 continue
             self.ask(line[2:] if line.startswith("//") else line)
         self.out.line()
-        self.dim("Bye. Your chats are saved.")
+        private = self.private
+        self.end_private(closing=True)
+        self.dim("Bye." if private else "Bye. Your chats are saved.")

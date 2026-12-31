@@ -312,8 +312,9 @@ def keep(packs_dir, pid: str) -> bool:
 
 
 # -- the live look-up ----------------------------------------------------------------------
-def lookup(question: str, packs_dir, skip_hosts=(), opener=None) -> tuple[list[Hit], dict]:
-    """Search the web for one question. Returns (passages, info for the page). Never raises."""
+def lookup(question: str, packs_dir, skip_hosts=(), opener=None, keep_pages: bool = True) -> tuple[list[Hit], dict]:
+    """Search the web for one question. Returns (passages, info for the page). Never raises.
+    keep_pages=False (a private chat): the pages are used for this answer and not saved."""
     global _down_until
     cfg = config()
     if not cfg["on"]:
@@ -352,7 +353,8 @@ def lookup(question: str, packs_dir, skip_hosts=(), opener=None) -> tuple[list[H
     hits = []
     for share, section, body, page in found[:MAX_PASSAGES]:
         try:
-            save(packs_dir, page, question, body)
+            if keep_pages:
+                save(packs_dir, page, question, body)
         except (OSError, sqlite3.Error):
             pass  # still use it now; it just won't be there offline
         hits.append(Hit(PACK_NAME, page["title"], section, body, page["url"], 0.0))

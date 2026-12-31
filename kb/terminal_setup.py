@@ -212,6 +212,8 @@ class SetupCommands:
     MAX_FILE = 300 * 1024 * 1024  # the server's limit
 
     def add_files(self, files: list[Path]):
+        if self.private:
+            return self.dim("Private chat: files would be saved in your library, so nothing was added. /new first, then drop it.")
         good = []
         for f in files:
             if f.is_dir():

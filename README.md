@@ -122,6 +122,9 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   saved as you go. **Esc** stops an answer. Paste several lines at once, or wrap a long message in
   `"""` lines. Type `/` for the commands:
   - **Chats**: `/new`, `/chats` (then a number to open one), `/resume`, `/rename`, `/delete`
+  - **Private chat**: `/private`. Nothing is saved: no chat, memory, gaps, web pages or typed lines. `/quit` or
+    `/new` wipes the window, its pictures and the model's memory of it. Web look-ups still leave this PC;
+    `/private offline` stops them
   - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
     `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`,
     `/gaps` (what your sources didn't cover, and pages found since for you to keep or drop),

@@ -13,6 +13,7 @@ import hashlib
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -88,7 +89,14 @@ def asked_for(text: str) -> str | None:
     return m.group(1).strip(" .?!\n") if m else None
 
 
-def _name(prompt: str) -> Path:
+def private_folder() -> Path:
+    """Pictures of a private chat: deleted when it ends, or when Frank next starts."""
+    return settings.DATA_DIR / "private pictures"
+
+
+def _name(prompt: str, private: bool = False) -> Path:
+    if private:  # the description isn't written down either
+        return private_folder() / f"picture {time.time_ns() // 1_000_000}.png"
     words = " ".join(re.sub(r"[^\w\s'-]", " ", prompt).split()[:8])[:60].strip(" .'-") or "picture"
     base = f"{time.strftime('%Y-%m-%d')} {words}"
     path, n = folder() / f"{base}.png", 2
@@ -105,13 +113,20 @@ def _command(prompt: str, size: str, seed: int, out: Path) -> list[str]:
             "--offload-to-cpu", "-o", str(out), "-p", prompt]
 
 
-def make(prompt: str, size: str = "square", seed: int | None = None, on_step=None, stopped=lambda: False) -> Path:
+def forget_private() -> bool:
+    """Delete a private chat's pictures. False if one is still there (open in another program)."""
+    shutil.rmtree(private_folder(), ignore_errors=True)
+    return not private_folder().exists()
+
+
+def make(prompt: str, size: str = "square", seed: int | None = None, on_step=None, stopped=lambda: False,
+         private: bool = False) -> Path:
     """Draw it and return the file. on_step(done, of) while it draws; stopped() is asked several times a second.
     Raises Stopped, or RuntimeError with a reason."""
     if not available():
         raise RuntimeError("the picture program isn't on this drive")
-    folder().mkdir(parents=True, exist_ok=True)
-    final = _name(prompt)
+    final = _name(prompt, private)
+    final.parent.mkdir(parents=True, exist_ok=True)
     part = final.with_name(f"unfinished-{os.getpid()}-{time.time_ns()}.png")
     proc = subprocess.Popen(_command(prompt, size, random.randrange(2**31) if seed is None else seed, part),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
