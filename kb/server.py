@@ -40,7 +40,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
+from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, picture, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -204,6 +204,8 @@ class App:
                          "and saved for offline use in the 'Saved from the web' pack") if w["on"] else "off")
                      + f". Saved web pages: {web.count()}.")
         lines.append(gaps.summary())
+        lines.append("Pictures: " + ("type /picture and a description in Frank's window; drawn on this PC, saved in the "
+                                     "Pictures folder." if picture.available() else "not set up on this drive."))
         try:
             checks = doctor.run(self)
             bad = [c for c in checks if c["status"] in ("fail", "warn")]

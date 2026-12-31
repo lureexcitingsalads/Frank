@@ -49,7 +49,7 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
 - Test questions and new sources: car, household and device repair, over heavy equipment and J1939.
 
 **To do (the user's list, 2026-12-31; not started):**
-1. Look into basic image generation, and 3D modelling for 3D printing. Look into it first and report; the
+1. (Pictures are done, see 5.) Look into 3D modelling for 3D printing. Look into it first and report; the
    graphics card has 8 GB and the main model is kept loaded, so check what fits next to it.
 2. Frank finds, downloads and updates tools, and looks for new and better abliterated models. **Every
    download only after the user says yes**, with its source and size shown. Compare a new model with the
@@ -64,8 +64,8 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    - `codecrafters-io/build-your-own-x`: added as a pack (§72).
    - `dkaraush/tinyasr`, speech to text: on hold, the user's choice. Fits well, but must be built with Rust.
    - `firecrawl/firecrawl`: skipped, the user's choice. `shinyobjectz/raea`: animations from code, not pictures.
-5. Pictures on the 8 GB card: stable-diffusion.cpp with Z-Image Turbo is on trial (27 s a picture, PROJECT_LOG §75) in `S:\Frank\image-trial`, not in
-   Frank. Video (Wan 2.2 5B, about 8.5 GB) only if the user asks after seeing the speed.
+5. Pictures: done, `/picture` (`kb/picture.py`, PROJECT_LOG §77). The main model stays loaded meanwhile. Video
+   (Wan 2.2 5B, about 8.5 GB) only if the user asks.
 
 Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about
 1.8 s per library question and hasn't been measured off on the 35B.

@@ -19,7 +19,7 @@ import urllib.request
 import webbrowser
 from datetime import datetime
 
-from . import chats, router, settings
+from . import chats, picture, router, settings
 from .terminal_setup import SetupCommands, dropped
 
 # -- colours -----------------------------------------------------------------------------------------
@@ -278,6 +278,8 @@ COMMANDS = [
     ("remember", "<fact>", "save a fact to Frank's memory", "Answers"),
     ("memory", "", "what Frank remembers; /memory forget <n>", "Answers"),
     ("gaps", "[now|add ...]", "what Frank couldn't find sources for, and pages found since; keep or drop them", "Answers"),
+    ("picture", "<what>", "draw a picture; start with -wide, -tall or -small for another size; again: a new version",
+     "Answers"),
     ("status", "", "how Frank is doing, and anything to fix", "Setup"),
     ("fix", "<n>", "fix a problem /status found", "Setup"),
     ("packs", "[n]", "your library packs; /packs <n> turns one on or off", "Setup"),
@@ -395,6 +397,7 @@ class Terminal(SetupCommands):
         self.last_hits: list[dict] = []
         self.last_thoughts = ""
         self.last_question = ""
+        self.last_picture: tuple[str, str] | None = None
         s = settings.load()
         self.model = s.get("model") or None
         self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "auto"
@@ -714,6 +717,8 @@ class Terminal(SetupCommands):
             self.memory(arg)
         elif cmd == "gaps":
             self.gaps(arg)
+        elif cmd == "picture":
+            self.picture(arg)
         elif cmd == "startup":
             on = not settings.load().get("open_page_on_start")
             settings.update(open_page_on_start=on)
@@ -725,6 +730,41 @@ class Terminal(SetupCommands):
         elif cmd == "clear":
             self.out.write("\x1b[2J\x1b[H" if self.out.colour else "\n" * 3)
         return True
+
+    def picture(self, arg: str):
+        """Draw a picture on this PC, save it in the Pictures folder and open it."""
+        if not picture.available():
+            return self.dim("Pictures aren't set up on this drive. It takes about 8 GB and an NVIDIA card; README.md says how.")
+        if arg.lower() in ("again", "another"):
+            if not self.last_picture:
+                return self.dim("Nothing to draw again yet. Like: /picture a red truck by a lake")
+            size, what = self.last_picture
+        else:
+            size, what = picture.read_request(arg)
+        if not what:
+            return self.dim("Say what to draw, like: /picture a red truck by a lake at sunrise, photograph")
+        self.last_picture = (size, what)
+        spin, keys = Spinner(self.out), EscWatch(self.interactive)
+        spin.hint = keys.hint
+        self.out.line()
+        spin.start("Drawing, about half a minute…")
+        try:
+            path = picture.make(what, size, on_step=lambda n, of: self.out.colour and spin.set(f"Drawing, step {n} of {of}…"),
+                                stopped=keys.pressed)
+        except (picture.Stopped, KeyboardInterrupt):
+            spin.stop()
+            return self.dim("Stopped. No picture was kept.")
+        except (RuntimeError, OSError) as e:
+            spin.stop()
+            return self.say(f"No picture: {e}.", RED)
+        spin.stop()
+        self.say(str(path))
+        self.dim("/picture again draws a new version.")
+        if self.interactive and os.name == "nt":
+            try:
+                os.startfile(path)
+            except OSError:
+                pass  # no program for pictures: the path is on screen
 
     def confirm(self, prompt: str) -> bool:
         try:
@@ -915,6 +955,15 @@ class Terminal(SetupCommands):
             if not line.startswith("//") and router.is_library_inventory(line):
                 self.packs("")  # answered from Frank's own list at once, no model needed
                 self.dim("That's Frank's own list, no model needed. Start with // to ask the model instead.")
+                continue
+            wanted = None if line.startswith("//") or not picture.available() else picture.asked_for(line)
+            if wanted is not None:
+                self.out.line()
+                if wanted:
+                    self.picture(wanted)
+                else:
+                    self.say("Yes. Type /picture and what you want to see, like: /picture a red truck by a lake")
+                self.out.line()
                 continue
             self.ask(line[2:] if line.startswith("//") else line)
         self.out.line()

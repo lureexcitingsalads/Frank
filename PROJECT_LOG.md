@@ -1653,3 +1653,17 @@ User: connect MinerU first, then /picture, each tested and pushed separately.
 - Same scan, two questions about a table: before, "the cells are empty"; after, both right (4508 Pa, 257 N). Building took the same time (77 s against 74 s).
 
 Stopped half-way through 60 pages of a scanned book: the pages done were kept and it carried on, about 1 s a page. Not tested: a long book from start to end.
+
+## 77. /picture (2026-12-31)
+
+- `/picture <what>` in Frank's window draws on this PC, saves in `Pictures` (next to `Library`) and opens the file. `-wide`,
+  `-tall`, `-small`; `/picture again`; Esc stops it. "Draw me a picture of..." works without the command.
+- `kb/picture.py`; program and models in `Program/runtime/pictures` (moved from the trial folder). Not installed by itself:
+  `python -m kb.picture --install`, exact versions, SHA-256 checked.
+- **The main model stays loaded.** The plan was to unload it, but the picture program uses the graphics memory that is left:
+  30 s for 1024x1024 beside it (7.8 GB peak), 28 s alone. Unloading would add a 21 s reload to save 2 s.
+- Asked "Can you draw pictures?", the model said no. That question is now answered by the window itself.
+
+Tested in the real window with the real model: a question, two pictures (31 and 29 s), another question. Esc's path was
+tested by stopping the real program at step 2 (nothing left behind), not by pressing the key. The installer's addresses
+and checksums were checked against the sites; the 8 GB download itself was not run again. NVIDIA on Windows only.
