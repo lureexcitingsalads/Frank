@@ -450,6 +450,9 @@ packs-src/hdm-hydraulics/
 python3 -m kb build-pack packs-src/hdm-hydraulics
 ```
 
+- **Tables and better scans (optional):** `python -m kb.mineru --install` puts MinerU on the drive (about
+  1 GB). Frank then uses it for scanned pages and for pages full of numbers, and rebuilds their tables. It
+  runs on this PC only, with its usage reports off. Without it, the reader below does the scans.
 - **Scanned PDFs** (magazine archives, old manuals: pictures of pages with no text inside) are
   read with OCR. Library offers **Install readers** when a folder needs it, and autopilot
   installs them itself before a nightly build. OCR runs on the CPU at roughly 3–6 seconds a

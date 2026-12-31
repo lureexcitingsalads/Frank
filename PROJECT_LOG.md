@@ -1640,3 +1640,16 @@ Still weak: those answers come from memory, without the library's own pages on c
 ## 75. Pictures on the 8 GB card (2026-12-31)
 
 With the user's yes: stable-diffusion.cpp (build 1352, CUDA) and Z-Image Turbo (Q4_K, 8 steps), all checksums matched, in `S:\Frank\image-trial`, not in Frank. 1024x1024: 27-28 s each (3 pictures), 5.1 GB of the card; 512x512: 9 s. The main model was not loaded. A photo and a sign with the right wording came out well; a line drawing looked neat but its "mesh radio" was a made-up box, so pictures are not for wiring or instructions.
+
+## 76. MinerU reads the scans and tables (2026-12-31)
+
+User: connect MinerU first, then /picture, each tested and pushed separately.
+
+- `kb/mineru.py` starts MinerU 4.5.8 in its own process (`kb/mineru_worker.py`), offline, usage reports off, at low priority. It lives in `Program/runtime/mineru` (about 1 GB) and runs on Frank's own Python, so it travels with the drive. Never installed by itself: `python -m kb.mineru --install`.
+- Scanned pages go to MinerU; the small reader does any page it fails on, and everything when it isn't there. Pages the small reader had already done are kept, so adding one file doesn't read a whole book again.
+- Pages with a text layer but many numbers are read again for their tables. The rebuilt table is used only if it kept 90% of the numbers, and any line it dropped is put back. Of 10 such pages, half or more of the numbers were lost on 4; those keep the plain text.
+- Its embedded pictures (thousands of random letters) are taken out. Long tables are split between rows, each piece with its header; before, they were flattened.
+- **Basic, not standard.** With the main model loaded, answers ran at 47 tokens a second alone, 42 while basic was reading, 3 while standard was.
+- Same scan, two questions about a table: before, "the cells are empty"; after, both right (4508 Pa, 257 N). Building took the same time (77 s against 74 s).
+
+Stopped half-way through 60 pages of a scanned book: the pages done were kept and it carried on, about 1 s a page. Not tested: a long book from start to end.

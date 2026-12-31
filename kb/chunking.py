@@ -37,6 +37,25 @@ def _split_long(paragraph: str, max_words: int) -> list[str]:
     return out
 
 
+def _split_table(table: str, max_words: int) -> list[str]:
+    """Break a long table between rows, with its header on every piece: a row without one means nothing."""
+    lines = table.split("\n")
+    head, rows = lines[:2], lines[2:]
+    out, cur, n = [], [], len(" ".join(head).split())
+    start = n
+    for row in rows:
+        w = len(row.split())
+        if cur and n + w > max_words:
+            out.append("\n".join(head + cur))
+            cur, n = [], start
+        cur.append(row)
+        n += w
+    return out + (["\n".join(head + cur)] if cur else [])
+
+
+_TABLE = re.compile(r"\A\|.*\|\n\|[ :|-]+\|\n\|")
+
+
 def chunk_text(text: str, target: int = TARGET_WORDS, max_words: int = MAX_WORDS) -> list[str]:
     """Group paragraphs into chunks of roughly ``target`` words."""
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
@@ -44,7 +63,7 @@ def chunk_text(text: str, target: int = TARGET_WORDS, max_words: int = MAX_WORDS
     for p in paragraphs:
         p = re.sub(r"[ \t]+\n", "\n", p)  # keep line breaks: lists and code stay readable
         if len(p.split()) > max_words:
-            pieces.extend(_split_long(p, max_words))
+            pieces.extend((_split_table if _TABLE.match(p) else _split_long)(p, max_words))
         else:
             pieces.append(p)
 

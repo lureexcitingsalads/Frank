@@ -107,7 +107,20 @@ def _read_pdf(path: Path) -> list[tuple[str, str]]:
         else:
             empty_pages.append(number)
 
-    from . import ocr
+    from . import mineru, ocr
+    # Plain extraction runs a table's cells together: read those pages again, and keep the better version.
+    tables = {int(s_.split()[1]): text for s_, text in sections if mineru.looks_like_table(text)}
+    if tables and mineru.available():
+        try:
+            read = mineru.pages(path, list(tables), scanned=False)
+        except Exception as exc:
+            print(f"  note: {path.name}: tables stay as plain text ({exc})", file=sys.stderr)
+            read = mineru.cached(path, scanned=False)
+        better = {f"Page {n}": text for n in tables if n in read and (text := mineru.with_tables(tables[n], read[n]))}
+        sections = [(s_, better.get(s_, text)) for s_, text in sections]
+        if better:
+            print(f"  {path.name}: rebuilt the tables on {len(better)} page(s)", file=sys.stderr)
+
     ocr_used = bool(empty_pages) and ocr.available()
     if ocr_used:
         try:

@@ -20,7 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import settings
+from . import mineru, settings
 
 DPI = 300           # tested on 1980s magazine scans: 150 dpi merged words and dropped 25% of
                     # the text; 300 read it; 400 was slower and no better
@@ -30,6 +30,11 @@ _costs: dict[str, float] | None = None
 
 
 def available() -> bool:
+    """Can Frank read scanned pages at all, with either reader?"""
+    return small_reader() or mineru.available()
+
+
+def small_reader() -> bool:
     importlib.invalidate_caches()
     return all(importlib.util.find_spec(m) is not None for m in ("pypdfium2", "rapidocr_onnxruntime"))
 
@@ -164,13 +169,25 @@ def _get_engine():
 
 
 def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
-    """OCR the given 1-based page numbers of a PDF. Returns {page: text}; cached on disk."""
+    """Read the given 1-based page numbers of a scanned PDF. Returns {page: text}; cached on disk.
+
+    MinerU reads them when it's on the drive; the small reader below does the pages it can't. Pages the
+    small reader has already done stay as they are: adding one file rebuilds a pack, and that must not
+    read a 600-page book again."""
+    better = mineru.cached(path, scanned=True)
     cache_file = _cache_dir() / f"{file_key(path)}-{DPI}.json"  # a new resolution reads pages again
     try:
         cache = json.loads(cache_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cache = {}
-    todo = [n for n in pages if str(n) not in cache]
+    new = [n for n in pages if n not in better and str(n) not in cache]
+    if new and mineru.available():
+        try:
+            better.update(mineru.pages(path, new))
+        except Exception as exc:
+            print(f"  note: {path.name}: MinerU couldn't read it ({exc}); using the small reader", file=sys.stderr)
+            better.update(mineru.cached(path, scanned=True))  # what it did finish
+    todo = [n for n in pages if n not in better and str(n) not in cache] if small_reader() else []
     if todo:
         import pypdfium2 as pdfium
         pdf = pdfium.PdfDocument(str(path))
@@ -192,4 +209,4 @@ def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
                     print(f"  OCR {path.name}: {i}/{len(todo)} pages", file=sys.stderr)
         finally:
             pdf.close()
-    return {n: tidy(cache.get(str(n), "")) for n in pages}  # cached raw, so better tidying needs no re-read
+    return {n: better[n] if n in better else tidy(cache.get(str(n), "")) for n in pages}  # cached raw, so better tidying needs no re-read

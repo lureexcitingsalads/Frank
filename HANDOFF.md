@@ -59,8 +59,8 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    anything is changed or downloaded. It never touches its own restrictions, these limits or its tests.
    Build on what exists: quality tests, autopilot (`kb/autopilot.py`), research, FRANK_AUTONOMY_ROADMAP.md.
 4. Projects the user asked about (2026-12-31):
-   - `opendatalab/MinerU`, reads scans and tables: beat our reader clearly (PROJECT_LOG §73). Next: use it when it is
-     installed, keep our reader as the fallback. Always set `MINERU_TELEMETRY_DISABLED=1`, never `--remote`.
+   - `opendatalab/MinerU`, reads scans and tables: connected (`kb/mineru.py`, PROJECT_LOG §76). Keep it on "basic",
+     offline and with usage reports off.
    - `codecrafters-io/build-your-own-x`: added as a pack (§72).
    - `dkaraush/tinyasr`, speech to text: on hold, the user's choice. Fits well, but must be built with Rust.
    - `firecrawl/firecrawl`: skipped, the user's choice. `shinyobjectz/raea`: animations from code, not pictures.
