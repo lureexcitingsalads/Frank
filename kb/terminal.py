@@ -268,7 +268,7 @@ COMMANDS = [
     ("open", "<n>", "open chat n from the list", "Chats"),
     ("rename", "<name>", "rename this chat", "Chats"),
     ("delete", "", "delete this chat", "Chats"),
-    ("library", "", "this chat: answers backed by your library, or the model only", "Answers"),
+    ("library", "", "this chat: library when offline / always / never", "Answers"),
     ("model", "", "choose the main model", "Answers"),
     ("deep", "", "ask the last question again with the big model, in depth", "Answers"),
     ("think", "", "thinking first: always / hard questions only / off", "Answers"),
@@ -291,6 +291,11 @@ COMMANDS = [
     ("help", "", "this list", "Other"),
     ("quit", "", "close Frank", "Other"),
 ]
+LIBRARY_MODES = {True: "Library: used when there is no internet. Online, the model answers at once and the web is "
+                       "searched for recent things.",
+                 "on": "Library: searched for every answer in this chat (slower).",
+                 False: "Model only for this chat: no library or web. In an emergency without internet the library "
+                        "is still used."}
 THINK_MODES = {"on": "always", "auto": "hard questions only", "off": "off"}
 
 
@@ -391,7 +396,7 @@ class Terminal(SetupCommands):
         self.last_question = ""
         s = settings.load()
         self.model = s.get("model") or None
-        self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "on"
+        self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "auto"
         self.strict = bool(s.get("terminal_strict"))
 
     # -- talking to Frank's server ------------------------------------------------------------------
@@ -438,7 +443,8 @@ class Terminal(SetupCommands):
                 self.last_hits = msgs[i + 1].get("sources") or []
                 self.last_question = m["content"]
         self.out.line()
-        self.dim("Library on" if self.chat.get("library", True) else "Model only: no library or web in this chat")
+        if self.chat.get("library", True) is not True:
+            self.dim(LIBRARY_MODES[self.chat["library"]])
 
     # -- chats --------------------------------------------------------------------------------------
     def save(self):
@@ -473,7 +479,7 @@ class Terminal(SetupCommands):
         c = chats.get(chat_id)
         if not c:
             return self.say("That chat is gone.", RED)
-        self.chat = {"id": c["id"], "title": c.get("title", ""), "library": c.get("library", True) is not False,
+        self.chat = {"id": c["id"], "title": c.get("title", ""), "library": "on" if c.get("library") == "on" else c.get("library", True) is not False,
                      "messages": c.get("messages", [])}
         self.last_thoughts = ""
         self.show_chat()
@@ -487,7 +493,7 @@ class Terminal(SetupCommands):
                 "think": self.think, "library": self.chat.get("library", True), "strict": self.strict,
                 "chat_id": self.chat.get("id"), "search_mode": "smart"}
         spin = Spinner(self.out)
-        spin.start("Searching your library…" if self.chat.get("library", True) else "Asking the model…")
+        spin.start("Searching your library…" if self.chat.get("library") == "on" else "Asking the model…")
         text, hits, info, done, thoughts = "", [], {}, {}, ""
         think_from = None
         renderer = None
@@ -674,11 +680,13 @@ class Terminal(SetupCommands):
                     self.dim("Deleted.")
                     self.new_chat()
         elif cmd == "library":
-            self.chat["library"] = not self.chat.get("library", True)
+            order, words = [True, "on", False], {"auto": True, "offline": True, "on": "on", "always": "on",
+                                                 "off": False, "never": False}
+            now = self.chat.get("library", True)
+            self.chat["library"] = words.get(arg.lower(), order[(order.index(now) + 1) % 3])
             if self.chat.get("id"):
                 self.save()
-            self.dim("Library on: answers are backed by your library and the web." if self.chat["library"] else
-                     "Model only for this chat: no library or web, like plain Ollama. Emergencies still use the library.")
+            self.dim(LIBRARY_MODES[self.chat["library"]])
         elif cmd == "model":
             self.pick_model(arg)
         elif cmd == "deep":

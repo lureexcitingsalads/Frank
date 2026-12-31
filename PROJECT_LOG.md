@@ -1521,3 +1521,13 @@ User: "have we just made the 35b model worse by adding our library of informatio
 - **Blank answers fixed:** a model can think until its 8,192-token memory is full and then has no room to answer; the user waited nearly three minutes for nothing (three of 93 runs on the 35B, two of them the plain model). Frank now says so and answers at once without thinking.
 - The label under an answer now names the model that really answered when a smaller one had to step in.
 - **Search is about three times faster** (`retrieve.find_words`; median 13.7 s to 4.1 s, worst 30 s to 7.7 s, over 28 of these questions with cold word counts): in packs of over a million passages, words found in more than 2% of passages are left out when finding candidates, and still count when ranking. Leaving more out (0.5%) changed the passages; so did using it on mid-size packs, so those are searched as before. 96 of 112 passages were identical; the rest changed on logic puzzles the library can't help with, or to another page or section on the same topic.
+
+## 67. Online the model answers alone; the library is for no internet (2026-12-30)
+
+User: the models "think its 2023 or 2024"; "I like the chat with a model better than Frank. Its almost instant ... Our library should only be used in the case where no internet connection is available".
+- **Date:** nothing told the model the date. `fresh.today_line` is in every prompt now: today's date, that training ended well before it, and that passages are newer than its memory. A model's own knowledge can't be moved to 2026; the web (online) and the library (English Wikipedia here is the 1 October 2026 copy) carry what is newer.
+- **Library:** `fresh.online()` (a connection to 1.1.1.1 or 8.8.8.8, nothing sent, kept 20 s; `KB_ONLINE=0/1` overrides it). Online: no library search. Offline: every question, as before. `/library auto|on|off` per chat; chats saved with the old "on" count as auto.
+- **Web:** searched only when `fresh.needs_fresh` says the question is about something that changes; before, every question waited for it. If the web finds nothing, the library is searched. "Current" alone doesn't count: here it usually means amps.
+- **Emergencies while online are now answered from the model's own knowledge too**, as asked; offline they always use the library.
+- **Thinking** in the terminal defaults to hard questions only, and "why ..." no longer counts as hard.
+- **Made-up citations:** told about passages when there were none, the 8B cited [1] anyway. Without passages the prompt doesn't mention them (`ask.MODEL_ALONE_PROMPT`).

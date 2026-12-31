@@ -122,7 +122,7 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   saved as you go. **Esc** stops an answer. Paste several lines at once, or wrap a long message in
   `"""` lines. Type `/` for the commands:
   - **Chats**: `/new`, `/chats` (then a number to open one), `/resume`, `/rename`, `/delete`
-  - **Answers**: `/library` (on, or model only), `/model`, `/deep`, `/think`, `/strict`,
+  - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
     `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`
   - **Setup**: `/status` (with `/fix <n>` for anything wrong), `/packs [n]` (on/off), `/build`
     (downloads → packs), `/models` (`get`, `remove`, `deep`), `/update`, `/autopilot [on|off|run]`,
@@ -139,20 +139,27 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   they travel with it, and like Memory only the PC running Frank can see them (phones keep one
   conversation in their browser). The model sees the last 3 exchanges of the chat (5 with the
   library off).
-- **📚 Library on / 💬 Model only**: the switch above the question box, per chat. Model only skips
-  your packs and the web: the model answers from its own knowledge, like plain Ollama but with
-  Frank's chats and thinking box. Emergency questions use the library anyway.
+- **When the library is used** (`/library` changes it for one chat):
+  - *Online* (the default there): the model answers by itself, at once. Questions about things that
+    change (news, prices, weather, "latest", who holds an office, 2024 and later) search the web
+    first, if a search server is set; the library steps in when the web finds nothing.
+  - *No internet*: every answer is backed by your library.
+  - `/library on` searches it for every answer; `/library off` is the model only, though an emergency
+    without internet still uses the library.
+- **The date**: Frank tells the model today's date and that things have changed since its training,
+  so it doesn't think it is still the year it was made.
 - **Chat with a model, without Frank**: double-click `Chat with a model.bat` at the top of the drive
   (Frank puts it there when it starts). It lists the models on the drive; type a number and chat
   with it in plain Ollama. `/bye` quits.
 - **🧠 Model first, library as backup** (the default): the model answers like it does in plain
-  Ollama: short instructions, its own settings, thinking first, the whole conversation. Your library
+  Ollama: short instructions, its own settings, the whole conversation. When they're used, library
   and web results go *after* your question as reference; the model uses what helps and cites it [1],
   and ignores what doesn't fit. With no internet, the library is its backup for facts it doesn't
   know well. Emergencies still show the "call 911" banner. The sidebar option **🛡️ Sources only on
   safety topics** (off by default) makes medicine, doses, wiring, gas, canning and the like stick
   to your library, the way Frank used to answer everything.
-- **💭 Thinking**: on by default, like plain Ollama; watch it in the 💭 box. Sidebar: *Thinking
+- **💭 Thinking**: in the terminal, hard questions only (`/think` changes it): everyday answers start
+  at once. Always on by default on the page; watch it in the 💭 box. Sidebar: *Thinking
   before answering*: Always / Only hard questions / Off. Thinking makes answers better and slower.
 - **🧠 Meaning search**: finds articles by what they're about, not only by matching words ("get a
   tick off my kid" finds *Tick removal*). Each pack gets a one-time meaning index (`<pack>.meaning`

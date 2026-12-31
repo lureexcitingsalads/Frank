@@ -61,7 +61,8 @@ def save(chat: dict) -> dict:
     first = next((m["content"] for m in messages if m["role"] == "user"), "")
     title = " ".join(str(chat.get("title") or first or "New chat").split())[:80]
     old = get(chat_id) if path.exists() else None
-    data = {"id": chat_id, "title": title, "library": chat.get("library") is not False,
+    data = {"id": chat_id, "title": title,
+            "library": "on" if chat.get("library") == "on" else chat.get("library") is not False,
             "created": (old or {}).get("created") or time.strftime("%Y-%m-%d %H:%M"),
             "updated": time.strftime("%Y-%m-%d %H:%M"), "messages": messages}
     raw = json.dumps(data, ensure_ascii=False)

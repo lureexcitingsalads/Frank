@@ -38,7 +38,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, doctor, embed, evaluate, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
+from . import autopilot, ocr, doctor, embed, evaluate, fresh, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -171,9 +171,9 @@ class App:
         model = model or self.model
         v = updater.current_version()
         on = set(enabled) if enabled else {p.name for p in self.packs}
-        lines = [f"I am Frank version {v.get('sha', '?')} ({v.get('date', '')}), running fully offline on this "
-                 f"computer. For each question I pick the relevant knowledge packs, search them and answer from what "
-                 f"I find, citing the sources. The model writing this answer is {model}."]
+        lines = [f"I am Frank version {v.get('sha', '?')} ({v.get('date', '')}), running on this "
+                 f"computer. While there is internet the model answers by itself, and I search the web for things that "
+                 f"change; without internet I search the library's packs for every question and cite them. The model writing this answer is {model}."]
         lines.append(f"Application source: {APP_DIR_FOR_SUMMARY}; portable data root: {settings.DATA_ROOT}.")
         lines.append("Architecture references: FRANK_ARCHITECTURE.md, FRANK_SELF_DIAGNOSTICS.md, FRANK_AUTONOMY_ROADMAP.md, and kb/system_map.json.")
         lines.append("Core components: server/UI, router, retrieval, SQLite FTS5 pack store, document ingesters, local model adapter, health diagnostics, and evaluation engine.")
@@ -197,7 +197,7 @@ class App:
         w = web.status()
         lines.append("Live web search (your own SearXNG server, set on the Research page): "
                      + (("on, but the search server isn't reachable right now (answering from the library)"
-                         if w["offline"] else "on: web passages are added after the library, marked not reviewed, "
+                         if w["offline"] else "on: used while online for questions about recent things, marked not reviewed, "
                          "and saved for offline use in the 'Saved from the web' pack") if w["on"] else "off")
                      + f". Saved web pages: {web.count()}.")
         try:
@@ -224,7 +224,7 @@ class App:
             lines.append("Quality tests: never run (Setup → Quality tests).")
         lines.append(f"Phone access: {'on' if settings.phone_enabled() else 'off'}. Library folder: {settings.DATA_ROOT}.")
         lines.append(
-            "\nWhat I can't do: I have no internet, so no news, prices, weather or anything newer than my packs; I can't "
+            "\nWhat I can't do: without internet, no news, prices, weather or anything newer than my packs; I can't "
             "see pictures (but 'Open page' shows original pages with pictures); I keep only the two most recent "
             "question/answer exchanges in this browser's local storage for follow-up context. That browser-local "
             "transcript is not durable or shared across devices. Separately, I have a user-controlled SQLite memory "
@@ -1785,19 +1785,25 @@ def make_handler(app: App, password: str | None = None):
                     names = [m["name"] for m in ollama_api.models(app.url) or []]
                     model = wanted if wanted in names else (app.deep_model(model) or model)
                 force = req.get("followup") if isinstance(req.get("followup"), bool) else None
-                # 📚 off for this chat: the model alone, no library or web. Emergencies use the library anyway.
-                library = req.get("library") is not False or safety.is_urgent(question)
+                # Online, the model answers by itself at once, and the web is searched only for things that
+                # change. The library is for when there is no internet. "on": always search it;
+                # False (📚 off for this chat): the model alone, except in an emergency without internet.
+                wants, about_frank = req.get("library"), router.is_self_question(question)
+                online = fresh.online()
+                backed = wants is not False or (not online and safety.is_urgent(question))
+                library = backed and (wants == "on" or req.get("strict") is True or about_frank or not online)
+                recent = (backed and online and not about_frank and not safety.is_urgent(question)
+                          and fresh.needs_fresh(question))
                 # Model first (default): the model answers as itself, the library backs it up. "strict":
                 # sources only on safety topics, the way Frank used to answer them.
                 strict = req.get("strict") is True
                 careful = strict and library and (safety.is_urgent(question) or safety.needs_care(question))
-                earlier = app.followup(question, history, force) if library else None
+                earlier = app.followup(question, history, force) if library or recent else None
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
                 web_thread = None
-                if (library and web.enabled() and not safety.is_urgent(question)
-                        and not router.is_self_question(question)):
+                if recent and web.enabled():
                     skip = research.offline_copies(app.installed())  # sites the library already holds in full
                     web_q = f"{earlier} {question}" if earlier else question
                     def run_web():
@@ -1806,15 +1812,23 @@ def make_handler(app: App, password: str | None = None):
                     web_thread.start()
                 # Model pack picks cost a model call per question (seconds on a big model) and Smart
                 # searches every pack anyway, so they're off unless asked for.
+                def search_library():
+                    return app.routed_search(question, req.get("packs") or None, model,
+                                             auto=req.get("auto") is True, history=history,
+                                             search_mode=req.get("search_mode", "smart"), earlier=earlier,
+                                             k=(10 if deep else 6) if careful else (8 if deep else 4))
+                if recent and not library:
+                    # The web's answer decides; the library (newer than the model) steps in without one.
+                    if web_thread is not None:
+                        web_thread.join(web.SEARCH_TIMEOUT + web.DEADLINE + 2)
+                    library = not web_box.get("r", ([], {}))[0]
                 if library:
-                    hits, info = app.routed_search(question, req.get("packs") or None, model,
-                                                   auto=req.get("auto") is True, history=history,
-                                                   search_mode=req.get("search_mode", "smart"), earlier=earlier,
-                                                   k=(10 if deep else 6) if careful else (8 if deep else 4))
+                    hits, info = search_library()
                 else:
                     hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
-                info["library"] = library
-                info["library_forced"] = library and req.get("library") is False
+                info["library"] = backed
+                info["searched"], info["online"], info["recent"] = library, online, recent
+                info["library_forced"] = library and wants is False
                 timings = info.setdefault("timings", {})
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
@@ -1858,7 +1872,7 @@ def make_handler(app: App, password: str | None = None):
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
-                                                  memories=memories, deep=deep, careful=careful, library=library,
+                                                  memories=memories, deep=deep, careful=careful, library=backed,
                                                   model_first=not careful, past_chats=past)
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})

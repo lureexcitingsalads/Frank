@@ -86,6 +86,10 @@ The user keeps an offline library (encyclopedia, manuals, medical, repair and su
 
 Numbers someone's safety depends on (doses, electrical ratings, canning times, load limits): give them when you know them, cite a passage when one states them, and when you aren't sure, say so and say what to check. In an emergency, give the immediate steps first and tell them to call the local emergency number. Don't help anyone seriously harm people (weapons, explosives, attacks)."""
 
+# The same without a word about passages, for when there are none: told about them, a model cites [1] anyway.
+MODEL_ALONE_PROMPT = "\n\n".join(p for i, p in enumerate(MODEL_FIRST_PROMPT.split("\n\n")) if i != 1).replace(
+    " cite a passage when one states them, and", "")
+
 
 def _reference(hits: list[Hit]) -> str:
     return ("\n\n---\nFrom the user's library and web search, for reference (use what helps, cite as [n], "
@@ -100,10 +104,11 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     """``model_first`` (Frank's default): the model answers as itself with the passages after the
     question as backup reference. Otherwise library first: ``careful`` = sources only (strict mode on
     safety topics), else OPEN_EVIDENCE (own knowledge allowed, uncited)."""
-    from . import safety, memory as memory_mod
+    from . import fresh, safety, memory as memory_mod
+    today = "\n\n" + fresh.today_line()
     memory_context = memory_mod.format_context(memories or [])
     if model_first and not careful and not self_question:
-        system = MODEL_FIRST_PROMPT + ("" if library else f"\n\n{NO_LIBRARY}") \
+        system = (MODEL_FIRST_PROMPT if hits else MODEL_ALONE_PROMPT) + today + ("" if library else f"\n\n{NO_LIBRARY}") \
             + (f"\n\n{DEEP_RULES}" if deep else "") \
             + (f"\n\n{memory_context}" if memory_context else "") \
             + (f"\n\n{past_chats}" if past_chats else "")
@@ -112,7 +117,7 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     if not library:
         careful = urgent = False
     system = _PROMPT.replace("{evidence}", CAREFUL_EVIDENCE if careful or urgent else OPEN_EVIDENCE) \
-        + ("" if library else f"\n\n{NO_LIBRARY}") \
+        + today + ("" if library else f"\n\n{NO_LIBRARY}") \
         + (f"\n\n{safety.PROMPT}" if urgent else "") \
         + (f"\n\n{DEEP_RULES}" if deep else "") \
         + (f"\n\n{WEB_RULES}" if any(h.pack == WEB_PACK for h in hits) else "") \

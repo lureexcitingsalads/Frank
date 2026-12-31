@@ -152,6 +152,9 @@ class TerminalSessionTests(unittest.TestCase):
         self.app = server.App(root / "packs", "m:8b", f"http://127.0.0.1:{self.model.server_port}/v1")
         self.addCleanup(self.app.close)
         self.app.embedder.base_url = "http://127.0.0.1:9"
+        p = patch.dict("os.environ", KB_ONLINE="0")  # without internet the library backs every answer
+        p.start()
+        self.addCleanup(p.stop)
         p = patch.object(server.web, "enabled", return_value=False)
         p.start()
         self.addCleanup(p.stop)
@@ -172,7 +175,7 @@ class TerminalSessionTests(unittest.TestCase):
 
     def test_a_session(self):
         text = self.run_terminal("how do I purify water", "/sources 1", "/new", "is boiling creek water enough",
-                                 "/chats", "2", "/library", "and solar stills?", "/rename Water things", "/quit")
+                                 "/chats", "2", "/library off", "and solar stills?", "/rename Water things", "/quit")
         self.assertIn("  (O,O)   Frank\n", text)
         self.assertNotIn("assistant", text)
         self.assertIn("Boil it for one minute [1]", text)
@@ -192,6 +195,15 @@ class TerminalSessionTests(unittest.TestCase):
         self.assertIn("NO LIBRARY", FakeModel.seen[2]["messages"][0]["content"])
         self.assertEqual(len(FakeModel.seen[2]["messages"]), 4)  # system + the opened chat's exchange + question
 
+    def test_library_choices_are_kept_with_the_chat(self):
+        with patch.dict("os.environ", KB_ONLINE="1"):
+            text = self.run_terminal("how do I purify water", "/library", "is boiling enough", "/quit")
+        self.assertEqual(text.count("Sources  "), 1)  # online: only once the library is always on
+        self.assertIn("searched for every answer in this chat", text)
+        self.assertEqual(chats.get(chats.listing()[0]["id"])["library"], "on")
+        self.assertEqual(settings.load().get("terminal_think"), None)
+        self.assertNotIn("model only", text)
+
     def test_new_chat_on_start_and_resume(self):
         self.run_terminal("how do I purify water", "/quit")
         text = self.run_terminal("/resume", "/quit")
@@ -200,7 +212,7 @@ class TerminalSessionTests(unittest.TestCase):
         self.assertEqual(len(chats.listing()), 1)
 
     def test_commands_by_prefix_and_unknown(self):
-        text = self.run_terminal("/th", "/thi", "/xyz", "/", "/quit")
+        text = self.run_terminal("/th", "/think off", "/think auto", "/xyz", "/", "/quit")
         self.assertIn("Which one? /think, /thoughts", text)
         self.assertIn("Thinking first: hard questions only.", text)
         self.assertEqual(settings.load()["terminal_think"], "auto")

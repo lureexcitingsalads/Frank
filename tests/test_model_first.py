@@ -61,7 +61,12 @@ class FakeModel(BaseHTTPRequestHandler):
 
 
 class AskDefaultsTests(unittest.TestCase):
+    ONLINE = "0"  # without internet the library backs every answer
+
     def setUp(self):
+        p = patch.dict("os.environ", KB_ONLINE=self.ONLINE)
+        p.start()
+        self.addCleanup(p.stop)
         root = Path(tempfile.mkdtemp())
         for name, value in (("DATA_DIR", root), ("FILE", root / "frank-settings.json"),
                             ("LEGACY_FILE", root / "offlm-settings.json")):
@@ -106,7 +111,7 @@ class AskDefaultsTests(unittest.TestCase):
         self.assertIn("CAREFUL MODE", sent["messages"][0]["content"])
         self.assertEqual(sent["temperature"], 0.2)
         sent = self.ask(question="Write a haiku about rain", strict=True)
-        self.assertIn("backup reference, not limits", sent["messages"][0]["content"])
+        self.assertIn("Answer like a knowledgeable expert", sent["messages"][0]["content"])
 
     def test_thinking_that_uses_up_all_the_room_still_gets_an_answer(self):
         with patch.object(FakeModel, "only_thinks", True):

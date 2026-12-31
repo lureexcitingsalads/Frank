@@ -63,7 +63,7 @@ _COMPLEX = re.compile(
     r"plan|planning|design|strategy|figure out|work out|calculate|calculation|estimate|how (much|many|long)\b.{0,30}?\b"
     r"(do|would|will|should|does)\b|troubleshoot\w*|debug\w*|code|coding|script|program(ming)?|function|"
     r"algorithm|regex|python|javascript|typescript|sql|bash|powershell|arduino|esp32|raspberry pi|"
-    r"step[- ]by[- ]step|what if|best way|optimi[sz]e|prove|why (does|do|is|would|won't|doesn't|did))\b",
+    r"step[- ]by[- ]step|what if|best way|optimi[sz]e|prove)\b",
     re.I)
 
 
