@@ -99,11 +99,11 @@ class AskDefaultsTests(unittest.TestCase):
             self.reply = r.read().decode()
         return FakeModel.seen[-1]
 
-    def test_by_default_the_model_answers_freely_and_thinks(self):
+    def test_by_default_the_model_answers_freely(self):
         sent = self.ask(question="What dose of ibuprofen for a child?")
         self.assertIn("backup reference, not limits", sent["messages"][0]["content"])
         self.assertNotIn("temperature", sent)            # the model's own setting, as in plain Ollama
-        self.assertEqual(sent.get("reasoning_effort"), "high")  # thinking on, as in plain Ollama
+        self.assertNotEqual(sent.get("reasoning_effort"), "high")  # thinking first only when asked for
         self.assertIn("Ibuprofen", sent["messages"][-1]["content"])  # the library still backs it up
 
     def test_strict_mode_sticks_to_sources_on_safety_topics_only(self):
@@ -115,7 +115,7 @@ class AskDefaultsTests(unittest.TestCase):
 
     def test_thinking_that_uses_up_all_the_room_still_gets_an_answer(self):
         with patch.object(FakeModel, "only_thinks", True):
-            sent = self.ask(question="What dose of ibuprofen for a child?")
+            sent = self.ask(question="What dose of ibuprofen for a child?", think="on")
         self.assertEqual(len(FakeModel.seen), 2)
         self.assertNotEqual(sent.get("reasoning_effort"), "high")  # the second try doesn't think
         self.assertIn("event: token", self.reply)

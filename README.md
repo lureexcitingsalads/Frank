@@ -159,19 +159,24 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   know well. Emergencies still show the "call 911" banner. The sidebar option **🛡️ Sources only on
   safety topics** (off by default) makes medicine, doses, wiring, gas, canning and the like stick
   to your library, the way Frank used to answer everything.
-- **💭 Thinking**: in the terminal, hard questions only (`/think` changes it): everyday answers start
-  at once. Always on by default on the page; watch it in the 💭 box. Sidebar: *Thinking
-  before answering*: Always / Only hard questions / Off. Thinking makes answers better and slower.
+- **One model for everything**: it's loaded when Frank starts and stays loaded. Frank never swaps in
+  another one by itself; if it doesn't fit, Frank says what is using the memory.
+- **Frank picks the sources**: your own packs (`homelab`, `your-documents`, `frank-research`) are
+  looked at for every question and used when they match. Facts and how-to use the library, online or
+  not; things that change also use the web. Chat, code and logic are just answered, and the model can
+  search when it isn't sure. Arithmetic is done by Frank's own calculator (`kb/calc.py`). One dim
+  line under each answer says what was used.
+- **💭 Thinking**: off unless you ask for it (`/deep`, or `/think on`). On the test questions it got
+  no more answers right and took about three times as long.
 - **🧠 Meaning search**: finds articles by what they're about, not only by matching words ("get a
   tick off my kid" finds *Tick removal*). Each pack gets a one-time meaning index (`<pack>.meaning`
   beside it), made overnight by the small search model on your PC, no internet; small packs take
   minutes, Wikipedia several nights (it carries on where it stopped, and steps aside when you use
   Frank). Progress and **Build now** are on the Setup page. Needs numpy, which installs with the PDF
   and scan readers.
-- **🔍 Go deeper**: the everyday model (e.g. an 8B) answers first, fast. **Go deeper** under an
-  answer re-asks with the bigger model chosen under *Go deeper with* (e.g. a 35B): more sources,
-  steps with reasons, limits and alternatives. Frank keeps only one answer model in memory, so the
-  first deeper answer waits a minute or two while the big model loads.
+- **🔍 Go deeper**: `/deep`, or **Go deeper** under an answer, asks again with thinking first, more
+  sources, steps with reasons, limits and alternatives. It uses the same model unless you choose
+  another under *Go deeper with*; then that one has to load first.
 - **Follow-up questions**: "What about for a baby?" after a burns question keeps searching for
   burns. Frank spots follow-ups by their wording ("it", "that", "what about", "you said", "step 3")
   or, failing that, by meaning. **↪ Follow up** under any answer (even an older one) forces it;
@@ -281,8 +286,7 @@ their pages are already in your library.
   short search phrases ("water purification"), and it reads the best passage of each page
   found and says whether it actually helps, with a short reason shown in the log. Without a
   model, keyword rules do both, less well (they can't tell "without a filter" from "filter").
-- **Overnight, the bigger model does this** (the one under *Go deeper with*, e.g. a 35B): waiting
-  doesn't matter at 3 a.m. Unattended work has hard limits, enforced by Frank's code, not the model
+- **Overnight, your main model does this.** Unattended work has hard limits, enforced by Frank's code, not the model
   (`kb/night.py`, listed under **🔒 Overnight limits** on the Research page): the model only answers
   those two fixed questions and never picks a site, file, command or setting; only the listed sites;
   at most 60 model calls, 150 page fetches and 3 hours a night, ending at 6 a.m.; it stops as soon as

@@ -182,9 +182,9 @@ class TerminalSessionTests(unittest.TestCase):
         self.assertIn("  (O,O)   Frank\n", text)
         self.assertNotIn("assistant", text)
         self.assertIn("Boil it for one minute [1]", text)
-        self.assertIn("Sources  [1] Water purification", text)
+        self.assertIn("Used: ", text)
         self.assertIn("Boil water for one minute to purify it", text)       # /sources 1
-        self.assertIn("Also drew on your earlier chats: how do I purify water", text)
+        self.assertIn("your earlier chats", text)
         self.assertIn("Recent chats", text)
         self.assertIn("Model only for this chat", text)
         listed = chats.listing()
@@ -200,8 +200,10 @@ class TerminalSessionTests(unittest.TestCase):
 
     def test_library_choices_are_kept_with_the_chat(self):
         with patch.dict("os.environ", KB_ONLINE="1"):
-            text = self.run_terminal("tell me about creek water", "/library", "is boiling enough", "/quit")
-        self.assertEqual(text.count("Sources  "), 1)  # online: only once the library is always on
+            text = self.run_terminal("thanks for the creek water", "/library", "is boiling enough", "/quit")
+        self.assertEqual(text.count("Used: "), 2)  # one line under each answer
+        self.assertNotIn("Boil water", FakeModel.seen[0]["messages"][-1]["content"])
+        self.assertIn("Boil water", FakeModel.seen[1]["messages"][-1]["content"])  # once the library is always on
         self.assertIn("searched for every answer in this chat", text)
         self.assertEqual(chats.get(chats.listing()[0]["id"])["library"], "on")
         self.assertEqual(settings.load().get("terminal_think"), None)
@@ -217,7 +219,7 @@ class TerminalSessionTests(unittest.TestCase):
     def test_commands_by_prefix_and_unknown(self):
         text = self.run_terminal("/th", "/think off", "/think auto", "/xyz", "/", "/quit")
         self.assertIn("Which one? /think, /thoughts", text)
-        self.assertIn("Thinking first: hard questions only.", text)
+        self.assertIn("Thinking first: only with /deep", text)
         self.assertEqual(settings.load()["terminal_think"], "auto")
         self.assertIn("No command /xyz.", text)
         self.assertIn("/resume", text)

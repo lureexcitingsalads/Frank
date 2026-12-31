@@ -1541,3 +1541,26 @@ User: the models "think its 2023 or 2024"; "I like the chat with a model better 
 - **Phone:** `/phone` showed no code because the `qrcode` module was never installed, and it stopped at the list of phones when one was already connected. `kb/qr.py` makes the code with nothing installed (56 of 56 read back by OpenCV). The Tailscale number comes before its name. `/phone wifi` is for home use, and says when Windows has the network set to Public, which blocks phones (it is on this PC).
 - **Phones get a terminal** (`kb/phone.html`): owl, prompt, streaming answers, `/new /deep /think /library /sources /thoughts`. One conversation, kept on the phone. Add to Home screen opens it like an app. The old page is at `/page`.
 - Checked on this PC through its own Tailscale address: refused before pairing, connected after, an answer, and no access to memories. Not yet scanned with the user's phone.
+
+## 69. One model for everything, and Frank decides the rest (2026-12-31)
+
+User: "accuracy with zero effort from me. I only type questions, no commands." Use only the 35B, kept loaded; always check their own packs; library for facts, web for what changes, chat/code/logic just answered; sums in code; one line saying what was used; keep only what helps.
+
+76 questions on the user's PC (61 general, 15 about their home server; kept out of the repo), 3 runs each, web on, models running on their own test server:
+
+| Setup | Correct of 76 | Home server, of 15 | Median |
+|---|---|---|---|
+| Before, 8B | 47, 47, 51 | 0, 0, 2 | 4.0-4.7 s |
+| Before, 35B | 60, 62, 59 | 3, 4, 3 | 10.6-11.7 s |
+| New, 35B, thinking first | 72, 73, 74 | 14, 14, 14 | 26.6-30.7 s |
+| New, 35B, no thinking | 73, 75, 72 | 14, 14, 14 | 9.2-9.9 s |
+| **Final** (no thinking, address lists) | **75, 75, 74** | **15, 15, 15** | **9.2-9.7 s** |
+
+- **Thinking first is off by default**, against the first plan (think on facts, safety and troubleshooting): 219 of 228 with it, 220 without, three times as slow, and 39 of 39 safety answers either way. It also used up all its room in 6 of 228 answers. Code looked like an exception, so it was run more: 48 of 54 with thinking (about 90 s), 52 of 60 without (12 s). `/deep` and `/think on` still think.
+- **Own packs** (`homelab`, `your-documents`, `frank-research`) are matched by meaning for every question (`App.own_hits`). A sure match replaces the library; a possible one goes next to it. Before, online questions never reached them.
+- **Address lists** match questions like "what do I open to see my photos" poorly (rank 13), so for questions asking for an address the list itself is looked up too (`route.asks_address`). That question went from 0 of 6 to 3 of 3; it was tuned on that question, so other wordings may still miss.
+- **Never another model in its place:** loaded at the start with no time limit, loaded again after meaning-index jobs. If it doesn't fit, `kb/memory_use.py` names the programs using the most memory. `/deep` and overnight work use the same model.
+- `kb/calc.py`: a calculator the model calls; no eval. The model can also call a search when unsure (chat, code, logic).
+- "Used: ..." under each answer lists only what the answer cites, whether it calculated or searched, and the time.
+- **Scoring:** without thinking the model sometimes corrects its code in the same answer. The final row and the code figures score the last version of the code it gave; the other rows are the same either way.
+- Not tested: a phone, a memory shortage with the real model (only with stand-ins), `query_expansion` off (about 1.8 s per library question).

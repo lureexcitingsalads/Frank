@@ -60,30 +60,32 @@ class WhenIsTheLibraryUsed(base.AskDefaultsTests):
     def user(self, **body):
         return self.ask(**body)["messages"][-1]["content"]
 
-    def test_online_the_model_answers_by_itself(self):
-        self.assertEqual(self.user(question=self.EASY), self.EASY)
-        self.assertNotIn("[2]", base.FakeModel.seen[-1]["messages"][0]["content"])  # nothing to cite
-        self.assertNotIn("NO LIBRARY", base.FakeModel.seen[-1]["messages"][0]["content"])
-
-    def test_a_safety_question_uses_the_library_even_online(self):
+    def test_facts_use_the_library_online_too(self):
+        self.assertIn("relieves pain", self.user(question=self.EASY))
+        self.assertEqual(self.user(question=self.EASY, library=False), self.EASY)  # unless it's off for this chat
         self.assertIn("follow the label", self.user(question=self.Q))
-        self.assertEqual(self.user(question=self.Q, library=False), self.Q)  # unless it's off for this chat
 
-    def test_the_library_is_used_without_internet_or_when_asked_for(self):
-        self.assertIn("follow the label", self.user(question=self.EASY, library="on"))
+    def test_chat_code_and_logic_are_just_answered(self):
+        for q in ("Thanks, that relieved my pain!", "Write a Python function for pain scores",
+                  "How many times does the letter i appear in painkiller?"):
+            self.assertEqual(self.user(question=q), q)
+            sent = base.FakeModel.seen[-1]
+            self.assertNotIn("[2]", sent["messages"][0]["content"])  # nothing to cite
+            self.assertIn("search", [t["function"]["name"] for t in sent["tools"]])  # but it can look things up
+
+    def test_the_library_is_used_when_asked_for_and_in_an_emergency(self):
+        self.assertIn("follow the label", self.user(question="Thanks for the ibuprofen", library="on"))
         with patch.dict("os.environ", KB_ONLINE="0"):
-            self.assertIn("relieves pain", self.user(question=self.Q))
-            self.assertEqual(self.user(question=self.Q, library=False), self.Q)
             self.assertIn("relieves pain", self.user(question="Ibuprofen overdose, unconscious!", library=False))
 
-    def test_recent_things_come_from_the_web_and_the_library_only_if_it_finds_nothing(self):
+    def test_things_that_change_use_the_web_and_the_library(self):
         q = "What is the latest way to relieve pain?"
-        page = Hit("frank-web", "Advice", "", "New advice from the web.", "https://example.org", 0.0)
+        page = Hit("frank-web", "Advice", "", "New advice from the web.", "https://example.org/a", 0.0)
         with patch.object(base.server.web, "enabled", return_value=True), \
                 patch.object(base.server.web, "lookup", return_value=([page], {"state": "ok"})) as look:
             sent = self.user(question=q)
             self.assertIn("New advice", sent)
-            self.assertNotIn("relieves pain", sent)
+            self.assertIn("relieves pain", sent)
             look.return_value = ([], {"state": "offline"})
             self.assertIn("relieves pain", self.user(question=q))
             look.reset_mock()

@@ -21,22 +21,17 @@ built recent features could not connect to the PC, so this session does the on-t
 - Hardware: RTX 2070 8 GB, 32 GB RAM. Models: Qwen3.6-35B-A3B abliterated Q4_K_M (21 GB, mostly on
   CPU), Huihui-Qwen3-8B abliterated Q4_K_M, nomic-embed-text.
 
-## First jobs, in order
-1. **Why did "give me an inventory of your library" take 300 s+?** Check which model is main
-   (`/models`), whether it was loading or thinking, and the timings Frank records (`done` event
-   timings; `frank.log`). Commit 095f63f made inventory questions instant and stopped thinking on
-   questions about Frank; confirm on the real PC.
-2. **Speed on real models:** time a few everyday questions on the 8B and the 35B, thinking on and
-   off: time to first word, total, thinking time. Decide whether the main model should be the 8B with
-   `/deep` on the 35B (the original V2 plan) and tell the user what you measured.
-3. **Raw model vs Frank:** the same ~20 questions (medical, homesteading, coding, DIY electronics,
-   device repair, modern AI) to the raw model (`ollama run` via "Chat with a model.bat") and to
-   Frank. Note where Frank loses and why (retrieval noise, prompt, history, settings).
-4. **Fill gaps:** use Frank's quality tests (`/status`, quality tests fix; kb/evaluate.py) and add
-   the failing questions as tests. Gaps in the library go to the research queue / autopilot, which
-   run within hard limits (kb/night.py), never unattended free use.
-5. **Windows terminal check:** symbols (◆ • ○ ╭ █), colours, Esc to stop an answer, pasting
-   several lines, `/phone` QR on a dark background. Report anything that looks wrong.
+## Where things stand (2026-12-31)
+Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has decided since:
+- **Only the 35B, for everything**, loaded at start and kept loaded. Never swap models quietly; if it
+  doesn't fit, say what is using the memory. Don't suggest or download other models.
+- **Zero effort:** they type questions, no commands. Frank picks the sources (`kb/route.py`); their own
+  packs are looked at every time.
+- **No thinking first** unless asked for: it was measured (§69) and got no more answers right.
+- Test questions and new sources: car, household and device repair, over heavy equipment and J1939.
+
+Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about
+1.8 s per library question and hasn't been measured off on the 35B.
 
 ## Rules
 - Tests: set `KB_DATA_ROOT` to an empty temp folder first (older tests otherwise use the real data), then
@@ -52,6 +47,7 @@ built recent features could not connect to the PC, so this session does the on-t
 ## Where things are
 - Answering: kb/server.py (`/api/ask`), kb/ask.py (MODEL_FIRST_PROMPT; strict mode = old careful mode),
   kb/llm.py (thinking via `reasoning_effort`, Ollama's OpenAI endpoint ignores `think`).
+- What a question needs: kb/route.py. Sums: kb/calc.py. What is using the memory: kb/memory_use.py.
 - Search: kb/retrieve.py, kb/router.py, kb/meaning.py (meaning index), kb/embed.py.
 - Terminal: kb/terminal.py, kb/terminal_setup.py. Chats: kb/chats.py (cross-referencing).
 - History of decisions: PROJECT_LOG.md (§54 onwards is the recent work), FRANK_ARCHITECTURE.md.

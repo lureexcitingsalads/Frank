@@ -208,8 +208,8 @@ a.btn.primary { color: #fff; }
   <label class="hint" for="deepmodel" style="display:block;margin-top:8px">🔍 Go deeper with</label>
   <select id="deepmodel" title="The bigger model used when you press Go deeper under an answer"></select>
   <label class="hint" for="thinkmode" style="display:block;margin-top:8px">💭 Thinking before answering</label>
-  <select id="thinkmode" title="Thinking makes answers to hard questions better, and slower">
-    <option value="on">Always, like plain Ollama (best answers)</option><option value="auto">Only hard questions and Go deeper</option><option value="off">Off (fastest)</option>
+  <select id="thinkmode" title="Thinking first is much slower, and got no more test questions right">
+    <option value="on">Always (much slower, no more accurate)</option><option value="auto">Only with Go deeper (recommended)</option><option value="off">Off (fastest)</option>
   </select>
   <label class="hint autopick" style="margin-top:8px"><input type="checkbox" id="strict"> 🛡️ Sources only on safety topics (doses, wiring, gas, canning…). Off: the model answers freely and your library backs it up.</label>
 
@@ -1591,12 +1591,12 @@ $("#browsebtn").onclick = () => showView("browse");
 $("#browsebtn2").onclick = () => showView("browse");
 $("#autopick").checked = store.get("autopick2", false);  // new key: everyone starts with the faster setting
 $("#autopick").onchange = e => store.set("autopick2", e.target.checked);
-$("#thinkmode").value = store.get("thinkMode", "on");
+$("#thinkmode").value = store.get("thinkMode", "auto");
 $("#strict").checked = store.get("strictSafety", false);
 $("#strict").onchange = e => { store.set("strictSafety", e.target.checked);
   toast(e.target.checked ? "Safety topics: answers stick to your sources" : "The model answers freely; your library backs it up"); };
 $("#thinkmode").onchange = e => { store.set("thinkMode", e.target.value);
-  toast({ auto: "Frank thinks first on hard questions and Go deeper", on: "Frank always thinks first, like plain Ollama", off: "Thinking off: fastest answers" }[e.target.value]); };
+  toast({ auto: "Frank thinks first only with Go deeper", on: "Frank always thinks first, like plain Ollama", off: "Thinking off: fastest answers" }[e.target.value]); };
 
 if (new URLSearchParams(location.search).get("paired")) {
   window.history.replaceState(null, "", "/");

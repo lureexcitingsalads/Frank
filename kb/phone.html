@@ -43,7 +43,7 @@
 // A terminal in a page: type, read, / for commands. This phone keeps its one conversation itself.
 const out = document.getElementById("out"), box = document.getElementById("q"), go = document.getElementById("go");
 const KEY = "frank-phone", MODES = { true: "library: offline and for safety questions", on: "library: every answer", false: "library: never" };
-const THINK = { auto: "thinking first: hard questions only", on: "thinking first: always", off: "thinking first: never" };
+const THINK = { auto: "thinking first: only with /deep", on: "thinking first: always", off: "thinking first: never" };
 let state = { messages: [], think: "auto", library: true }, running = null, last = { hits: [], thoughts: "" };
 try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { /* start fresh */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...state, messages: state.messages.slice(-40) })); } catch { /* private mode */ } };
@@ -77,6 +77,7 @@ function render(into, text) {
 function question(text) { const d = el("div", "q"); d.append(el("span", "mark", "› "), text); add(d, true); }
 function footer(meta) {
   const d = el("div", "note dim");
+  if (meta.used) { d.append(meta.used); add(d); return; }
   (meta.sources || []).slice(0, 8).forEach((s, i) => {
     d.append(`[${i + 1}] `);
     if (s.href) { const a = el("a", "", s.title); a.href = s.href; a.target = "_blank"; a.rel = "noopener noreferrer"; d.append(a); } else d.append(s.title);
@@ -116,6 +117,7 @@ async function ask(text, deep) {
         if (event === "routed") status.textContent = data.think ? "thinking…" : "writing…";
         else if (event === "sources") hits = data;
         else if (event === "loading") status.textContent = "loading " + data.model + " (slow the first time)…";
+        else if (event === "searching") status.textContent = "looking up: " + data;
         else if (event === "think") { thoughts += data; status.textContent = `thinking (${thoughts.split(/\s+/).length} words)…`; }
         else if (event === "notice") say(data);
         else if (event === "error") failed = data;
@@ -134,7 +136,7 @@ async function ask(text, deep) {
   running = null; go.textContent = "send"; status.remove();
   if (full) {
     paint();
-    const meta = { model: (done.model || "").split("/").pop(), seconds: Math.round((Date.now() - started) / 1000), deep: !!deep,
+    const meta = { used: done.used || "", model: (done.model || "").split("/").pop(), seconds: Math.round((Date.now() - started) / 1000), deep: !!deep,
       sources: hits.map(h => ({ title: h.title, href: /^https?:\/\//.test(h.source || "") ? h.source : h.read })) };
     footer(meta);
     state.messages.push({ role: "user", content: text }, { role: "assistant", content: full + (failed ? "\n\n(stopped)" : ""), meta });

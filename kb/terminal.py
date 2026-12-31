@@ -271,7 +271,7 @@ COMMANDS = [
     ("library", "", "this chat: library when offline / always / never", "Answers"),
     ("model", "", "choose the main model", "Answers"),
     ("deep", "", "ask the last question again with the big model, in depth", "Answers"),
-    ("think", "", "thinking first: always / hard questions only / off", "Answers"),
+    ("think", "", "thinking first: always / only with /deep / off", "Answers"),
     ("strict", "", "sources only on safety topics (doses, wiring, gas, canning): on / off", "Answers"),
     ("sources", "[n]", "the last answer's sources; /sources 2 shows one in full", "Answers"),
     ("thoughts", "", "what the model thought before the last answer", "Answers"),
@@ -291,12 +291,12 @@ COMMANDS = [
     ("help", "", "this list", "Other"),
     ("quit", "", "close Frank", "Other"),
 ]
-LIBRARY_MODES = {True: "Library: used when there is no internet, and for safety questions. Online, the model answers at once and the web is "
-                       "searched for recent things.",
+LIBRARY_MODES = {True: "Library: Frank uses it for facts and how-to, and your own packs whenever they match. The web is added for "
+                       "things that change.",
                  "on": "Library: searched for every answer in this chat (slower).",
                  False: "Model only for this chat: no library or web. In an emergency without internet the library "
                         "is still used."}
-THINK_MODES = {"on": "always", "auto": "hard questions only", "off": "off"}
+THINK_MODES = {"on": "always", "auto": "only with /deep", "off": "off"}
 
 
 def when(stamp: str) -> str:
@@ -493,7 +493,7 @@ class Terminal(SetupCommands):
                 "think": self.think, "library": self.chat.get("library", True), "strict": self.strict,
                 "chat_id": self.chat.get("id"), "search_mode": "smart"}
         spin = Spinner(self.out)
-        spin.start("Searching your library…" if self.chat.get("library") == "on" else "Asking the model…")
+        spin.start("Working on it…")
         text, hits, info, done, thoughts = "", [], {}, {}, ""
         think_from = None
         renderer = None
@@ -525,7 +525,10 @@ class Terminal(SetupCommands):
                     elif event == "sources":
                         hits = data
                     elif event == "loading":
-                        spin.set(f"Loading {data.get('model')} (the first answer after a switch is slow)…")
+                        spin.set(f"Loading {data.get('model')} into memory (this takes a minute)…")
+                    elif event == "searching":
+                        if renderer is None:
+                            spin.set(f"Looking up: {str(data)[:60]}…")
                     elif event == "think":
                         if think_from is None:
                             think_from = time.monotonic()
@@ -542,8 +545,6 @@ class Terminal(SetupCommands):
                     elif event == "token":
                         if renderer is None:
                             spin.stop()
-                            if think_from is not None:
-                                self.dim(f"Thought for {max(1, round(time.monotonic() - think_from))}s · /thoughts to read it")
                             self.out.line()
                             renderer = Renderer(self.out, first=self.mark())
                         text += data
@@ -581,35 +582,9 @@ class Terminal(SetupCommands):
         return ("  " + self.out.c(ACCENT, "◆") + " ") if self.out.colour else "  "
 
     def footer(self, info: dict, done: dict, hits: list[dict], text: str):
+        """One dim line: what the answer was made from. /sources has the rest."""
         self.out.line()
-        if hits:
-            cited = {int(n) for group in re.findall(r"\[([\d,\s]{1,20})\]", text) for n in re.findall(r"\d+", group)}
-            # as many per line as fit the window
-            lines, cur, width, used = [], [], self.out.width(), 11
-            for n, h in enumerate(hits[:8], 1):
-                name = (h["title"] + (" (web)" if h.get("web") else ""))[:36]
-                plain = f"[{n}] {name}"
-                if cur and used + len(plain) + 3 > width:
-                    lines.append(cur)
-                    cur, used = [], 11
-                cur.append(self.out.c(ACCENT if n in cited else DIM, f"[{n}]") + " " + self.out.c(DIM, name))
-                used += len(plain) + 3
-            lines.append(cur)
-            for i, parts in enumerate(lines):
-                self.out.line(("  " + self.out.c(DIM, "Sources  ") if i == 0 else " " * 11) + "   ".join(parts))
-        if done.get("past_chats"):
-            self.dim("Also drew on your earlier chats: " + ", ".join(done["past_chats"]))
-        bits = [done.get("model") or ""]
-        total = (done.get("timings") or {}).get("total")
-        if total:
-            bits.append(f"{total / 1000:.1f}s")
-        if info.get("library") is False:
-            bits.append("model only")
-        elif done.get("careful"):
-            bits.append("sources only (safety topic)")
-        if not done.get("deep"):
-            bits.append("/deep for more")
-        self.dim(" · ".join(b for b in bits if b))
+        self.dim(done.get("used") or "Used: the model's own knowledge")
 
     # -- commands -----------------------------------------------------------------------------------
     def help(self):
@@ -870,6 +845,28 @@ class Terminal(SetupCommands):
         return "\n".join(lines).strip()
 
     # -- main loop ----------------------------------------------------------------------------------
+    def wait_for_model(self, check=None, limit: float = 600):
+        """The model loads once, as Frank starts. Wait for it here, so no answer has to."""
+        check = check or (lambda: self._get("/api/models"))
+        spin, end = Spinner(self.out), time.monotonic() + limit
+        spin.start("Loading the model into memory (once per start, about a minute)…")
+        problem = ""
+        try:
+            while time.monotonic() < end:
+                d = check()
+                if not d.get("loading"):
+                    problem = d.get("load_problem") or ""
+                    break
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass  # ask anyway: the answer waits for it instead
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+        finally:
+            spin.stop()
+        if problem:
+            self.say(problem, RED)
+
     def run(self, info: dict | None = None):
         self.banner(info or {})
         recent = chats.listing(1)
@@ -877,6 +874,7 @@ class Terminal(SetupCommands):
             self.out.line()
             title = recent[0]["title"] if len(recent[0]["title"]) <= 40 else recent[0]["title"][:39] + "…"
             self.dim(f"Last chat: “{title}” · {when(recent[0]['updated'])} · /resume")
+        self.wait_for_model()
         interrupts = 0
         self.job_notices()
         while True:

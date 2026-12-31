@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Iterator
 
+from . import route
 from .store import Hit
 
 COMMON_EVIDENCE = """- Never invent or estimate statistics, doses, measurements, quotations, dates, legal provisions or study findings. Quote only wording that actually appears in a passage.
@@ -60,16 +61,26 @@ WEB_RULES = """WEB PASSAGES: passages marked WEB come from internet pages, read 
 - Cite WEB passages like any other; the user sees which sources are from the web."""
 
 
-def format_sources(hits: list[Hit], max_words: int = 300) -> str:
+def format_sources(hits: list[Hit], max_words: int = 300, first: int = 1) -> str:
     blocks = []
-    for i, h in enumerate(hits, 1):
+    for i, h in enumerate(hits, first):
         where = h.title + (f" > {h.section}" if h.section else "")
         words = h.body.split()
-        body = " ".join(words[:max_words]) + (" ..." if len(words) > max_words else "")
-        label = f"WEB, not reviewed: {h.source}" if h.pack == WEB_PACK else h.pack
+        own = h.pack in route.PERSONAL
+        if own:  # commands and tables: keep the lines, and all of it
+            body = h.body[:3000]
+        else:
+            body = " ".join(words[:max_words]) + (" ..." if len(words) > max_words else "")
+        label = f"WEB, not reviewed: {h.source}" if h.pack == WEB_PACK else "THE USER'S OWN NOTES" if own else h.pack
         blocks.append(f"[{i}] ({label}) {where}\n{body}")
     return "\n\n".join(blocks)
 
+
+OWN_NOTES = """THE USER'S OWN NOTES: passages with that label describe the user's own server, network, devices and documents. On those, they beat what you remember and every other passage. Give addresses, commands, names and numbers exactly as they are written there. If the notes don't cover what was asked, say so; never invent an address, path or command."""
+
+CALCULATE = """ARITHMETIC: never work out a number in your head. Use the calculate tool for every calculation and conversion, including in your thinking, then give its result."""
+
+SEARCH = """SEARCH: if the answer depends on a fact you aren't sure of, use the search tool before you answer. Don't guess, and don't say you can't look things up."""
 
 NO_LIBRARY = """NO LIBRARY: the user switched the library off for this chat, so there are no sources. Answer from your own knowledge and reasoning, honestly: say when you're unsure or the answer may be out of date. Don't use citation numbers. For exact numbers someone's safety depends on (doses, ratings, canning times), say to check a reliable source or ask with the library on."""
 
@@ -103,7 +114,7 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
                    about: str | None = None, self_question: bool = False, urgent: bool = False,
                    memories: list[dict] | None = None, deep: bool = False,
                    careful: bool = True, library: bool = True, model_first: bool = False,
-                   past_chats: str = "") -> list[dict]:
+                   past_chats: str = "", tools: tuple = ()) -> list[dict]:
     """``model_first`` (Frank's default): the model answers as itself with the passages after the
     question as backup reference. Otherwise library first: ``careful`` = sources only (strict mode on
     safety topics), else OPEN_EVIDENCE (own knowledge allowed, uncited)."""
@@ -111,6 +122,11 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     today = "\n\n" + fresh.today_line()
     if hits and hits[0].pack == facts.PACK_NAME:
         today += "\n\n" + facts.RULE
+    if any(h.pack in route.PERSONAL for h in hits):
+        today += "\n\n" + OWN_NOTES
+    for name, rule in (("calculate", CALCULATE), ("search", SEARCH)):
+        if name in tools:
+            today += "\n\n" + rule
     memory_context = memory_mod.format_context(memories or [])
     if model_first and not careful and not self_question:
         system = (MODEL_FIRST_PROMPT if hits else MODEL_ALONE_PROMPT) + today + ("" if library else f"\n\n{NO_LIBRARY}") \

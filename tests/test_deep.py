@@ -21,16 +21,14 @@ class DeepModelTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def test_the_biggest_model_is_the_deeper_one(self):
+    def test_the_main_model_does_it_unless_another_was_chosen(self):
         with patch.object(server.settings, "load", return_value={}):
+            self.assertIsNone(self.app.deep_model())
+        with patch.object(server.settings, "load", return_value={"deep_model": BIG}):
             self.assertEqual(self.app.deep_model(), BIG)
-            self.assertIsNone(self.app.deep_model(BIG))  # already on the biggest: nothing deeper
-
-    def test_a_chosen_deeper_model_wins(self):
-        with patch.object(server.settings, "load", return_value={"deep_model": SMALL}):
-            self.assertEqual(self.app.deep_model(everyday="qwen3:4b"), SMALL)
+            self.assertIsNone(self.app.deep_model(BIG))
         with patch.object(server.settings, "load", return_value={"deep_model": "gone:latest"}):
-            self.assertEqual(self.app.deep_model(), BIG)  # uninstalled choice: fall back
+            self.assertIsNone(self.app.deep_model())
 
     def test_only_one_answer_model_is_kept_in_memory(self):
         unloaded = []

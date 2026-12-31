@@ -30,6 +30,7 @@ import sys
 import time
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,7 +39,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, doctor, embed, evaluate, facts, fresh, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
+from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -275,17 +276,11 @@ class App:
 
     # -- research ---------------------------------------------------------------------
     def deep_model(self, everyday: str | None = None) -> str | None:
-        """The model for "Go deeper": the one chosen for it, else the biggest installed answer model
-        clearly bigger than the everyday one. None if there's nothing bigger to go to."""
-        everyday = everyday or self.model
-        installed = [m for m in ollama_api.models(self.url) or [] if "embed" not in m["name"]]
-        names = {m["name"] for m in installed}
+        """The model for "Go deeper" if the user chose another one for it; None: the main model does it.
+        Never picked for them: one model answers everything, so it can stay in memory."""
         chosen = settings.load().get("deep_model")
-        if chosen in names and chosen != everyday:
-            return chosen
-        base = next((ollama_api.size_gb(m) for m in installed if m["name"] == everyday), 0)
-        bigger = [m for m in installed if m["name"] != everyday and ollama_api.size_gb(m) > base * 1.5]
-        return max(bigger, key=ollama_api.size_gb)["name"] if bigger else None
+        installed = {m["name"] for m in ollama_api.models(self.url) or []}
+        return chosen if chosen in installed and chosen != (everyday or self.model) else None
 
     def make_room(self, model: str) -> bool:
         """Before answering with ``model``, unload other answer models (an 8B and a 35B together don't
@@ -296,17 +291,42 @@ class App:
                 ollama_api.unload(other, self.url)
         return model not in now
 
-    def smaller_model(self, model: str) -> str | None:
-        """Another installed answer model for when ``model`` doesn't fit in memory: the largest at most
-        half its size (qwen3:8b rather than qwen3:4b after a 35B fails), else the smallest."""
-        gb = ollama_api.size_gb
-        installed = ollama_api.models(self.url) or []
-        others = [m for m in installed if "embed" not in m["name"] and m["name"] != model]
-        if not others:
-            return None
-        failed = next((gb(m) for m in installed if m["name"] == model), 1e9)
-        half = [m for m in others if gb(m) <= failed / 2]
-        return (max(half, key=gb) if half else min(others, key=gb))["name"]
+    # Why the model isn't in memory: "" (it is, or nothing is known yet) or a sentence for the user.
+    stay_loaded = False  # set by serve(): the model is loaded at the start and kept
+    load_problem = ""
+    loading = False
+
+    def use_model(self, name: str) -> None:
+        self.model = name
+        if self.stay_loaded:
+            threading.Thread(target=self.load_model, daemon=True, name="frank-load-model").start()
+
+    def load_model(self, first: bool = False) -> bool:
+        """Put the main model in memory and keep it there. False (and load_problem) if it can't be."""
+        if self.loading and not first:
+            return False
+        self.loading = True
+        try:
+            if self.model not in (self.models() or [self.model]):
+                self.load_problem = f"{self.model} isn't installed. /model shows the ones that are."
+                return False
+            self.make_room(self.model)
+            ollama_api.load(self.model, self.url)
+            self.load_problem = ""
+            return True
+        except llm.ModelTooBig:
+            self.load_problem = self.too_big(self.model)
+            return False
+        except llm.LLMUnavailable as e:
+            self.load_problem = str(e)
+            return False
+        finally:
+            self.loading = False
+
+    def too_big(self, model: str) -> str:
+        """The model doesn't fit: say what is using the memory. Another model never steps in by itself."""
+        return " ".join(x for x in (f"{model.split('/')[-1]} doesn't fit in this PC's memory right now, so there is no answer.",
+                                    memory_use.describe(), "Close what you don't need and ask again.") if x)
 
     def working_model(self) -> str | None:
         """The answer model for Frank's own work: the chosen one if it's installed, otherwise any
@@ -317,9 +337,8 @@ class App:
         return installed[0] if installed else None
 
     def night_model(self) -> str | None:
-        """Overnight work uses the big model (waiting doesn't matter then), else the everyday one."""
-        everyday = self.working_model()
-        return (self.deep_model(everyday) if everyday else None) or everyday
+        """Overnight work uses the same model as answers."""
+        return self.working_model()
 
     def _local_ask(self, overnight: bool = False):
         """The local model as ask(prompt) -> text for research, or None if there's no model.
@@ -486,6 +505,13 @@ class App:
                                          job, yields=automatic)
 
     def _meaning_job(self, log, automatic: bool) -> tuple[bool, str]:
+        try:
+            return self._build_meaning(log, automatic)
+        finally:
+            if self.stay_loaded:
+                self.load_model()  # the answer model made room for embedding
+
+    def _build_meaning(self, log, automatic: bool) -> tuple[bool, str]:
         if not meaning.available():
             return False, "Needs numpy, which comes with the PDF and scan readers: install them first (Library)."
         todo = [p for p in list(self.packs) if p.name != "frank-help"
@@ -719,7 +745,7 @@ class App:
             if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
                 return {"error": "That doesn't look like a model name."}, 400
             settings.update(model=name)
-            self.model = name
+            self.use_model(name)
             return {"ok": True, "model": name}, 200
         if action == "pull_model":
             return self.setup_action({"action": "pull_model", "model": fix.get("model")}, local=True)
@@ -1011,7 +1037,7 @@ class App:
             if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
                 return {"error": "That doesn't look like a model name."}, 400
             settings.update(model=name)
-            self.model = name
+            self.use_model(name)
             return {"ok": True, "model": name}, 200
         if action == "pull_model":
             name = str(req.get("model", "")).strip()
@@ -1227,6 +1253,38 @@ class App:
         if not history:
             return ""
         return router.followup_context(question, history, related=self.embedder.related, force=force)
+
+    def own_hits(self, question: str, names: list[str] | None = None, earlier: str = "") -> tuple[list[Hit], bool]:
+        """(passages from the user's own packs that match the question, is one of their personal packs a sure
+        match, so the library isn't needed). Cheap: small packs."""
+        own = [p for p in self.select(names) if p.name in route.OWN_PACKS]
+        if not own:
+            return [], False
+        text = f"{earlier} {question}" if earlier else question
+        found = self.search(question, None, k=8, packs=own, extra_terms=[earlier] if earlier else None,
+                            rerank_text=text)
+        if not found:
+            return [], False
+        sims = self.embedder.similarities(
+            text, [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}" for h in found],
+            keys=[(next(p.path.name for p in own if p.name == h.pack), h.rowid) for h in found])
+        if sims is None:  # no search model: only a passage with nearly all the question's words
+            words = retrieve.keywords(question)
+            sims = [0.9 if len(words) >= 2 and sum(w[:5] in f"{h.title} {h.section} {h.body}".lower() for w in words)
+                    >= 0.8 * len(words) else 0.0 for h in found]
+        best = {}
+        for h, s in zip(found, sims):
+            best[h.pack] = max(best.get(h.pack, 0.0), s)
+        # Once a pack matches, its next passages come along: the answer is often in the second or third.
+        sure = any(best.get(p, 0.0) >= route.OWN_PACKS[p] for p in route.PERSONAL)
+        least = {p: route.MAYBE if p in route.PERSONAL else at for p, at in route.OWN_PACKS.items()}
+        kept = [(s, h) for h, s in zip(found, sims) if best[h.pack] >= least[h.pack] and s >= best[h.pack] - 0.12]
+        out = [h for s, h in sorted(kept, key=lambda x: -x[0])][:4 if sure else 3]
+        if out and route.asks_address(question):
+            mine = [p for p in own if p.name in route.PERSONAL and any(h.pack == p.name for h in out)]
+            listed = self.search(route.ADDRESSES, None, k=1, packs=mine) if mine else []
+            out += [h for h in listed if (h.pack, h.rowid) not in {(o.pack, o.rowid) for o in out}]
+        return out, sure
 
     def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
                       history: list[dict] | None = None, k: int = 6,
@@ -1576,7 +1634,8 @@ def make_handler(app: App, password: str | None = None):
                 self._json({"default": app.model, "server": installed is not None,
                             "deep": app.deep_model() if installed else None,
                             "models": sorted(m["name"] for m in installed or []),
-                            "smart": smart, "embed_model": app.embedder.model})
+                            "smart": smart, "embed_model": app.embedder.model,
+                            "loading": app.loading, "load_problem": app.load_problem})
             elif u.path == "/manifest.webmanifest" or u.path.startswith("/static/"):
                 name = "manifest.webmanifest" if u.path == "/manifest.webmanifest" else u.path[8:]
                 f = (STATIC_DIR / name).resolve()
@@ -1788,16 +1847,26 @@ def make_handler(app: App, password: str | None = None):
                     names = [m["name"] for m in ollama_api.models(app.url) or []]
                     model = wanted if wanted in names else (app.deep_model(model) or model)
                 force = req.get("followup") if isinstance(req.get("followup"), bool) else None
-                # Online, the model answers by itself at once, and the web is searched only for things that
-                # change. The library is for when there is no internet, and for safety questions. "on": always;
-                # False (📚 off for this chat): the model alone, except in an emergency without internet.
+                # Frank decides what a question needs (kb/route.py); the user only types. The library is for
+                # facts and how-to, online or not; the web is added for things that change; chat, code and
+                # logic are just answered, with a search when the model is unsure. "on": always the library.
+                # False (off for this chat): the model alone, except in an emergency without internet.
                 wants, about_frank = req.get("library"), router.is_self_question(question)
                 online = fresh.online()
                 backed = wants is not False or (not online and safety.is_urgent(question))
-                library = backed and (wants == "on" or req.get("strict") is True or about_frank or not online
-                                      or safety.check_library(question))
+                before = app.followup(question, history, force) if backed or history else ""
+                # "and at 3000 ft?" is the same kind of question as the one it continues.
+                kind = route.kind(f"{before}\n{question}" if before else question)
+                own, personal = (app.own_hits(question, req.get("packs") or None, before or "")
+                                 if backed and not about_frank else ([], False))
+                if kind != "fact" and not personal:
+                    own = []  # sums, code and small talk only get a sure match
+                if personal and kind == "chat":
+                    kind = "fact"
                 recent = (backed and online and not about_frank and not safety.is_urgent(question)
-                          and fresh.needs_fresh(question))
+                          and fresh.needs_fresh(question) and kind != "code")
+                library = backed and (wants == "on" or req.get("strict") is True or about_frank or recent
+                                      or (kind == "fact" and not personal))
                 # Model first (default): the model answers as itself, the library backs it up. "strict":
                 # sources only on safety topics, the way Frank used to answer them.
                 strict = req.get("strict") is True
@@ -1805,7 +1874,7 @@ def make_handler(app: App, password: str | None = None):
                 # A checked fact stands in for the usual passages, which may disagree with it.
                 cards = [] if wants is False or about_frank else facts.matching(question, history)
                 recent = recent and not cards
-                earlier = app.followup(question, history, force) if (library and not cards) or recent else None
+                earlier = before
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
@@ -1824,11 +1893,6 @@ def make_handler(app: App, password: str | None = None):
                                              auto=req.get("auto") is True, history=history,
                                              search_mode=req.get("search_mode", "smart"), earlier=earlier,
                                              k=(10 if deep else 6) if careful else (8 if deep else 4))
-                if recent and not library:
-                    # The web's answer decides; the library (newer than the model) steps in without one.
-                    if web_thread is not None:
-                        web_thread.join(web.SEARCH_TIMEOUT + web.DEADLINE + 2)
-                    library = not web_box.get("r", ([], {}))[0]
                 if cards:
                     found = facts.hits(cards, app.select(req.get("packs") or None),
                                        lambda packs: app.search(question, None, k=8, packs=packs, search_mode="smart"))
@@ -1837,6 +1901,10 @@ def make_handler(app: App, password: str | None = None):
                     hits, info = search_library()
                 else:
                     hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
+                if own and not cards:
+                    seen = {(h.pack, h.rowid) for h in own}
+                    hits = own + [h for h in hits if (h.pack, h.rowid) not in seen]
+                info["route"], info["own"] = kind, list(dict.fromkeys(h.pack for h in own))
                 info["library"] = backed
                 info["searched"], info["online"], info["recent"] = library, online, recent
                 info["library_forced"] = library and wants is False
@@ -1844,13 +1912,13 @@ def make_handler(app: App, password: str | None = None):
                 titles = {p.name: router.friendly_title(p) for p in app.packs}
                 info["urgent"] = safety.is_urgent(question) and not info.get("self")
                 # Careful mode (safety-critical topics): the sources decide. Otherwise the model may use
-                # its own knowledge too, uncited. Thinking: before hard questions, Go deeper, or always.
+                # its own knowledge too, uncited. Thinking first: only when asked for (Go deeper, or always).
                 careful = careful and not info.get("self")
-                think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "on"
+                think_mode = req.get("think") if req.get("think") in ("auto", "on", "off") else "auto"
                 # Questions about Frank itself are answered from ABOUT YOU: nothing to reason out, and
                 # on a big model thinking first took minutes for a pack list.
-                think = (not info["urgent"] and not info.get("self") and think_mode != "off"
-                         and (think_mode == "on" or deep or safety.worth_thinking(question)))
+                think = (not route.happening_now(question) and not info.get("self") and think_mode != "off"
+                         and (think_mode == "on" or deep))
                 info["careful"], info["think"] = careful, think
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
@@ -1879,20 +1947,47 @@ def make_handler(app: App, password: str | None = None):
                         past, info["past_chats"] = chats.context(question, exclude=chat_id)
                     except Exception:  # a broken chat file never stops an answer
                         past = ""
+                # Sums are done by Frank, and an unsure model can look things up itself.
+                tools = [] if info.get("self") or careful else [
+                    t for name, t, on in (("calculate", calc.TOOL, kind == "logic" or re.search(r"\d", question)),
+                                          ("search", route.SEARCH_TOOL, backed and kind != "fact")) if on]
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
                                                   memories=memories, deep=deep, careful=careful, library=backed,
-                                                  model_first=not careful, past_chats=past)
+                                                  model_first=not careful, past_chats=past,
+                                                  tools=tuple(t["function"]["name"] for t in tools))
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
-                answer_parts = []
+                answer_parts, did = [], {"calculate": 0, "search": 0}
+
+                def run_tool(name, args):
+                    if name == "calculate":
+                        did["calculate"] += 1
+                        return calc.calculate(args.get("expression", ""))
+                    query = str(args.get("query", "")).strip()[:300]
+                    if name != "search" or not query:
+                        return "error: there is no such tool" if name != "search" else "error: empty query"
+                    did["search"] += 1
+                    send("searching", query)
+                    found = app.routed_search(query, req.get("packs") or None, model, auto=False, expand=False, k=4,
+                                              earlier="")[0]
+                    if online and web.enabled() and fresh.needs_fresh(f"{question} {query}"):
+                        found = web.lookup(query, app.packs_dir)[0] + found
+                    known = {(h.pack, h.rowid, h.title, h.section) for h in hits}
+                    found = [h for h in found if (h.pack, h.rowid, h.title, h.section) not in known]
+                    if not found:
+                        return "Nothing found. Say that you aren't sure."
+                    first = len(hits) + 1
+                    hits.extend(found)
+                    send("sources", [_hit_json(h, app) for h in hits])
+                    return "Cite what you use as [n].\n\n" + ask_mod.format_sources(found, max_words=180, first=first)
 
                 def stream(use_model):
-                    for kind, piece in llm.chat_parts(messages, model=use_model, base_url=app.url, think=think,
-                                                      temperature=0.2 if careful else None):
-                        if kind == "think":
+                    for part, piece in llm.chat_with_tools(messages, tools, run_tool, model=use_model, base_url=app.url,
+                                                           think=think, temperature=0.2 if careful else None):
+                        if part == "think":
                             if "thinking_from" not in timings:
                                 timings["thinking_from"] = ms()
                             send("think", piece)
@@ -1906,14 +2001,8 @@ def make_handler(app: App, password: str | None = None):
                 try:
                     stream(model)
                 except llm.ModelTooBig as e:
-                    # The chosen model didn't fit in memory: answer with a smaller installed one, and say so.
-                    smaller = app.smaller_model(model)
-                    if answer_parts or not smaller:
-                        raise
-                    send("notice", f"{model} didn't fit in this PC's free memory, so {smaller} answered instead. "
-                                   f"{str(e).split('. ', 1)[1] if '. ' in str(e) else ''}")
-                    model = smaller
-                    stream(model)
+                    # Never another model in its place without asking: say what is in the way.
+                    raise llm.LLMUnavailable(app.too_big(model)) from e
                 if not answer_parts and "thinking_from" in timings:
                     # It thought until its memory for this chat was full, and nothing was left for the answer:
                     # minutes of waiting, then a blank reply. Answer now, without thinking.
@@ -1922,8 +2011,11 @@ def make_handler(app: App, password: str | None = None):
                     stream(model)
                 timings.pop("thinking_from", None)
                 timings["total"] = ms()
+                app.load_problem = ""
                 send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful,
-                              "past_chats": info.get("past_chats", [])})
+                              "past_chats": info.get("past_chats", []),
+                              "used": used_line(hits, "".join(answer_parts), titles, did, timings,
+                                                info.get("self", False), bool(info.get("past_chats")))})
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)
@@ -1939,6 +2031,35 @@ def make_handler(app: App, password: str | None = None):
     return Handler
 
 
+def used_line(hits: list[Hit], text: str, titles: dict, did: dict, timings: dict, about: bool,
+              past: bool = False) -> str:
+    """One line for under an answer: what it was made from. Only what the answer cites counts as used."""
+    def name(h):
+        if h.pack == web.PACK_NAME:
+            return "web: " + (urllib.parse.urlsplit(h.source or "").hostname or "page").removeprefix("www.")
+        return "checked safety facts" if h.pack == facts.PACK_NAME else titles.get(h.pack, h.pack)
+    cited = {int(n) for group in re.findall(r"\[([\d,\s]{1,20})\]", text) for n in re.findall(r"\d+", group)}
+    from_ = list(dict.fromkeys(name(h) for i, h in enumerate(hits, 1) if i in cited))
+    looked = [n for n in dict.fromkeys(name(h) for h in hits) if n not in from_]
+    if about:
+        bits = ["Frank's own settings and manual"]
+    elif from_:
+        bits = [" + ".join(from_[:4])]
+    else:
+        bits = ["the model's own knowledge" + (f" (looked in {', '.join(looked[:3])})" if looked else "")]
+    if past:
+        bits.append("your earlier chats")
+    if did.get("calculate"):
+        bits.append("calculator")
+    if did.get("search"):
+        bits.append("searched when unsure")
+    if timings.get("thinking"):
+        bits.append(f"thought {max(1, round(timings['thinking'] / 1000))} s")
+    if timings.get("total"):
+        bits.append(f"{max(1, round(timings['total'] / 1000))} s in all")
+    return "Used: " + " · ".join(bits)
+
+
 def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: str | None = None,
           model: str = llm.DEFAULT_MODEL, url: str = llm.DEFAULT_URL, open_browser: bool = True,
           terminal: bool = False):
@@ -1947,6 +2068,8 @@ def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: 
     host = host or "0.0.0.0"
     app = App(packs_dir, model, url, host=host, port=port)
     threading.Thread(target=app._research_clock, daemon=True, name="frank-research-clock").start()
+    app.stay_loaded = app.loading = True  # so the window waits for it from the start
+    threading.Thread(target=app.load_model, args=(True,), daemon=True, name="frank-load-model").start()
     try:
         httpd = ThreadingHTTPServer((host, port), make_handler(app, password))
     except OSError:

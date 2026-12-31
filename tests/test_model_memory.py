@@ -32,7 +32,7 @@ class ModelMemoryTests(unittest.TestCase):
             with self.assertRaises(llm.ModelTooBig) as e:
                 list(llm.chat_stream([{"role": "user", "content": "x"}], model="qwen3.5:35b"))
         self.assertIn("doesn't fit", str(e.exception))
-        self.assertIn("qwen3:8b", str(e.exception))
+        self.assertNotIn("qwen3:8b", str(e.exception))  # no other model is suggested
 
     def test_graphics_driver_crash_says_update_the_driver(self):
         err = llm._server_error(500, "llama-server process has terminated: exit status 0xc0000409: The system "
@@ -116,22 +116,11 @@ class ModelMemoryTests(unittest.TestCase):
         self.assertNotIsInstance(err, llm.ModelTooBig)
         self.assertIn("500", str(err))
 
-    def test_fallback_is_a_clearly_smaller_answer_model(self):
-        from pathlib import Path
-        import tempfile
-        from kb import server
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)  # registered first, so it runs after the packs are closed
-        d = tmp.name
-        app = server.App(Path(d), "qwen3.5:35b", "http://127.0.0.1:9/v1")
-        self.addCleanup(lambda: [p.close() for p in app.packs])  # Windows can't delete open files
-        installed = [{"name": "qwen3.5:35b", "size": "23.9 GB"}, {"name": "qwen3:8b", "size": "5.2 GB"},
-                     {"name": "qwen3:4b", "size": "2.5 GB"}, {"name": "nomic-embed-text:latest", "size": "0.3 GB"}]
-        with patch.object(server.ollama_api, "models", return_value=installed):
-            self.assertEqual(app.smaller_model("qwen3.5:35b"), "qwen3:8b")
-            self.assertEqual(app.smaller_model("qwen3:8b"), "qwen3:4b")
-        with patch.object(server.ollama_api, "models", return_value=installed[:1]):
-            self.assertIsNone(app.smaller_model("qwen3.5:35b"))
+    def test_what_is_using_the_memory_is_said_plainly(self):
+        from kb import memory_use
+        text = memory_use.describe({"free": 4.2, "total": 32, "room": 6.0,
+                                    "top": [{"n": "chrome", "gb": 9.13}, {"n": "Game", "gb": 6}, {"n": "tiny", "gb": 0.1}]})
+        self.assertEqual(text, "4.2 of 32 GB of memory is free. Using the most now: Chrome 9.1 GB, Game 6.0 GB.")
 
 
 if __name__ == "__main__":

@@ -92,6 +92,8 @@ if "%OLL%"=="drive" (
   set "OLLAMA_HOST=127.0.0.1:11435"
   set "OLLAMA_MODELS=%ROOT%\models"
   set "OLLAMA_CONTEXT_LENGTH=8192"
+  rem Models stay in memory until Frank closes: loading one again takes about a minute
+  set "OLLAMA_KEEP_ALIVE=-1"
   set "KB_LLM_URL=http://127.0.0.1:11435/v1"
   echo   Starting the model server from this drive...
   start "" /b "%RT%\ollama\ollama.exe" serve > "%RT%\ollama.log" 2>&1

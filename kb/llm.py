@@ -40,9 +40,9 @@ def _server_error(code: int, detail: str, model: str) -> LLMUnavailable:
             "driver from nvidia.com), restart the PC, then try again.")
     if any(k in detail.lower() for k in _NO_MEMORY):
         return ModelTooBig(
-            f"{model} doesn't fit in this PC's free memory right now. Close other programs, wait for big "
-            f"pack builds to finish, or pick a smaller model (qwen3:8b) in the Model menu. If drive C: is "
-            f"nearly full, free some space there: Windows needs room on C: to lend programs extra memory.")
+            f"{model} doesn't fit in this PC's free memory right now. Close other programs or wait for big "
+            f"pack builds to finish, then ask again. If drive C: is nearly full, free some space there: "
+            f"Windows needs room on C: to lend programs extra memory.")
     return LLMUnavailable(f"model server returned {code}: {detail}")
 
 
@@ -55,8 +55,10 @@ def thinks_by_default(model: str) -> bool:
 def chat_parts(
     messages: list[dict], model: str = DEFAULT_MODEL, base_url: str = DEFAULT_URL,
     temperature: float | None = 0.2, timeout: float = 600, seed: int | None = None, think: bool = False,
+    tools: list[dict] | None = None, calls: list | None = None,
 ) -> Iterator[tuple[str, str]]:
-    """Stream ("think", text) and ("text", text) pieces.
+    """Stream ("think", text) and ("text", text) pieces. With ``tools``, what the model asks for is added
+    to ``calls`` as (id, name, arguments); chat_with_tools runs them.
 
     Thinking is switched with ``reasoning_effort``: Ollama's OpenAI-style endpoint ignores a
     ``think`` field (checked against its source, openai/openai.go), so before this Frank's
@@ -70,6 +72,8 @@ def chat_parts(
         payload["reasoning_effort"] = "high"
     elif thinks_by_default(model):
         payload["reasoning_effort"] = "none"  # quick answers: no hidden wait before the first word
+    if tools:
+        payload["tools"] = tools
     if seed is not None:
         payload["seed"] = seed  # with temperature 0: the same answer every time (repeatable tests)
     headers = {"Content-Type": "application/json", "Authorization": "Bearer local"}
@@ -119,9 +123,49 @@ def chat_parts(
             thought = delta.get("reasoning") or delta.get("reasoning_content")
             if thought:
                 yield "think", thought
+            for c in delta.get("tool_calls") or []:
+                fn = c.get("function") or {}
+                if calls is None:
+                    continue
+                if fn.get("name"):
+                    calls.append([c.get("id") or f"call_{len(calls)}", fn["name"], fn.get("arguments") or ""])
+                elif calls:  # servers that send the arguments piece by piece
+                    calls[-1][2] += fn.get("arguments") or ""
             if delta.get("content"):
                 yield from inline.feed(delta["content"])
     yield from inline.end()
+
+
+MAX_ROUNDS = 6  # times the model may use its tools in one answer
+
+
+def chat_with_tools(messages: list[dict], tools: list[dict], run, **kw) -> Iterator[tuple[str, str]]:
+    """chat_parts, and when the model calls a tool: ``run(name, arguments)`` -> text, then it goes on.
+    Text it wrote before a call stays part of the answer."""
+    messages = list(messages)
+    for round_ in range(MAX_ROUNDS + 1):
+        calls: list = []
+        said, thought = [], []
+        # The last round has no tools, so it has to answer.
+        for kind, piece in chat_parts(messages, tools=tools if round_ < MAX_ROUNDS else None, calls=calls, **kw):
+            (thought if kind == "think" else said).append(piece)
+            yield kind, piece
+        if not calls or round_ == MAX_ROUNDS:
+            return
+        turn = {"role": "assistant", "content": "".join(said), "tool_calls": [
+            {"id": i, "type": "function", "function": {"name": n, "arguments": a or "{}"}} for i, n, a in calls]}
+        if thought:
+            turn["reasoning"] = "".join(thought)
+        messages.append(turn)
+        for i, name, raw in calls:
+            try:
+                args = json.loads(raw or "{}")
+                result = run(name, args if isinstance(args, dict) else {})
+            except ValueError:
+                result = "error: the arguments weren't valid JSON"
+            messages.append({"role": "tool", "tool_call_id": i, "content": result})
+        if said and not said[-1].endswith("\n"):
+            yield "text", "\n\n"
 
 
 class _InlineThink:

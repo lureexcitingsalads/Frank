@@ -111,7 +111,7 @@ class ResearchUnderLimitsTests(unittest.TestCase):
 
 
 class NightModelTests(unittest.TestCase):
-    def test_overnight_work_uses_the_big_model(self):
+    def test_overnight_work_uses_the_same_model_as_answers(self):
         import tempfile
         installed = [{"name": "small:8b", "size": "5.0 GB"}, {"name": "big:35b", "size": "21.2 GB"}]
         app = server.App(Path(tempfile.mkdtemp()) / "packs", "small:8b", "http://127.0.0.1:9/v1")
@@ -119,8 +119,8 @@ class NightModelTests(unittest.TestCase):
         with patch.object(ollama_api, "models", return_value=installed), \
              patch.object(app, "models", return_value=["small:8b", "big:35b"]), \
              patch.object(server.settings, "load", return_value={}):
-            self.assertEqual(app.night_model(), "big:35b")
-            self.assertEqual(app._local_ask(overnight=True).model, "big:35b")
+            self.assertEqual(app.night_model(), "small:8b")
+            self.assertEqual(app._local_ask(overnight=True).model, "small:8b")
             self.assertEqual(app._local_ask().model, "small:8b")
 
 

@@ -55,6 +55,18 @@ def loaded(url: str | None = None) -> list[str]:
         return []
 
 
+def load(name: str, url: str | None = None, timeout: float = 600) -> None:
+    """Put a model in memory and keep it there until Ollama stops or it's unloaded.
+    Raises llm.ModelTooBig if it doesn't fit, llm.LLMUnavailable for anything else."""
+    try:
+        with _req("/api/generate", url, {"model": name, "keep_alive": -1}, timeout=timeout) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        raise llm._server_error(e.code, e.read().decode(errors="replace")[:300], name) from e
+    except (OSError, ValueError) as e:
+        raise llm.LLMUnavailable(f"no model server at {base_url(url)} ({e})") from e
+
+
 def unload(name: str, url: str | None = None) -> None:
     """Free a model's memory now instead of after Ollama's idle timeout. Never raises."""
     try:
