@@ -76,6 +76,9 @@ def format_sources(hits: list[Hit], max_words: int = 300, first: int = 1) -> str
     return "\n\n".join(blocks)
 
 
+# A survival handbook from 1986 (2009 edition) gives CPR as 15:2, and a tight bandage and ice for snake bites.
+ADDED_BOOKS = """ADDED BOOKS: passages labelled your-documents come from books the user added, which can be decades old. On first aid, medicine, food, water, gas and wiring, current official guidance beats them. Where one differs, give the current advice and say the book is out of date. Never give its outdated step as an option."""
+
 OWN_NOTES = """THE USER'S OWN NOTES: passages with that label describe the user's own server, network, devices and documents. On those, they beat what you remember and every other passage. Give addresses, commands, names and numbers exactly as they are written there. If the notes don't cover what was asked, say so; never invent an address, path or command."""
 
 CALCULATE = """ARITHMETIC: never work out a number in your head. Use the calculate tool for every calculation and conversion, including in your thinking, then give its result."""
@@ -124,6 +127,8 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
         today += "\n\n" + facts.RULE
     if any(h.pack in route.PERSONAL for h in hits):
         today += "\n\n" + OWN_NOTES
+    if any(h.pack == "your-documents" for h in hits):
+        today += "\n\n" + ADDED_BOOKS
     for name, rule in (("calculate", CALCULATE), ("search", SEARCH)):
         if name in tools:
             today += "\n\n" + rule

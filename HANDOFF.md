@@ -28,6 +28,10 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
 - **Zero effort:** they type questions, no commands. Frank picks the sources (`kb/route.py`); their own
   packs are looked at every time.
 - **No thinking first** unless asked for: it was measured (§69) and got no more answers right.
+- **They add files by dropping them on Frank's window** (§70). Added books sit beside the library, never
+  replace it (`PERSONAL` in `kb/route.py` is only the home server pack).
+- The two Wikipedia downloads (`.xml.bz2`) were deleted on the user's word, 2026-12-31: their packs can't be
+  rebuilt without downloading again. Keep the packs.
 - Test questions and new sources: car, household and device repair, over heavy equipment and J1939.
 
 Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about

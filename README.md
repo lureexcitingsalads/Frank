@@ -162,7 +162,8 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
 - **One model for everything**: it's loaded when Frank starts and stays loaded. Frank never swaps in
   another one by itself; if it doesn't fit, Frank says what is using the memory.
 - **Frank picks the sources**: your own packs (`homelab`, `your-documents`, `frank-research`) are
-  looked at for every question and used when they match. Facts and how-to use the library, online or
+  looked at for every question and used when they match. Books and manuals you add go next to the
+  library, never instead of it, and current official advice beats an old book on safety. Facts and how-to use the library, online or
   not; things that change also use the web. Chat, code and logic are just answered, and the model can
   search when it isn't sure. Arithmetic is done by Frank's own calculator (`kb/calc.py`). One dim
   line under each answer says what was used.
@@ -182,9 +183,12 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   or, failing that, by meaning. **↪ Follow up** under any answer (even an older one) forces it;
   **Ask as a new question** undoes a wrong guess.
 - **Timings**: under each answer, how long the library search, the web and the model took.
-- **📄 Add a document**: drag a PDF, Markdown, text or HTML file onto the chat window (or click
-  📎). Frank saves it in `Library\My documents\From the chat` and builds that pack by itself; it's part of
-  your trusted library, cited by name. Scanned PDFs need the readers (Setup / health check).
+- **📄 Add a document**: drop a PDF, Markdown, text or HTML file on Frank's window, press Enter and
+  type `y`. (On the old page: drop it on the chat, or click 📎.) Several files at once are fine. Frank saves it in `Library\My documents\From the chat` and builds that pack by itself; it's part of
+  your trusted library, cited by name. Scanned PDFs (pictures of pages) are read
+  too, about 4 seconds a page; they need the readers (Setup / health check). `/status` shows the page
+  it's at, a ✓ appears when it's done, and Frank says so if it found nothing to read in a file. Until
+  the ✓, your documents aren't searched. Close Frank halfway and it carries on at the next start.
 - **📚 Library**: lists every download it finds and your folders in `Library\My documents`.
   **Build**, **Build all new**, **Rebuild**, **Cancel**, and **Delete** packs or
   downloads. Builds run in the background one at a time with a live progress

@@ -20,7 +20,7 @@ import webbrowser
 from datetime import datetime
 
 from . import chats, router, settings
-from .terminal_setup import SetupCommands
+from .terminal_setup import SetupCommands, dropped
 
 # -- colours -----------------------------------------------------------------------------------------
 ACCENT, DIM, BOLD, ITALIC, CODE, RED, GREEN = "38;5;173", "2", "1", "3", "36", "31", "32"
@@ -596,6 +596,7 @@ class Terminal(SetupCommands):
                 self.out.line(("\n" if name != COMMANDS[0][0] else "") + "  " + self.out.c(BOLD, sec))
             left = f"/{name}" + (f" {arg}" if arg else "")
             self.out.line(f"  {self.out.c(ACCENT, f'{left:<20}')} {what}")
+        self.dim("Drop a PDF or text file on this window and press Enter to add it to your documents.")
         self.dim('Paste several lines at once, or start and end a long message with """ on its own line.')
 
     def command(self, line: str) -> bool:
@@ -900,6 +901,10 @@ class Terminal(SetupCommands):
                     self.picking = []
                     continue
             self.picking = [] if not line.startswith("/") else self.picking
+            files = dropped(line)
+            if files:
+                self.add_files(files)
+                continue
             if line.startswith("/") and not line.startswith("//"):
                 if not self.command(line):
                     break

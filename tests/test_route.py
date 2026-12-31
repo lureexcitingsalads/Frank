@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from kb import calc, llm, route, server
+from kb import ask, calc, llm, route, server
 from kb.store import Hit
 from tests import test_model_first as base
 
@@ -49,6 +49,25 @@ class AddressListTests(unittest.TestCase):
         app.embedder = SimpleNamespace(similarities=lambda *a, **kw: [0.8])
         self.assertEqual(server.App.own_hits(app, "What address do I open for my photos?"), ([away, listed], True))
         self.assertEqual(server.App.own_hits(app, "Is my photo app private?"), ([away], True))
+
+
+class AddedDocumentsTests(unittest.TestCase):
+    def test_a_book_the_user_added_goes_next_to_the_library_never_instead_of_it(self):
+        app = SimpleNamespace(select=lambda names: [SimpleNamespace(name="your-documents", path=SimpleNamespace(name="y"))])
+        page = Hit("your-documents", "Survival handbook", "Page 451", "Warm the body slowly.", None, 0.0, 1)
+        app.search = lambda q, names, k=6, **kw: [page]
+        for closeness, used in ((0.83, [page]), (0.69, [])):  # 0.69: "How do I change brake pads?"
+            app.embedder = SimpleNamespace(similarities=lambda *a, **kw: [closeness])
+            self.assertEqual(server.App.own_hits(app, "How do I treat hypothermia?"), (used, False))
+
+    def test_an_old_book_does_not_decide_safety_questions(self):
+        def system(question, pack="your-documents"):
+            page = Hit(pack, "Survival handbook", "Page 405", "15 heart compressions followed by two breaths", None, 0.0, 1)
+            return ask.build_messages(question, [page], model_first=True)[0]["content"]
+        for q in ("How do I make a snare?", "A rattlesnake bit my leg while hiking. What do I do?",
+                  "Should I loosen a tourniquet every so often?", "How do I treat hypothermia?", "What should I do for a deep cut?"):
+            self.assertIn(ask.ADDED_BOOKS, system(q), q)
+        self.assertNotIn(ask.ADDED_BOOKS, system("How do I do CPR on an adult?", "wiki"))
 
 
 class NotesSufficeTests(unittest.TestCase):

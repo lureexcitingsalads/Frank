@@ -19,6 +19,7 @@ Standard library only. Serves one page plus a JSON/streaming API:
 from __future__ import annotations
 
 import base64
+import filecmp
 import hmac
 import re
 import shutil
@@ -1150,9 +1151,29 @@ class App:
                         raise ValueError("The upload was cut off. Try again.")
                     f.write(chunk)
                     left -= len(chunk)
-            part.replace(dest)
+            same = next((f for f in folder.iterdir() if f != part and f.is_file()
+                         and f.stat().st_size == length and filecmp.cmp(f, part, shallow=False)), None)
+            if same is None:
+                part.replace(dest)
         finally:
             part.unlink(missing_ok=True)
+        # The same file again: no second copy, but build the pack again, in case it couldn't be read before.
+        return {"ok": True, "file": (same or dest).name, "folder": folder.name, "queued": self._build_documents(folder),
+                "already": same is not None, "scanned": ext == ".pdf" and not ocr.available()}
+
+    def unfinished_documents(self) -> bool:
+        """Build the added documents again if Frank was closed before their pack was done. Pages already
+        read from a scan are kept, so it carries on."""
+        folder = library.upload_folder()
+        files = [f for f in folder.glob("*") if f.suffix.lower() in packs_mod.TEXT_EXT] if folder.is_dir() else []
+        if not files:
+            return False
+        pack = self.pack("your-documents")
+        if pack is not None and pack.path.stat().st_mtime >= max(f.stat().st_mtime for f in files):
+            return False
+        return self._build_documents(folder)
+
+    def _build_documents(self, folder: Path) -> bool:
         src = next((x for x in self.library_state()["sources"] if x["kind"] == "folder"
                     and Path(x["path"]) == folder), None)
         queued = False
@@ -1167,8 +1188,7 @@ class App:
                     self.builder.enqueue(src, overwrite=True)
                 threading.Thread(target=again, daemon=True, name="frank-upload-rebuild").start()
                 queued = True
-        return {"ok": True, "file": dest.name, "folder": folder.name, "queued": queued,
-                "scanned": ext == ".pdf" and not ocr.available()}
+        return queued
 
     def library_action(self, req: dict) -> tuple[dict, int]:
         action, target = req.get("action"), req.get("id") or req.get("name") or ""
@@ -2084,6 +2104,7 @@ def serve(packs_dir: Path, host: str | None = None, port: int = 8765, password: 
         raise SystemExit(f"Port {port} is busy. Is Frank already running? Close the other Frank window, "
                          f"or open http://localhost:{port}/ in your browser.")
     link = f"http://localhost:{port}/"
+    app.unfinished_documents()
     if terminal:
         return _serve_terminal(app, httpd, port, link, open_browser)
     print(f"Frank is running at {link}  ({len(app.packs)} packs)")

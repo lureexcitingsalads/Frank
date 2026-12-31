@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from kb import ask, chats, packs, server, settings, terminal
+from kb import ask, chats, library, packs, server, settings, terminal
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 ANSWER = ("## Boiling\n\nBoil it for **one minute** [1], or `3 min` above 2000 m. This sentence is long "
@@ -270,6 +270,69 @@ class SetupCommandTests(TerminalSessionTests):
         lines = qr_lines("http://192.168.1.5:8765/pair?c=abc")
         self.assertGreater(len(lines), 10)
         self.assertTrue(all(set(l) <= set("█▀▄ ") for l in lines))
+
+
+class DroppedFileTests(TerminalSessionTests):
+    """Dropping a file on the window types its path; Enter sends it."""
+
+    def setUp(self):
+        super().setUp()
+        self.files = Path(tempfile.mkdtemp())
+        p = patch.object(library, "upload_folder", lambda: self.files / "added")
+        p.start()
+        self.addCleanup(p.stop)
+        self.builds = []
+        self.app._build_documents = lambda folder: self.builds.append(folder) or True
+        self.one, self.two = self.files / "Dryer manual.md", self.files / "washer.txt"
+        self.one.write_text("# Dryer\n\nThe thermal fuse is behind the back panel.")
+        self.two.write_text("The drain pump filter is at the bottom.")
+
+    def added(self):
+        folder = self.files / "added"
+        return sorted(f.name for f in folder.iterdir() if f.name != "pack.json") if folder.exists() else []
+
+    def test_a_message_of_paths_is_recognised(self):
+        dropped = terminal.dropped
+        self.assertEqual(dropped(f'"{self.one}"'), [self.one])
+        self.assertEqual(dropped(str(self.one)), [self.one])        # spaces, no quotes
+        self.assertEqual(dropped(f'"{self.one}" {self.two}'), [self.one, self.two])
+        for text in ("", "/status", "how do I clean a dryer vent?", f'what is in "{self.one}"',
+                     str(self.files / "missing.pdf"), "Dryer manual.md", '"""'):
+            self.assertEqual(dropped(text), [], text)
+
+    def test_dropping_a_file_adds_it_after_a_yes(self):
+        text = self.run_terminal(f'"{self.one}"', "y", "/quit")
+        self.assertIn("Add Dryer manual.md to your documents?", text)
+        self.assertEqual(self.added(), ["Dryer manual.md"])
+        self.assertEqual(len(self.builds), 1)
+        self.assertTrue(self.one.exists())
+        self.assertEqual(FakeModel.seen, [])                        # not a question
+
+    def test_no_adds_nothing(self):
+        self.assertIn("Not added.", self.run_terminal(f'"{self.one}"', "n", "/quit"))
+        self.assertEqual(self.added(), [])
+
+    def test_two_files_and_a_kind_frank_cannot_read(self):
+        word = self.files / "letter.docx"
+        word.write_bytes(b"x")
+        text = self.run_terminal(f'"{self.one}" "{self.two}" "{word}"', "y", "/quit")
+        self.assertIn("can't read letter.docx", text)
+        self.assertIn("Add these 2 files", text)
+        self.assertEqual(self.added(), ["Dryer manual.md", "washer.txt"])
+
+    def test_a_file_without_text_is_announced(self):
+        out = io.StringIO()
+        t = terminal.Terminal(f"http://127.0.0.1:{self.frank.server_port}", inp=io.StringIO(""), out=out, colour=False)
+        t.job_notices()
+        self.app.builder.recent.appendleft({"id": "x", "label": "My documents/From the chat", "ok": True,
+                                            "message": "", "seconds": 5, "unread": ["scan.pdf"]})
+        t.job_notices()
+        self.assertIn("found too little text in scan.pdf", out.getvalue())
+
+    def test_status_shows_the_page_a_scan_is_at(self):
+        t = terminal.Terminal("http://127.0.0.1:9", inp=io.StringIO(""), out=io.StringIO(), colour=False)
+        line = t.jobs_line({"current": {"label": "Docs", "progress": "OCR my scan.pdf: 40/576 pages", "elapsed": 120}})
+        self.assertIn("page 40 of 576, 2 min", line)
 
 
 class QuickAnswerTests(TerminalSessionTests):

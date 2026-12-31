@@ -6,14 +6,34 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
+from pathlib import Path
 
-from . import qr
+from . import packs as packs_mod, qr
 
 ACCENT, DIM, BOLD, RED, GREEN, YELLOW = "38;5;173", "2", "1", "31", "32", "33"
 MARK = {"ok": ("✓", GREEN), "warn": ("!", YELLOW), "fail": ("✗", RED)}
+
+
+def dropped(line: str) -> list[Path]:
+    """The files in a message that is nothing but file paths. Dropping a file on the window types its
+    full path, in quotes when it has spaces; several files come one after another."""
+    def path(text: str) -> Path | None:
+        try:
+            p = Path(text)
+            return p if p.is_absolute() and (p.is_file() or (p.is_dir() and os.name == "nt")) else None
+        except (OSError, ValueError):
+            return None
+    line = line.strip()
+    whole = path(line.strip("\"'"))  # typed or pasted without quotes
+    if whole:
+        return [whole]
+    found = [path(a or b or c) for a, b, c in re.findall(r"\"([^\"]+)\"|'([^']+)'|(\S+)", line)]
+    return found if found and all(found) else []
 
 
 class SetupCommands:
@@ -64,6 +84,8 @@ class SetupCommands:
             self.out.line("  " + self.out.c(colour, mark) + " " + j["label"]
                           + self.out.c(DIM, f"  {mins} min" if mins else "")
                           + ("" if j.get("ok") else self.out.c(DIM, f"  {str(j.get('message', ''))[:120]}")))
+            for name in j.get("unread") or []:
+                self.say(f"! Frank found too little text in {name} to search it.", YELLOW)
 
     _seen_jobs = None
 
@@ -73,6 +95,9 @@ class SetupCommands:
             return ""
         prog = cur.get("progress")
         pct = f"{int(prog * 100)}%, " if isinstance(prog, (int, float)) and 0 < prog <= 1 else ""
+        pages = re.match(r"OCR .*: (\d+)/(\d+) pages$", prog) if isinstance(prog, str) else None
+        if pages:
+            pct = f"page {pages[1]} of {pages[2]}, "
         queued = len(st.get("queue") or [])
         return (f"Working on: {cur['label']} ({pct}{cur.get('elapsed', 0) // 60} min)"
                 + (f" · {queued} more queued" if queued else ""))
@@ -182,6 +207,60 @@ class SetupCommands:
             r = self.api("/api/library", {"action": "rebuild" if s.get("built") else "build", "id": s["id"]})
             return self._done(r, f"Building {s['label']} in the background.")
         self.dim("/build, /build list, or /build <n>")
+
+    # -- files dropped on the window -------------------------------------------------------------------
+    MAX_FILE = 300 * 1024 * 1024  # the server's limit
+
+    def add_files(self, files: list[Path]):
+        good = []
+        for f in files:
+            if f.is_dir():
+                self.say(f"{f.name} is a folder. Drop the files in it, or copy it into Library\\My documents and "
+                         "type /build.")
+            elif f.suffix.lower() not in packs_mod.TEXT_EXT:
+                self.say(f"Frank can't read {f.name}. It takes PDF, text, Markdown and web page (.html) files; "
+                         "save anything else as a PDF first.")
+            elif not 0 < f.stat().st_size <= self.MAX_FILE:
+                self.say(f"{f.name} is " + ("over 300 MB: copy it into a folder in Library\\My documents and type /build."
+                                            if f.stat().st_size else "empty."))
+            else:
+                good.append(f)
+        if not good:
+            return
+        what = good[0].name if len(good) == 1 else f"these {len(good)} files"
+        if not self.confirm(f"Add {what} to your documents? (y/n) "):
+            return self.dim("Not added.")
+        added = 0
+        for f in good:
+            r = self.send_file(f)
+            if r.get("error"):
+                self.say(f"{f.name}: {r['error']}", RED)
+                continue
+            added += 1
+            if r.get("already"):
+                self.dim(f"{f.name} was already there, so Frank is reading it again.")
+            if r.get("scanned"):
+                self.dim(f"If {f.name} is a scan (pictures of pages), Frank needs its scan reader: see /status.")
+        if added:
+            self.dim("Reading and building now. A scanned PDF takes about 4 seconds a page; /status shows how far it is. "
+                     "Keep chatting: a ✓ appears here when it's done.")
+
+    def send_file(self, f: Path) -> dict:
+        try:
+            with open(f, "rb") as body:
+                req = urllib.request.Request(
+                    f"{self.base}/api/upload?name={urllib.parse.quote(f.name)}", data=body, method="POST",
+                    headers={"X-Frank-Upload": "1", "Content-Length": str(f.stat().st_size),
+                             "Content-Type": "application/octet-stream"})
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                return json.loads(e.read())
+            except ValueError:
+                return {"error": f"HTTP {e.code}"}
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return {"error": f"couldn't add it ({e})"}
 
     # -- /models ---------------------------------------------------------------------------------------
     def models(self, arg: str):

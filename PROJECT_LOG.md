@@ -1565,3 +1565,17 @@ User: "accuracy with zero effort from me. I only type questions, no commands." U
 - "Used: ..." under each answer lists only what the answer cites, whether it calculated or searched, and the time.
 - **Scoring:** without thinking the model sometimes corrects its code in the same answer. The final row and the code figures score the last version of the code it gave; the other rows are the same either way.
 - Not tested: a phone, a memory shortage with the real model (only with stand-ins), `query_expansion` off (about 1.8 s per library question).
+
+## 70. Files dropped on Frank's window, and old books (2026-12-31)
+
+User: "I cant drag and drop in terminal can I?" and, of the plan, "It should run OCR on it as well and build it."
+
+- **Dropping a file** types its path; `terminal_setup.dropped` recognises a message that is nothing but existing files' paths (quoted or not, several at once). Frank asks, sends them to the same `/api/upload` as the page, and the build reads scans as before. Files it can't read, folders and files over 300 MB get a plain reason.
+- **Why it mattered:** the user's one added document, a 576-page scanned handbook, had been built before the scan reader was installed. The pack held 0 passages and nothing said so. Now a finished build names files it found nothing in, dropping the same file again rebuilds without a second copy, and documents not built before Frank was closed are built at the next start. `/status` shows the page a scan is at.
+- Builds run at below-normal priority on Windows: the scan reader uses every core.
+- **Added books are not the user's own notes.** With the handbook readable, `your-documents` counted as personal: it replaced the library for "How much water should I store per person?" and added a survival page to brake pads (0.69) and a dryer without heat (0.68). It now needs 0.72, goes beside the library, and never replaces it.
+- **Old books and safety:** the handbook gives CPR as 15:2, 60 compressions a minute, and a tight bandage and ice for snake bites. The model preferred current advice even before, but `ask.ADDED_BOOKS` now says so whenever an added book is used.
+- Checked with the handbook in place, the 70 non-code questions twice: 70 and 69 of 70, no home server question missed, median 10.0 s (the same as before). The one miss is a speedometer sum it otherwise gets right. Handbook answers on snares, tides and snake bites matched the printed pages; on tides it credited the wrong book.
+- Six pages have no text because they are full-page drawings. Printed page numbers are one higher than Frank's ("Page 190" is printed 191).
+- Speed: about 3.5 s a page alone; ten processes at one thread each managed about 2.5 s, so the build keeps to one process.
+- Not tested: a real mouse drop on the window (only the path it types), a scan being read while the model answers. While a scan is being read, the other added documents aren't searched.

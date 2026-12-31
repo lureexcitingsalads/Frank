@@ -179,6 +179,9 @@ def discover(packs_dir: Path, installed: list[dict]) -> list[dict]:
     return items
 
 
+NOTHING_READ = re.compile(r"\+ (.+) \(0 chunks\)$")  # what a build prints for a file with nothing to search
+
+
 class Builder:
     """Runs one build at a time in a child process; the rest wait in a queue."""
 
@@ -348,10 +351,12 @@ class Builder:
         env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         kwargs = {}
         if os.name == "nt":
-            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+            # Below normal: reading a scan takes every CPU core, and answers come first.
+            kwargs["creationflags"] = (subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+                                       | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
         else:
             kwargs["start_new_session"] = True
-        ok, message = False, ""
+        ok, message, unread = False, "", []
         logdir = self.packs_dir / ".logs"
         logdir.mkdir(parents=True, exist_ok=True)
         logpath = logdir / f"{job.get('pack') or job['kind']}.log"
@@ -377,6 +382,9 @@ class Builder:
                     if line:
                         logf.write(line + "\n")
                         logf.flush()
+                        empty = NOTHING_READ.match(line)
+                        if empty:
+                            unread.append(empty[1])
                         with self._lock:
                             job["log"].append(line)
                             job["progress"] = line
@@ -409,7 +417,7 @@ class Builder:
                 self.current = None
                 self.recent.appendleft({"id": job["id"], "label": job["label"], "ok": ok,
                                         "message": message, "seconds": int(time.time() - job["started"]),
-                                        "log": job.get("logfile")})
+                                        "log": job.get("logfile"), "unread": unread[:5]})
             self.on_done(job.get("pack"))
 
 

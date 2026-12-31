@@ -3,11 +3,12 @@ import importlib
 import io
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from kb import server
+from kb import packs, server
 
 
 class RequestOriginTests(unittest.TestCase):
@@ -67,6 +68,26 @@ class UploadTests(unittest.TestCase):
     def test_same_name_is_kept_not_overwritten(self):
         self.add("guide.md")
         self.assertEqual(self.add("guide.md", b"# Other\n\nSecond copy.")["file"], "guide (2).md")
+
+    def test_the_same_file_again_is_not_copied_but_is_read_again(self):
+        self.add("guide.md")
+        r = self.add("guide renamed.md")
+        self.assertEqual((r["file"], r["already"], r["queued"]), ("guide.md", True, True))
+        folder = self.tmp / "Frank" / "packs-src" / "Your documents"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["guide.md", "pack.json"])
+
+    def test_documents_not_built_before_frank_closed_are_built_at_the_next_start(self):
+        self.assertFalse(self.app.unfinished_documents())          # nothing added yet
+        self.add("guide.md")
+        self.queued.clear()
+        self.assertTrue(self.app.unfinished_documents())           # no pack yet
+        folder = self.tmp / "Frank" / "packs-src" / "Your documents"
+        built = packs.build(str(folder), str(self.tmp / "packs" / "your-documents.kbpack"))
+        os.utime(built, (time.time() + 5,) * 2)
+        self.app.refresh(force=True)
+        self.assertFalse(self.app.unfinished_documents())          # up to date
+        os.utime(folder / "guide.md", (time.time() + 60,) * 2)
+        self.assertTrue(self.app.unfinished_documents())           # added after the pack was built
 
     def test_unsafe_names_and_types_are_refused_or_cleaned(self):
         with self.assertRaises(ValueError):

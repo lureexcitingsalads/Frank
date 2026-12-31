@@ -19,11 +19,13 @@ from . import safety
 
 # The user's own packs. The closeness in meaning (0..1) from which a passage counts as a match: on the
 # user's real packs their own questions scored 0.69-0.81 and all others at most 0.67.
-OWN_PACKS = {"homelab": 0.68, "your-documents": 0.68, "frank-research": 0.72}
+OWN_PACKS = {"homelab": 0.68, "your-documents": 0.72, "frank-research": 0.72}
 # "my printer is offline" scores like a real question about the user's own things. From here up to a match,
 # their notes go to the model next to the library's passages, and it judges.
 MAYBE = 0.63
-PERSONAL = ("homelab", "your-documents")  # about the user's own things: nothing else knows better
+# About the user's own things: nothing else knows better. Not the documents they add: those can be any book, and
+# a survival handbook must not stand in for the library on brake pads or CPR. They go next to it.
+PERSONAL = ("homelab",)
 
 _CODE = re.compile(
     r"```|\b(write|fix|debug|refactor|explain|review|make|create|need|give)\b.{0,60}\b"
