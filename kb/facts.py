@@ -2,21 +2,28 @@
 
 On the real 8B (2026-12-30) the library wasn't enough: with the right page in front of it, beside older
 pages that disagree, it still allowed green beans in a boiling-water canner and doubled the salt in a
-rehydration drink. So here the checked fact replaces the usual passages; the only others allowed next
-to it are from the same official source. Keep this list short, and each number checked at its source.
+rehydration drink. So the checked fact goes first, marked as the one to trust on numbers, and the usual
+passages follow it. Keep this list short, and each number checked at its source.
 """
 
 from __future__ import annotations
 
 import re
-import urllib.parse
 
 from .store import Hit
 
 PACK_NAME = "checked-facts"
+# The cards add to the library, the web and what the model knows; they hide none of it (the user, 2026-12-31).
 RULE = ("Passage [1] is a CHECKED SAFETY FACT. Its numbers and warnings are right: use them exactly as written, "
-        "even where you remember something else or another passage differs. If the question assumes something it "
-        "says is unsafe, say so first.")
+        "even where you remember something else or another passage differs. It was checked in December 2026, after your "
+        "training: where they disagree, your memory is out of date, so never call it an error. If the question assumes something it "
+        "says is unsafe, say so first. Use the other passages and everything you know for the rest of the answer.")
+
+
+def rule(hits: list[Hit]) -> str:
+    """What to tell the model about checked facts among these passages ("" when there are none)."""
+    return RULE if hits and hits[0].pack == PACK_NAME else ""
+
 
 _HEIGHT = re.compile(r"\b(\d{1,2}[, ]\d{3}|\d{3,5})\s*-?\s*(feet|foot|ft|metres?|meters?|m)\b", re.I)
 
@@ -48,7 +55,7 @@ _FOODS = (r"beans?|corn|peas|carrots?|beets?|potato(es)?|squash|pumpkin|asparagu
 CARDS = [
     {"title": "Home canning low-acid food: pressure and safety",
      "url": "https://nchfp.uga.edu/how/can/general-information/ensuring-safe-canned-foods/",
-     "host": "nchfp.uga.edu", "at": _canning_at,
+     "at": _canning_at,
      "match": re.compile(r"\b(home[- ]cann\w*|canning|canners?|pressure[- ]can\w*|"
                          rf"(can|cans|canned) (i |you |we )?(can |my |some |fresh |raw |green |our )*({_FOODS})\b.{{0,60}}\b"
                          r"(jars?|pints?|quarts?|at home|boil\w*|water bath|pressure))\b", re.I),
@@ -95,6 +102,62 @@ CARDS = [
              "Double the amount ONLY if the water is cloudy, coloured or very cold. Stir and wait 30 minutes; it should "
              "smell slightly of chlorine. If not, repeat once and wait 15 minutes more. Boiling is better if you can: "
              "bleach doesn't reliably kill Cryptosporidium. Never mix bleach with ammonia or acids."},
+    # Asked offline on 2026-12-31, the 35B said no home-made filter works on smoke.
+    {"title": "Home-made box fan filter for wildfire smoke",
+     "url": "https://www.epa.gov/air-research/research-diy-air-cleaners-reduce-wildfire-smoke-indoors",
+     "match": re.compile(r"^(?=.*\b(smok[ey]|wildfires?|forest fires?)\b)(?=.*\b(filters?|purifiers?|air cleaners?|"
+                         r"clean (the |my |our )?(indoor )?air|box fan|corsi)\b)", re.I | re.S),
+     "text": "A home-made air cleaner DOES work on wildfire smoke: EPA tests found it lowers fine smoke particles, and BC's "
+             "Centre for Disease Control says it performs similarly to commercial portable cleaners.\n"
+             "Build: tape a MERV 13 furnace filter to the back (intake side) of a 20 inch box fan, airflow arrow pointing "
+             "into the fan. Covering the corners of the fan's front with a cardboard ring (shroud) adds about 40%. More "
+             "filter area is better: smoke cleaned in EPA's tests, one 1-inch filter 111, with shroud 156, a box of four "
+             "filters with shroud 401 (CADR).\n"
+             "Run it in one closed room. Check the filter daily in smoke; replace it when it is dark brown or grey or "
+             "smells of smoke: a dirty one does almost nothing.\n"
+             "Safety: a UL or ETL marked fan from 2012 or newer, undamaged, no extension cord, working smoke alarm, "
+             "children not left alone with it. An older fan never unattended or while you sleep. It does NOT remove "
+             "carbon monoxide or other gases."},
+    # It said to open the cold inlet, which lets dirty mains water in.
+    {"title": "Drinking water from a hot water tank in an emergency",
+     "url": "https://www.fema.gov/pdf/library/f&web.pdf",
+     "match": re.compile(r"^(?=.*\b(hot[- ]?water (tank|heater)|water heater)\b)(?=.*\b(drink\w*|emergency|earthquake|disaster|"
+                         r"water('s| is| was)? (off|out)|no water|get (the |some )?water)\b)", re.I | re.S),
+     "text": "The water in the tank is safe to drink if the tap water was safe before. Steps, in order:\n"
+             "1. Turn OFF the electricity (breaker) or gas to the heater.\n"
+             "2. CLOSE the cold water intake valve at the tank, so dirty water from broken mains can't get in.\n"
+             "3. Let it cool or be careful: the water can be scalding.\n"
+             "4. Open a HOT water tap in the house: that lets air in so the tank drains.\n"
+             "5. Open the drain at the bottom of the tank into a clean container. The first water may carry sediment: "
+             "let it settle.\n"
+             "Don't turn the electricity or gas back on until the tank is full again. If the gas was shut off, a "
+             "professional has to turn it back on. If the mains may have been dirty before you closed the valve, boil it."},
+    # It suggested working the panel in a wet basement from a dry mat.
+    {"title": "Water in the basement and the power still on",
+     "url": "https://esasafe.com/safety/storm-safety/flood-safety/",
+     "match": re.compile(r"^(?=.*\b(flood\w*|water)\b)(?=.*\b(basement|cellar|crawl ?space|panel)\b)(?=.*\b(power|electric\w*|breakers?|"
+                         r"outlets?|shock)\b)", re.I | re.S),
+     "text": "Water can carry current from outlets, the furnace, heaters or the panel. If it has reached any of them, or you "
+             "can't tell: stay OUT of the water and have the utility cut the power from outside. In BC: BC Hydro "
+             "1-888-769-3766 (1-888-POWERON).\n"
+             "Turn the breakers off yourself only if you can reach the panel on dry floor, without stepping in or "
+             "through water.\n"
+             "Go in after the power is confirmed off. Then have an electrician check what got wet before it is switched "
+             "back on. If you smell gas, leave and call the gas company from outside."},
+    # It named weather radio, which has closed, and marine channels for talking on land.
+    {"title": "Radios in Canada: what needs no licence, and what has closed",
+     "url": "https://ised-isde.canada.ca/site/spectrum-management-telecommunications/en/node/2178",
+     "match": re.compile(r"^(?=.*\b(canad\w+|b\.?c\.?|alberta|ontario|quebec|weatheradio)\b)(?=.*\b(radios?|weatheradio|walkie\w*|gmrs|frs|"
+                         r"frequenc\w+|meshtastic|lora)\b)", re.I | re.S),
+     "text": "In Canada you may talk WITHOUT a licence on certified FRS radios, certified GMRS handhelds (both 462 and 467 "
+             "MHz; it is the United States that asks for a GMRS licence, not Canada) and certified CB radios (27 MHz, called "
+             "General Radio Service).\n"
+             "Environment Canada's notice, seen December 2026: \"Weatheradio and Hello Weather are no longer in service.\" So don't "
+             "list 162 MHz as a Canadian source; near the border a US station may be heard. Working sources: local "
+             "AM/FM on a battery radio, and WeatherCAN or weather.gc.ca while there is internet.\n"
+             "Marine VHF (channel 16, 156.8 MHz) reaches vessels and coast stations. Amateur (ham) bands need a "
+             "certificate to transmit; anyone may listen.\n"
+             "Meshtastic / LoRa in Canada: set the region to US (902-928 MHz, 915 MHz boards), licence-exempt."},
 ]
 
 
@@ -107,12 +170,6 @@ def matching(question: str, history: list[dict] | None = None) -> list[dict]:
     return [{**c, "text": f"{c['at'](ft)}\n{c['text']}"} if ft and c.get("at") else c for c in cards]
 
 
-def hits(cards: list[dict], packs: list, find) -> list[Hit]:
-    """The cards as passages, then up to three more from a card's own official source (``find(packs)``)."""
-    out = [Hit(PACK_NAME, c["title"], "", c["text"], c["url"], 0.0) for c in cards]
-    host = next((c["host"] for c in cards if c.get("host")), None)
-    research = [p for p in packs if p.name == "frank-research"] if host else []
-    if research:
-        same = [h for h in find(research) if urllib.parse.urlsplit(h.source or "").hostname == host]
-        out += same[:3]
-    return out
+def hits(cards: list[dict]) -> list[Hit]:
+    """The cards as passages, to go before what the library finds."""
+    return [Hit(PACK_NAME, c["title"], "", c["text"], c["url"], 0.0) for c in cards]

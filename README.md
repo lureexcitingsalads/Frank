@@ -123,7 +123,8 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   `"""` lines. Type `/` for the commands:
   - **Chats**: `/new`, `/chats` (then a number to open one), `/resume`, `/rename`, `/delete`
   - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
-    `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`
+    `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`,
+    `/gaps` (what your sources didn't cover, and pages found since for you to keep or drop)
   - **Setup**: `/status` (with `/fix <n>` for anything wrong), `/packs [n]` (on/off), `/build`
     (downloads → packs), `/models` (`get`, `remove`, `deep`), `/update`, `/autopilot [on|off|run]`,
     `/phone` (prints a QR code to scan; `/phone wifi` for home use without Tailscale)

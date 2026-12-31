@@ -40,7 +40,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
+from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -203,6 +203,7 @@ class App:
                          if w["offline"] else "on: used while online for questions about recent things, marked not reviewed, "
                          "and saved for offline use in the 'Saved from the web' pack") if w["on"] else "off")
                      + f". Saved web pages: {web.count()}.")
+        lines.append(gaps.summary())
         try:
             checks = doctor.run(self)
             bad = [c for c in checks if c["status"] in ("fail", "warn")]
@@ -1899,9 +1900,8 @@ def make_handler(app: App, password: str | None = None):
                 # sources only on safety topics, the way Frank used to answer them.
                 strict = req.get("strict") is True
                 careful = strict and library and (safety.is_urgent(question) or safety.needs_care(question))
-                # A checked fact stands in for the usual passages, which may disagree with it.
+                # A checked fact goes in front of the usual passages, which may disagree with it.
                 cards = [] if wants is False or about_frank else facts.matching(question, history)
-                recent = recent and not cards
                 earlier = before
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
@@ -1921,17 +1921,14 @@ def make_handler(app: App, password: str | None = None):
                                              auto=req.get("auto") is True, history=history,
                                              search_mode=req.get("search_mode", "smart"), earlier=earlier,
                                              k=(10 if deep else 6) if careful else (8 if deep else 4))
-                if cards:
-                    found = facts.hits(cards, app.select(req.get("packs") or None),
-                                       lambda packs: app.search(question, None, k=8, packs=packs, search_mode="smart"))
-                    hits, info = found, {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
-                elif library:
+                if library:
                     hits, info = search_library()
                 else:
                     hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
-                if own and not cards:
+                if own:
                     seen = {(h.pack, h.rowid) for h in own}
                     hits = own + [h for h in hits if (h.pack, h.rowid) not in seen]
+                hits = facts.hits(cards) + hits
                 info["route"], info["own"] = kind, list(dict.fromkeys(h.pack for h in own))
                 info["library"] = backed
                 info["searched"], info["online"], info["recent"] = library, online, recent
@@ -1947,6 +1944,10 @@ def make_handler(app: App, password: str | None = None):
                 # on a big model thinking first took minutes for a pack list.
                 think = (not route.happening_now(question) and not info.get("self") and think_mode != "off"
                          and (think_mode == "on" or deep))
+                # Someone's plan or claim, or "you're wrong": a short check first, then the answer. Not for sums:
+                # the calculator settles those, and talked over in words the model gave way ("108, depending").
+                weigh = (think_mode != "off" and not think and not info.get("self") and not careful and kind not in ("code", "logic")
+                         and route.weighs(question, bool(history)))
                 info["careful"], info["think"] = careful, think
                 info["titles"] = [titles.get(n, n) for n in info["packs"]]
                 info["used_titles"] = [titles.get(n, n) for n in info.get("used", [])]
@@ -1959,12 +1960,27 @@ def make_handler(app: App, password: str | None = None):
                     hits = hits + [h for h in web_hits if h.source not in known]
                     if web_hits:
                         app.refresh()  # the web pack was created or grew
+                # Nothing found covers it: search the web too, and if that doesn't help either, say so and note it.
+                judged = f"{earlier} {question}" if earlier else question
+                gap = (library and kind == "fact" and not info.get("self") and not personal and not info["urgent"]
+                       and not careful and not gaps.covered(judged, hits))
+                if gap and online and not recent and web.enabled():
+                    send("searching", gaps.web_query(judged))
+                    t0 = time.monotonic()
+                    more, info["web"] = web.lookup(gaps.web_query(judged), app.packs_dir,
+                                                   skip_hosts=research.offline_copies(app.installed()))
+                    timings["web_wait"] = round((time.monotonic() - t0) * 1000)
+                    known = {h.source for h in hits if h.source}
+                    hits = hits + [h for h in more if h.source not in known]
+                    if more:
+                        app.refresh()
+                    gap = not gaps.covered(judged, hits)
+                info["gap"] = gap
                 timings["sources"] = ms()
                 send("routed", info)
                 send("sources", [_hit_json(h, app) for h in hits])
-                if (library and not hits and not info.get("self", False)
-                        and settings.load().get("research_overnight")):
-                    research.add(question, "no sources found")
+                if gap or library and not hits and not info.get("self", False):
+                    research.add(question, "my sources didn't cover it")
                 # Memories stay on this PC; otherwise a phone could ask "what do you remember?"
                 memories = app.memory.relevant(question) if self._local() else []
                 # Cross-referencing: the user's other saved chats, also PC only (chats are personal).
@@ -1978,13 +1994,13 @@ def make_handler(app: App, password: str | None = None):
                 # Sums are done by Frank, and an unsure model can look things up itself.
                 tools = [] if info.get("self") or careful else [
                     t for name, t, on in (("calculate", calc.TOOL, kind == "logic" or re.search(r"\d", question)),
-                                          ("search", route.SEARCH_TOOL, backed and kind != "fact")) if on]
+                                          ("search", route.SEARCH_TOOL, backed and (kind != "fact" or gap))) if on]
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
                                                   memories=memories, deep=deep, careful=careful, library=backed,
-                                                  model_first=not careful, past_chats=past,
+                                                  model_first=not careful, past_chats=past, gap=gap,
                                                   tools=tuple(t["function"]["name"] for t in tools))
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
@@ -2012,7 +2028,27 @@ def make_handler(app: App, password: str | None = None):
                     send("sources", [_hit_json(h, app) for h in hits])
                     return "Cite what you use as [n].\n\n" + ask_mod.format_sources(found, max_words=180, first=first)
 
+                def check(use_model):
+                    notes, words = "", 0
+                    timings["thinking_from"] = ms()
+                    asked = [*messages[:-1], {**messages[-1], "content": f"{messages[-1]['content']}\n\n{ask_mod.CHECK}"}]
+                    for part, piece in llm.chat_parts(asked, model=use_model, base_url=app.url, temperature=None):
+                        if part != "text":
+                            continue
+                        notes += piece
+                        send("think", piece)
+                        words += piece.count(" ")
+                        if words > ask_mod.CHECK_WORDS:
+                            break
+                    return notes
+
                 def stream(use_model):
+                    nonlocal messages, weigh
+                    if weigh:
+                        weigh = False
+                        notes = check(use_model)
+                        if notes.strip():
+                            messages = ask_mod.with_check(messages, notes)
                     for part, piece in llm.chat_with_tools(messages, tools, run_tool, model=use_model, base_url=app.url,
                                                            think=think, temperature=0.2 if careful else None):
                         if part == "think":
@@ -2043,7 +2079,7 @@ def make_handler(app: App, password: str | None = None):
                 send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful,
                               "past_chats": info.get("past_chats", []),
                               "used": used_line(hits, "".join(answer_parts), titles, did, timings,
-                                                info.get("self", False), bool(info.get("past_chats")))})
+                                                info.get("self", False), bool(info.get("past_chats")), gap)})
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
                 # Only from this PC: a phone can't see the Memory page, so it can't review what was saved.
                 if (answer_parts and self._local() and not info.get("self", False)
@@ -2060,7 +2096,7 @@ def make_handler(app: App, password: str | None = None):
 
 
 def used_line(hits: list[Hit], text: str, titles: dict, did: dict, timings: dict, about: bool,
-              past: bool = False) -> str:
+              past: bool = False, gap: bool = False) -> str:
     """One line for under an answer: what it was made from. Only what the answer cites counts as used."""
     def name(h):
         if h.pack == web.PACK_NAME:
@@ -2081,6 +2117,8 @@ def used_line(hits: list[Hit], text: str, titles: dict, did: dict, timings: dict
         bits.append("calculator")
     if did.get("search"):
         bits.append("searched when unsure")
+    if gap:
+        bits.append("no good source, noted in /gaps")
     if timings.get("thinking"):
         bits.append(f"thought {max(1, round(timings['thinking'] / 1000))} s")
     if timings.get("total"):

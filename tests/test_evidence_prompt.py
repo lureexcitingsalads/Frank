@@ -32,7 +32,7 @@ class EvidencePromptTests(unittest.TestCase):
 
     def test_prompt_stays_short_enough_for_small_models(self):
         """The long version (~1,900 tokens) was followed unreliably by 8B models (PROJECT_LOG §13)."""
-        self.assertLess(len(SYSTEM_PROMPT) / 4, 900)
+        self.assertLess(len(SYSTEM_PROMPT) / 4, 1150)  # 900 before the Be Frank rules grew (§71)
 
 
 if __name__ == "__main__":

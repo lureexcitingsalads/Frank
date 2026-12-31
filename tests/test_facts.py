@@ -27,6 +27,19 @@ class FactCardTests(unittest.TestCase):
                   "Can I use canned beans in chili?"):
             self.assertEqual(titles(q), [], q)
 
+    def test_everyday_cards_are_found_and_others_are_not(self):
+        for q, want in (("How do I make a cheap filter for wildfire smoke?", "Home-made"),
+                        ("The water is off after an earthquake. Can I drink from my hot water tank?", "Drinking"),
+                        ("Flood water got into my basement and the power is still on. What do I do?", "Water"),
+                        ("Which radios can I use in Canada without a licence?", "Radios")):
+            cards = facts.matching(q)
+            self.assertEqual([c["title"].split()[0] for c in cards], [want], q)
+            self.assertIn("everything you know", facts.rule(facts.hits(cards)))
+        self.assertEqual(facts.rule([]), "")
+        for q in ("How do I replace the element in my water heater?", "How do I clean my furnace filter?", "How do I add an outlet in my basement?",
+                  "The power is out, how do I store water?"):
+            self.assertEqual(titles(q), [], q)
+
     def test_a_short_follow_up_keeps_the_card(self):
         before = [{"role": "user", "content": "How do I pressure can corn?"}, {"role": "assistant", "content": "..."}]
         self.assertEqual(titles("and at 3000 ft?", before), ["Home"])
@@ -49,13 +62,22 @@ class FactCardTests(unittest.TestCase):
 class FactsInAnswersTests(base.AskDefaultsTests):
     ONLINE = "1"
 
-    def test_the_card_replaces_the_library_and_is_marked_as_checked(self):
+    def test_the_card_comes_first_and_is_marked_as_checked(self):
         sent = self.ask(question="How much salt in a homemade rehydration drink?")["messages"]
         self.assertIn("HALF (1/2) a LEVEL teaspoon of salt", sent[-1]["content"].replace("\n", " "))
         self.assertIn("CHECKED SAFETY FACT", sent[0]["content"])
-        self.assertNotIn("[2]", sent[-1]["content"])
+        self.assertLess(sent[-1]["content"].index("[1] (checked-facts)"), len(sent[-1]["content"]))
         sent = self.ask(question="How much salt in a homemade rehydration drink?", library=False)["messages"]
         self.assertNotIn("CHECKED", sent[0]["content"])
+
+    def test_every_card_leaves_the_library_in_place(self):
+        sent = self.ask(question="Rehydration drink for a child: how much salt, and can I add ibuprofen for the pain?")["messages"]
+        self.assertIn("HALF (1/2)", sent[-1]["content"])
+        self.assertIn("Ibuprofen relieves pain", sent[-1]["content"])
+        sent = self.ask(question="The water is off. Can I drink from the hot water tank to take ibuprofen for pain?", library=True)["messages"]
+        self.assertIn("CLOSE the cold water intake valve", sent[-1]["content"])
+        self.assertIn("Ibuprofen relieves pain", sent[-1]["content"])
+        self.assertIn("everything you know", sent[0]["content"])
 
     test_by_default_the_model_answers_freely_and_thinks = None
     test_strict_mode_sticks_to_sources_on_safety_topics_only = None

@@ -365,7 +365,7 @@ class EthosTests(unittest.TestCase):
         msgs = ask.build_messages("Is my assumption correct?", [])
         prompt = msgs[0]["content"]
         self.assertIn("CORE ETHOS — BE FRANK", prompt)
-        self.assertIn("Do not agree with a user merely to be agreeable", prompt)
+        self.assertIn("not their cheerleader", prompt)
         self.assertIn("Never claim to have inspected files", prompt)
         self.assertIn("concise, verifiable rationale", prompt)
 

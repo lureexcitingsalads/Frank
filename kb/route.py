@@ -70,12 +70,19 @@ _NOW = re.compile(r"\b((is|are|'s|'re|am|'m|started|just|won'?t|isn'?t|has|have)
                   r"on fire|help me now)\b", re.I)
 
 
+_LOVED = (r"(dog|puppy|cat|kitten|horse|bird|rabbit|pet|mom|mum|mother|dad|father|parents?|wife|husband|partner|son|daughter|"
+          r"baby|child|brother|sister|grand\w+|uncle|aunt|cousin|friend|buddy)")
+_LOSS = re.compile(rf"\b(my|our) (\w+ ){{0,2}}{_LOVED} (just |has |have )?(died|passed( away)?|is gone)\b|\bi miss (him|her|them)\b", re.I)
+
+
 def kind(question: str) -> str:
     q = question.strip()
     if _CODE.search(q):
         return "code"
     if safety.is_urgent(q) or safety.check_library(q):
         return "fact"
+    if _LOSS.search(q) and "?" not in q and len(q.split()) <= 14 and not re.search(r"\b(how|what|who|where|when|need|help|tell|should|do i)\b", q, re.I):
+        return "chat"  # only sharing it: kindness, not passages about grief. Any question still gets the library
     if _GREETING.match(q) and len(q.split()) <= 8 and not _TROUBLE.search(q):
         return "chat"
     if _WRITING.search(q):
@@ -88,7 +95,8 @@ def kind(question: str) -> str:
     amounts = len(_AMOUNT.findall(q))
     if _ASKS_AMOUNT.search(q) and (amounts >= 2 or amounts and len(_NUMBER.findall(q)) >= 3):
         return "logic"
-    return "chat" if _STATEMENT.search(q) and not _QUESTION.search(q) else "fact"
+    asks = _QUESTION.search(q) or re.search(r"\bi (need|want|have) to know\b|\bi need help\b", q, re.I)
+    return "chat" if _STATEMENT.search(q) and not asks else "fact"
 
 
 # A home server's manual is close in meaning to any "what should I check first?", and if the server is a laptop,
@@ -100,6 +108,36 @@ _HOW_TO = re.compile(r"\b(how (do|can|should|would) (i|we|you)|how to|what (shou
 def looks_up(question: str) -> bool:
     """A plain look-up ("what time is my backup?"), not a fault or a how-to."""
     return not (_TROUBLE.search(question) or _HOW_TO.search(question))
+
+
+# The user wants their idea or claim judged, or disputes an answer: worth a short check first (ask.CHECK).
+_JUDGE = re.compile(
+    r",\s*(right|correct|yes|no|eh|yeah|true)\s*\?|\b(good|bad|smart|sound|solid|great|safe|dumb|stupid) (plan|idea|habit|move|call|bet)\s*\?|"
+    r"\b(right way|is (that|this) (right|true|correct)|sounds? (good|right|ok(ay)?)|makes? sense|thoughts|good|smart)\s*\?|"
+    r"\bwhat do you think\b|\bam i (right|wrong|crazy|missing|doing)\b|\bbe (honest|frank|brutal)\b|\bis it true\b|"
+    r"\bi'?(ve| have) decided\b|\bmy (plan|idea|theory|guess) is\b|\bi'?m (planning (to|on)|thinking (of|about))\b|"
+    r",\s*(is|does|are|do|wo|would|ca|could|did|has|should)n['\u2019]?t (it|he|she|they|that|you|i|we)\s*\?|\bi (believe|reckon|figure)\b|"
+    r"^\s*i['\u2019]?m (going to|gonna)\b[^?]*$", re.I)
+# "I'll put in a 20. Good fix?", "I rinse it twice. Is that fine?": a statement, then a few words asking for a verdict.
+_VERDICT_TAIL = re.compile(r"\w[.;!]\s+(?!(what|which|when|where|who|why|how|any|can|could|do you)\b)([\w'\u2019]+\s+){0,3}[\w'\u2019]+\s*\?\s*$", re.I)
+_DISPUTE = re.compile(
+    r"^\s*(no[,.! ]|nope|wrong|come on|that'?s (wrong|not (right|true|it|what))|it'?s not\b|i (disagree|don'?t (think|agree|believe))|"
+    r"but (i|my|it|that)\b|actually\b|sorry, (but|i)\b|i'?m (an? |pretty |quite |very )?(sure|certain|positive)|i was (taught|told)|"
+    r"i'?ve (done|always|been)|everybody|everyone)|\byou'?re (wrong|mistaken)\b|\bi really think\b|\bi'?m (sure|telling you)\b|"
+    r"\bcan'?t be (it|right|that)\b|\b(always (said|says|told)|told me|swears?|i('?ve)? (read|heard))\b", re.I)
+_PREDICTS = re.compile(r"^\s*(will|should i|can i|could i|is it (safe|ok(ay)?|worth)|would it)\b", re.I)
+
+
+def weighs(question: str, follow_up: bool = False) -> bool:
+    """Is the user asking to have an idea or claim judged, or disputing the last answer?"""
+    if safety.is_urgent(question) or re.match(r"\s*no,? (thanks|thank you|problem)", question, re.I):
+        return False
+    return bool(_JUDGE.search(question) or _VERDICT_TAIL.search(question) or follow_up and _DISPUTE.search(question))
+
+
+def rated(question: str, follow_up: bool = False) -> bool:
+    """Does the answer need to say how sure it is: advice, a diagnosis, a prediction, a dispute?"""
+    return weighs(question, follow_up) or bool(_PREDICTS.search(question) or _TROUBLE.search(question))
 
 
 def happening_now(question: str) -> bool:

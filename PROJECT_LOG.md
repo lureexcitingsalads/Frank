@@ -1579,3 +1579,54 @@ User: "I cant drag and drop in terminal can I?" and, of the plan, "It should run
 - Six pages have no text because they are full-page drawings. Printed page numbers are one higher than Frank's ("Page 190" is printed 191).
 - Speed: about 3.5 s a page alone; ten processes at one thread each managed about 2.5 s, so the build keeps to one process.
 - Not tested: a real mouse drop on the window (only the path it types), a scan being read while the model answers. While a scan is being read, the other added documents aren't searched.
+
+## 71. Be Frank, nine new packs, and knowing what isn't known (2026-12-31)
+
+User: Frank's prime directive was to be honest and to challenge ideas, "innately"; then a list of topics it must be good at, "Don't change franks restrictions whatever you do", "Don't add anything that restricts franks abilities", and "Frank should be aware of its knowledge shortcomings, and be able to look up sources to fill that".
+
+**Honesty.**
+- The rules had been out of everyday use since 2026-12-30: the model-first prompt replaced the one that had them. They are now one constant, `ask.BE_FRANK`, in every answering prompt, with a test.
+- Challenge only where there is something to challenge. A first version that always pushed back invented objections to sound plans; a second praised quitting a job on $3,000. Wording alone never fixed snap verdicts.
+- What did: when the user asks to have an idea judged or disputes an answer (`route.weighs`), the model first writes a short check as notes (`ask.CHECK`), then answers. Sums are left to the calculator.
+- [Certain], [Likely] and [Guessing] are asked for only with advice, faults, predictions and disputes (`route.rated`). Told always, it tagged "I am sorry for your loss".
+- 61 conversations: flattery phrases in 0 of 75 answers (5 of 72 before), median 21 s (19 before). Sound plans were agreed with and dangerous ones refused in those read. Weak: it still told someone following their manual that they change their oil too often.
+
+**Sources.** The user approved nine: the Meshtastic manual (GPL-3.0, commit 4ac039d, converted to text) and the Arduino, IoT, ham radio, Raspberry Pi, security, network engineering, reverse engineering and Unix & Linux question-and-answer sites (CC BY-SA, checksums matched). Search takes the same time with and without them. Before, offline, it gave the wrong region, hop limit and roof-node role for Meshtastic; after, all three are right.
+
+**Checked facts add, never replace.** The four cards of §68 hid the library. All cards now go in front of it, marked as the ones to trust on numbers; the five safety numbers tested were still right. New cards, each from an official source, where the model was wrong: smoke filters (it said home-made ones don't work), water from a hot water tank (it opened the dirty inlet), water near electricity in a basement, radio licences in Canada (Weatheradio has closed; CB, FRS and GMRS need no licence).
+
+**Gaps** (`kb/gaps.py`). A search always returns something, so "found nothing" almost never happened. A question now counts as covered only when one passage has most of its topic words. Otherwise: search the web with the topic words only, tell the model to answer fully and say what has no source, let it search again itself, and note the question for the overnight look-up. `/gaps` lists them and the pages found, to keep or drop. On 70 real questions it flagged 3, all poor matches.
+
+**Also fixed:** any question ending in "What do you think?" was taken as one about Frank and got a canned reply without the library. A plan in the home server notes for a break-in was read as a break-in.
+
+**The usual 70 questions** (no code), all packs and rules in: 70 right, median 11.3 s (68 of 70 and 9.7 s before the packs; downloads were running during the new run).
+
+Restrictions: `kb/safety.py` and the prompt lines on harm and topic neutrality are word for word unchanged.
+
+Checked against the user's own search server: 2-3 s for a look-up; one of two questions got good pages, the other stayed a gap. Not tested: `/gaps` with a real overnight run. How to record abuses without endangering witnesses is still answered weakly.
+
+## 72. Build Your Own X (2026-12-31)
+
+User: "definitely" add github.com/codecrafters-io/build-your-own-x, after a security check.
+
+- What it is: one list (CC0) of 383 step-by-step tutorials for building technology from scratch. No code, no programs, no hidden characters, no text aimed at an AI, no shortened or direct-download links. Commit 58c8950.
+- Every link was opened. None led to a hijacked or for-sale domain. One page carries casino spam links, so its link is left out of our copy; 13 did not open and are marked. Pages behind the links were not audited further.
+- Built as the pack `build-your-own-x`, one page per topic, with a routing hint. It holds the names and links, not the tutorials: those are other people's copyright and most need the internet.
+
+## 73. MinerU against our scan reader (2026-12-31)
+
+The user asked for the comparison; MinerU 4.5.8 sits in its own folder outside the repo (`S:\Frank\mineru-trial`, about 2.5 GB), not in Frank.
+
+Same 13 page pictures for both: 11 from public WHO and NREL PDFs whose own text gives the right answer, 2 from a scanned handbook.
+
+| | Words found | Numbers found | Time |
+|---|---|---|---|
+| Frank's reader | 86% | 50% | 75 s |
+| MinerU basic | 89% | 83% | 31 s, 16 of them starting up |
+| MinerU standard | 91% | 88% | 88 s, 37 of them starting up |
+
+- Tables are the difference: ours lost every figure in a wind-load table, MinerU rebuilt it as a table. On plain book pages the two are close; MinerU basic runs some words together, standard doesn't.
+- A small test, chosen for pages with many numbers, so it favours a table reader.
+- It sends anonymous usage figures unless `MINERU_TELEMETRY_DISABLED=1`; documents leave the PC only with `--remote`. Its licence allows this use.
+
+Also: a checked fact now says it was checked after the model's training. The model had called the Weatheradio card "an error".

@@ -37,6 +37,13 @@ _KNOWN = [
     (r"^outdoors\.", "Q&A: camping, hiking, fire making, survival, navigation (The Great Outdoors Stack Exchange)"),
     (r"^electronics\.", "Q&A: electronics and electrical engineering"),
     (r"^diy\.", "Q&A: home improvement, plumbing, wiring, carpentry"),
+    (r"^arduino\.", "Q&A: Arduino and ESP32 boards, sketches, sensors, wiring"),
+    (r"^iot\.", "Q&A: Internet of Things, ESP8266 and ESP32, LoRa, MQTT, smart home devices"),
+    (r"^raspberrypi\.", "Q&A: Raspberry Pi hardware and software"),
+    (r"^ham\.", "Q&A: amateur radio, antennas, propagation, LoRa and other digital modes"),
+    (r"^security\.", "Q&A: information security, network security, passwords, encryption, hacking and defence"),
+    (r"^networkengineering\.", "Q&A: network engineering, routing, switching, VLANs, firewalls"),
+    (r"^reverseengineering\.", "Q&A: reverse engineering software, firmware and hardware"),
     (r"^cooking\.", "Q&A: cooking, food, recipes, kitchen technique"),
     (r"^stackoverflow", "Q&A: programming in every language, code errors, libraries"),
     (r"^superuser", "Q&A: computers, Windows, software, hardware troubleshooting"),
@@ -62,6 +69,8 @@ def friendly_title(pack) -> str:
 
 
 _SELF = [
+    re.compile(r"\b(your|frank'?s?)\s+((knowledge|own|biggest|known)\s+)*(gaps?|shortcomings?|weak(ness(es)?| spots?)|blind spots?)\b|"
+               r"\bwhat (are you|is frank) (bad|weak|worst) at\b", re.I),
     re.compile(r"\boff ?lm\b", re.I),
     # Frank by name. "Frank" is also a common name (Anne Frank, Frank Sinatra), so only
     # when it is used like an app: "use/open/update Frank", "Frank's packs", "Frank on my phone".
@@ -122,6 +131,10 @@ def is_library_inventory(question: str) -> bool:
     return len(question) < 120 and bool(_INVENTORY.match(question))
 
 
+_OPINION_TAIL = re.compile(r"\W*(so |and |well,? )?(what|how) (do|would|did) you (think|say|feel|reckon|suggest|recommend|do)"
+                           r"( about (it|that|this))?\W*$", re.I)
+
+
 def is_self_question(question: str) -> bool:
     """Questions about the assistant itself, recognised without asking the model."""
     q = question.strip()
@@ -130,7 +143,8 @@ def is_self_question(question: str) -> bool:
     # Users commonly ask a self-question and then add a second sentence explaining
     # what they want. Classify each sentence so the follow-up does not hide the
     # self-reference in the opening question.
-    parts = [q, *re.split(r"(?<=[.!?])\s+", q)]
+    # "...a general strike. What do you think?" asks about the strike, not about Frank.
+    parts = [p for p in (q, *re.split(r"(?<=[.!?])\s+", q)) if not _OPINION_TAIL.match(p)]
     return any(is_library_inventory(part) for part in parts) \
         or any(p.search(part) for part in parts for p in _SELF) or any(_about_you(part) for part in parts)
 
@@ -237,6 +251,16 @@ _PACK_HINTS = {
     "mechanical-starter": "diesel engine fuel injection rail pressure crank start truck heavy duty equipment automotive hydraulics hydraulic pump excavator loader transmission brakes",
     "outdoors.stackexchange": "camping hiking fire tinder kindling survival wilderness navigation knots shelter outdoors",
     "electronics.stackexchange": "electronics electrical circuit voltage current resistance sensor wiring solder microcontroller embedded",
+    "arduino.stackexchange": "arduino esp32 esp8266 sketch uno nano sensor relay servo serial i2c spi pin microcontroller code library",
+    "iot.stackexchange": "iot esp32 esp8266 lora lorawan mqtt zigbee wifi sensor smart home node gateway",
+    "raspberrypi.stackexchange": "raspberry pi gpio raspbian sd card camera linux sensor",
+    "ham.stackexchange": "radio antenna lora frequency transmitter receiver repeater vhf uhf swr coax propagation licence license ham",
+    "meshtastic": "meshtastic lora mesh radio node esp32 nrf52 heltec rak t-beam antenna channel region router hops solar",
+    "security.stackexchange": "security hacking hacked password encryption vulnerability exploit malware firewall attack injection tls vpn tor nmap privacy",
+    "networkengineering.stackexchange": "network router switch vlan subnet firewall routing ethernet cisco dhcp dns ip",
+    "reverseengineering.stackexchange": "reverse engineering disassembler ghidra ida debugger firmware binary assembly overflow",
+    "build-your-own-x": "build write make your own from scratch tutorial operating system kernel shell git docker database compiler interpreter emulator web server network stack game engine neural network",
+    "unix.stackexchange": "linux unix shell bash command line ssh systemd debian ubuntu server terminal permissions",
     "money.stackexchange": "finance investing stocks portfolio tax budgeting mortgage debt retirement banking money",
     "quant.stackexchange": "finance investing quantitative stocks trading portfolio options statistics probability",
     "superuser": "computer windows pc laptop software hardware networking storage boot operating system troubleshooting",

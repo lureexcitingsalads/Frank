@@ -277,6 +277,7 @@ COMMANDS = [
     ("thoughts", "", "what the model thought before the last answer", "Answers"),
     ("remember", "<fact>", "save a fact to Frank's memory", "Answers"),
     ("memory", "", "what Frank remembers; /memory forget <n>", "Answers"),
+    ("gaps", "[now|add ...]", "what Frank couldn't find sources for, and pages found since; keep or drop them", "Answers"),
     ("status", "", "how Frank is doing, and anything to fix", "Setup"),
     ("fix", "<n>", "fix a problem /status found", "Setup"),
     ("packs", "[n]", "your library packs; /packs <n> turns one on or off", "Setup"),
@@ -711,6 +712,8 @@ class Terminal(SetupCommands):
             self.phone(arg)
         elif cmd == "memory":
             self.memory(arg)
+        elif cmd == "gaps":
+            self.gaps(arg)
         elif cmd == "startup":
             on = not settings.load().get("open_page_on_start")
             settings.update(open_page_on_start=on)
