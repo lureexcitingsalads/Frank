@@ -134,6 +134,9 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
     `python -m kb.picture --install` downloads about 8 GB, for Windows with an NVIDIA card
   - **Setup**: `/status` (with `/fix <n>` for anything wrong), `/packs [n]` (on/off), `/build`
     (downloads → packs), `/models` (`get`, `remove`, `deep`), `/update`, `/autopilot [on|off|run]`,
+    `/find models` (new models without refusals that fit this PC), `/find tool <what for>` (GitHub), `/find get <n>`
+    (size and source, then it asks before downloading; tools go in `Tools`, unopened), `/find test <model>` (the same
+    questions to it and to yours), `/find updates`,
     `/phone` (prints a QR code to scan; `/phone wifi` for home use without Tailscale)
   - `/web` opens the old page; it opens by itself only when something needs setting up.
 

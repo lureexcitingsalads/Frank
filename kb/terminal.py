@@ -299,6 +299,7 @@ COMMANDS = [
     ("packs", "[n]", "your library packs; /packs <n> turns one on or off", "Setup"),
     ("build", "", "turn new downloads and document folders into packs", "Setup"),
     ("models", "", "installed and recommended models: get, remove, choose /deep's", "Setup"),
+    ("find", "<what>", "new models and tools from the internet; asks before any download", "Setup"),
     ("update", "", "get the latest Frank", "Setup"),
     ("autopilot", "[on|off]", "overnight downloads, builds and tests, within hard limits; run: now", "Setup"),
     ("phone", "[wifi|off]", "use Frank from your phone (scan a QR code)", "Setup"),
@@ -761,6 +762,8 @@ class Terminal(SetupCommands):
             self.build(arg)
         elif cmd == "models":
             self.models(arg)
+        elif cmd == "find":
+            self.find(arg)
         elif cmd == "update":
             self.update(arg)
         elif cmd == "autopilot":
@@ -821,6 +824,16 @@ class Terminal(SetupCommands):
                 os.startfile(path)
             except OSError:
                 pass  # no program for pictures: the path is on screen
+
+    def with_progress(self, text: str, work):
+        """Run work(tell, stopped) with the moving line and Esc to stop it."""
+        spin, keys = Spinner(self.out), EscWatch(self.interactive)
+        spin.hint = keys.hint
+        spin.start(text)
+        try:
+            return work(lambda t: self.out.colour and spin.set(t), keys.pressed)
+        finally:
+            spin.stop()
 
     def confirm(self, prompt: str) -> bool:
         try:

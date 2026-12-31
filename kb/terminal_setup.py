@@ -7,13 +7,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import packs as packs_mod, qr
+from . import finder, packs as packs_mod, qr, settings
 
 ACCENT, DIM, BOLD, RED, GREEN, YELLOW = "38;5;173", "2", "1", "31", "32", "33"
 MARK = {"ok": ("✓", GREEN), "warn": ("!", YELLOW), "fail": ("✗", RED)}
@@ -84,6 +85,9 @@ class SetupCommands:
             self.out.line("  " + self.out.c(colour, mark) + " " + j["label"]
                           + self.out.c(DIM, f"  {mins} min" if mins else "")
                           + ("" if j.get("ok") else self.out.c(DIM, f"  {str(j.get('message', ''))[:120]}")))
+            if j["id"] == "eval:models" and j.get("ok"):
+                for line in str(j.get("message", "")).splitlines():
+                    self.say("  " + line)
             for name in j.get("unread") or []:
                 self.say(f"! Frank found too little text in {name} to search it.", YELLOW)
 
@@ -303,6 +307,131 @@ class SetupCommands:
             self.say("Downloading: " + ", ".join(str(d.get("model", d)) if isinstance(d, dict) else str(d)
                                                   for d in su["downloading"]), ACCENT)
         self.dim("/model picks the main one · /models get <n> · /models deep <n> · /models remove <n>")
+
+    # -- /find: tools and models from the internet ---------------------------------------------------
+    _found: list[dict] = []
+
+    def find(self, arg: str):
+        word, _, rest = arg.partition(" ")
+        word, rest = word.lower(), rest.strip()
+        if self.private and word == "get":
+            return self.dim("Private chat: a download would stay on the drive, so nothing was done. /new first.")
+        try:
+            if word in ("model", "models"):
+                return self._find_models(rest)
+            if word == "updates":
+                return self._find_updates()
+            if word == "test" and rest:
+                return self._find_test(rest)
+            if word == "get" and rest:
+                return self._find_get(self._pick_found(rest))
+            if word in ("tool", "tools") and rest:
+                return self._find_tools(rest)
+            if word and word not in ("tool", "tools", "get", "test"):
+                return self._find_tools(arg)
+        except finder.Problem as e:
+            return self.say(f"Nothing done: {e}.", RED)
+        self.out.line()
+        self.say("/find models              new models without refusals that fit this PC (/find models qwen for one kind)")
+        self.say("/find tool <what for>     programs on GitHub, like: /find tool 3d printing slicer")
+        self.say("/find get <n>             size and source, then it asks before downloading")
+        self.say("/find test <model>        the same questions to it and to your current model")
+        self.say("/find updates             newer versions of the tools you got here")
+
+    def _pick_found(self, n: str) -> dict:
+        if n.isdigit() and 1 <= int(n) <= len(self._found):
+            return self._found[int(n) - 1]
+        raise finder.Problem("look first, with /find models or /find tool, then use a number from that list")
+
+    def _find_models(self, words: str):
+        self.dim("Looking on Hugging Face…")
+        md = self.api("/api/models")
+        main = self.model or md.get("default") or ""
+        d = finder.models(words)
+        self._found = d["models"]
+        self.out.line()
+        if not self._found:
+            return self.dim("Nothing new that fits this PC.")
+        self.say(f"Models that fit this PC (up to {d['limit'] / 1e9:.0f} GB), newest first", BOLD)
+        installed = set(md.get("models") or [])
+        for n, m in enumerate(self._found, 1):
+            notes = [m["date"], f"{m['size'] / 1e9:.0f} GB", f"{m['downloads']:,} downloads"]
+            notes += ["installed"] if m["name"] in installed else []
+            notes += ["needs a newer Ollama"] if m["runs"] is False else []
+            notes += ["slow here"] if m["slow"] else []
+            self.out.line(f"  {self.out.c(DIM, f'{n:>2}')}  {m['repo']}")
+            self.out.line("      " + self.out.c(DIM, " · ".join(notes)))
+        self.dim(f"Yours: {main.split('/')[-1]}. Downloads show what's popular, not what's better: /find get <n>, then /find test <n>.")
+
+    def _find_tools(self, words: str):
+        self.dim("Looking on GitHub…")
+        self._found = finder.tools(words)
+        self.out.line()
+        if not self._found:
+            return self.dim("Nothing found. Fewer or other words may help.")
+        for n, t in enumerate(self._found, 1):
+            self.out.line(f"  {self.out.c(DIM, f'{n:>2}')}  {t['repo']}" + self.out.c(DIM, f"  {t['stars']:,} stars · "
+                          f"changed {t['updated']} · licence: {t['licence']}"))
+            if t["about"]:
+                self.out.line("      " + t["about"][:110])
+        self.dim("/find get <n> shows its files and asks first. Frank hasn't checked any of these for safety.")
+
+    def _find_get(self, what: dict):
+        free = shutil.disk_usage(settings.DATA_ROOT).free
+        if what.get("name", "").startswith("hf.co/"):
+            self.out.line()
+            self.say(what["name"], BOLD)
+            self.say(f"From https://huggingface.co/{what['repo']}")
+            self.say(f"{what['size'] / 1e9:.1f} GB ({free / 1e9:.0f} GB free) · licence: {what['licence']}")
+            if what["runs"] is False:
+                self.say(f"This drive's Ollama doesn't know this kind yet ({what['kind']}): it won't run until Ollama is updated.", YELLOW)
+            if what["size"] + 5e9 > free:
+                raise finder.Problem("there isn't enough free space for it")
+            if not self.confirm("Download it? Your current model stays the main one. (y/n) "):
+                return self.dim("Not downloaded.")
+            return self._done(self.api("/api/setup", {"action": "pull_model", "model": what["name"]}),
+                              "Downloading in the background; a ✓ appears here when it's done. Then: /find test " + what["name"])
+        rel = finder.release(what["repo"])
+        self.out.line()
+        if not rel["files"]:
+            return self.say(f"{what['repo']} has no ready-made Windows download. Its page: {what['page']}")
+        self.say(f"{rel['repo']} {rel['version']}, {rel['date']}", BOLD)
+        for n, f in enumerate(rel["files"], 1):
+            self.row(n, f["name"], f"{f['size'] / 1e6:,.0f} MB" + ("" if f["sha256"] else " · no checksum to check it with"))
+        self.out.write("  Which file? A number, or Enter for none: ")
+        pick = self.readline().strip()
+        if not (pick.isdigit() and 1 <= int(pick) <= len(rel["files"])):
+            return self.dim("Not downloaded.")
+        f = rel["files"][int(pick) - 1]
+        if f["size"] + 1e9 > free:
+            raise finder.Problem("there isn't enough free space for it")
+        if not self.confirm(f"Download {f['name']} ({f['size'] / 1e6:,.0f} MB) from {f['url'].split('/releases/')[0]}? (y/n) "):
+            return self.dim("Not downloaded.")
+        path = self.with_progress("Downloading…", lambda tell, stopped: finder.download(
+            rel, f, lambda got: tell(f"Downloading, {got / 1e6:,.0f} of {f['size'] / 1e6:,.0f} MB…"), stopped))
+        self.say(f"Saved, not opened: {path}")
+
+    def _find_updates(self):
+        self.out.line()
+        got = finder.updates()
+        if not got:
+            return self.dim("No tools from /find yet. Frank itself updates with /update.")
+        self._found = [{"repo": t["repo"], "page": f"https://github.com/{t['repo']}"} for t in got]
+        for n, t in enumerate(got, 1):
+            self.row(n, t["repo"], t.get("problem") or (f"{t.get('version')} → {t['newest']} ({t['date']})" if t["new"]
+                                                        else f"{t.get('version')}, up to date"))
+        if any(t["new"] for t in got):
+            self.dim("/find get <n> downloads the new one next to the old one.")
+
+    def _find_test(self, which: str):
+        md = self.api("/api/models")
+        main = self.model or md.get("default") or ""
+        name = self._pick_found(which).get("name", "") if which.isdigit() else which
+        if name == main:
+            raise finder.Problem("that's already your main model")
+        self._done(self.api("/api/setup", {"action": "test_models", "models": [main, name]}),
+                   "Asking both the same questions. It takes a while (often half an hour) and answers are slow meanwhile; "
+                   "the result appears here.")
 
     # -- /update ---------------------------------------------------------------------------------------
     def update(self, arg: str):

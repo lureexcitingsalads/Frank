@@ -1684,3 +1684,28 @@ User: "add /private to make a chat that saves nothing at all and deletes all tra
 
 Tested with the real model: a secret word in two questions and a picture; afterwards it was in no file or log, no model was loaded, and in a
 real console window the typed lines were gone. Clearing the scrollback was not looked at by eye.
+
+## 79. /find: tools and models, downloaded only after a yes (2026-12-31)
+
+- `/find models`: Hugging Face, models without refusals from the last nine months; one line per model however many copies; a single file of
+  about 4 bits that fits in 70% of memory plus graphics memory. It says "slow here" (bigger than the card and not a
+  mixture of experts) and "needs a newer Ollama" (the model's type isn't in the drive's own Ollama files).
+- `/find tool <words>`: GitHub. `/find get <n>` shows version, file, size and address, then asks. Tools are saved in `Tools`, checked against
+  GitHub's checksum when there is one, and never opened. `/find updates` compares their versions.
+- `/find test <model>`: Frank's quality questions to the current model and the other. The main model never changes by itself.
+- Left out after a real run: helper files named like the whole model (1.3 GB "35B"), picture models, models in several files.
+
+Tested on the real sites and with two installed models on 3 questions. No real download was made; that part is tested with stand-ins.
+Not built: updating the drive's Ollama (0.40.19, newest 0.40.26).
+
+## 80. 3D printing: looked into, nothing installed (2026-12-31)
+
+1. **Parts with measurements** (brackets, boxes, adapters): the main model writes OpenSCAD, OpenSCAD makes the STL. One 71 MB
+   zip (snapshot 2026.12.31), no graphics memory. In published tests smaller and local models get far more valid parts in OpenSCAD than in
+   build123d or CadQuery (cadclamp: 85% against 23% for one local model). Untested with our model.
+2. **Shapes from a picture** (figures): TripoSG, MIT licence, 8 GB download plus PyTorch, shape only, "8 GB or more" of graphics
+   memory, so the main model would have to be unloaded and it may still not fit. TRELLIS.2 wants 24 GB; Hunyuan3D 2 mini has a restrictive licence.
+
+Recommendation: 1 first. Editing pictures needs a model made for it: the installed one either barely changes the picture or draws a
+different one (tried at strength 0.5 and 0.75). FLUX.2 klein 4B (Apache 2.0) fits: 2.5 GB plus a 0.17 GB decoder, and it uses the
+text model already installed. Waiting for the user's yes.

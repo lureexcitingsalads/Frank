@@ -270,6 +270,24 @@ class App:
         return self.builder.enqueue_task("eval:run", "Quality tests" + (" (automatic, after update)" if automatic else ""),
                                          job, yields=automatic)
 
+    def start_model_test(self, names: list[str]) -> bool:
+        """The same questions to each model, one after the other. The main model stays the user's choice."""
+        def job(log):
+            lines = []
+            try:
+                for name in names:
+                    log(f"== {name}")
+                    self.make_room(name)
+                    s = evaluate.run(self, name, log, label="model test",
+                                     save_dir=evaluate.RESULTS / "models")["summary"]
+                    lines.append(f"{name.split('/')[-1]}: {s['passed'] + s['heldout_passed']} of "
+                                 f"{s['tests'] + s['heldout_tests']} right, {s['avg_seconds']:.0f} s an answer")
+            finally:
+                if self.stay_loaded:
+                    self.load_model()
+            return True, "\n".join(lines)
+        return self.builder.enqueue_task("eval:models", "Same questions to each model", job)
+
     def start_compare(self, model: str | None = None) -> bool:
         model = model or self.model
         def job(log):
@@ -1058,9 +1076,15 @@ class App:
             settings.update(model=name)
             self.use_model(name)
             return {"ok": True, "model": name}, 200
+        if action == "test_models":
+            names = [str(n) for n in req.get("models") or []][:3]
+            missing = [n for n in names if n not in self.models()]
+            if missing or not names:
+                return {"error": f"{missing[0]} isn't installed." if missing else "Which model?"}, 400
+            return {"queued": self.start_model_test(names)}, 200
         if action == "pull_model":
             name = str(req.get("model", "")).strip()
-            if not re.fullmatch(r"[\w.\-/:]{1,100}", name):
+            if not re.fullmatch(r"[\w.\-/:]{1,160}", name):
                 return {"error": "That doesn't look like a model name."}, 400
             return {"queued": self.builder.enqueue_pull(name, self.url)}, 200
         if action == "delete_model":
