@@ -139,12 +139,35 @@ def split_run(tok: str) -> str:
     return " ".join(parts)
 
 
+_SMALL = set("the and of to in is for with that on as at by from or it are was be this not you can".split())
+
+
+def _surely_glued(parts: list[str]) -> bool:
+    """'widespreadintropical', 'thepoison' or 'survivalsituations', but not 'decoction' or 'flowerhead'."""
+    if any(len(p) < 3 and p.lower() not in _SMALL for p in parts):
+        return False
+    small = [p.lower() in _SMALL for p in parts]
+    return (len(parts) == 2 and (small[0] and len(parts[0]) > 2 and len(parts[1]) > 3 or min(map(len, parts)) >= 7)
+            or len(parts) > 2 and any(small) and all(s or len(p) > 3 for s, p in zip(small, parts)))
+
+
+def split_runs(text: str) -> str:
+    """Put spaces back where words ran together. Where that is rare, the page is spaced properly and an
+    unknown long word is just that (Heimlich, decoction, a plant's name): only sure cases are split."""
+    if not _word_costs():
+        return text
+    words = re.findall(r"[A-Za-z]{2,}", text)
+    split = {w: s for w in set(words) if (s := split_run(w)) != w}
+    if sum(w in split for w in words) < 0.05 * len(words):
+        split = {w: s for w, s in split.items() if _surely_glued(s.split())}
+    return re.sub(r"[A-Za-z]+", lambda m: split.get(m.group(0), m.group(0)), text)
+
+
 def tidy(text: str) -> str:
     if not _word_costs():
         return text
     out = []
-    for line in text.splitlines():
-        line = re.sub(r"[A-Za-z]+", lambda m: split_run(m.group(0)), line)
+    for line in split_runs(text).splitlines():
         words = [w for w in re.findall(r"[A-Za-z]+", line) if len(w) > 1]
         if not words:
             if len(line.strip()) >= 8:
@@ -171,9 +194,10 @@ def _get_engine():
 def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
     """Read the given 1-based page numbers of a scanned PDF. Returns {page: text}; cached on disk.
 
-    MinerU reads them when it's on the drive; the small reader below does the pages it can't. Pages the
-    small reader has already done stay as they are: adding one file rebuilds a pack, and that must not
-    read a 600-page book again."""
+    When MinerU is on the drive both readers do every page: MinerU's version has the better order and
+    tables, and what it left out (once all nine steps of an instruction) is put back from the other.
+    Pages the small reader did before MinerU came stay as they are: adding one file rebuilds a pack, and
+    that must not read a 600-page book again."""
     better = mineru.cached(path, scanned=True)
     cache_file = _cache_dir() / f"{file_key(path)}-{DPI}.json"  # a new resolution reads pages again
     try:
@@ -187,7 +211,7 @@ def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
         except Exception as exc:
             print(f"  note: {path.name}: MinerU couldn't read it ({exc}); using the small reader", file=sys.stderr)
             better.update(mineru.cached(path, scanned=True))  # what it did finish
-    todo = [n for n in pages if n not in better and str(n) not in cache] if small_reader() else []
+    todo = [n for n in pages if str(n) not in cache] if small_reader() else []
     if todo:
         import pypdfium2 as pdfium
         pdf = pdfium.PdfDocument(str(path))
@@ -209,4 +233,5 @@ def read_pages(path: Path, pages: list[int]) -> dict[int, str]:
                     print(f"  OCR {path.name}: {i}/{len(todo)} pages", file=sys.stderr)
         finally:
             pdf.close()
-    return {n: better[n] if n in better else tidy(cache.get(str(n), "")) for n in pages}  # cached raw, so better tidying needs no re-read
+    small = {n: tidy(cache.get(str(n), "")) for n in pages}  # cached raw, so better tidying needs no re-read
+    return {n: mineru.with_dropped(better[n], small[n]) if n in better else small[n] for n in pages}

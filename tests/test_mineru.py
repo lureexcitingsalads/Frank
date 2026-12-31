@@ -19,8 +19,27 @@ class CleanTests(unittest.TestCase):
         self.assertIn("Hot~ water", text)
         self.assertIn("| Category | Force & load |\n| --- | --- |\n| 1 | 704 |", text)
 
-    def test_words_that_ran_together_are_split(self):
-        self.assertEqual(mineru.clean("many survivalsituations"), "many survival situations")
+    def test_formulas_become_plain_text(self):
+        for tex, want in ((r"to $-56^{\circ}C\left(-81^{\circ}F\right)$ in", "to -56°C(-81°F) in"),
+                          (r"$3 7 ^ { \circ } \mathrm { C }$", "37°C"), (r"$\frac{1}{2}$ cup", "1/2 cup"),
+                          ("costs $5 or $6 each", "costs $5 or $6 each")):
+            self.assertEqual(mineru.clean(tex), want)
+
+
+class DroppedTests(unittest.TestCase):
+    OTHER = ("All that is left should be\nboiled.\nPREPARING SHEEP-LIKE ANIMALS\n1 Split in two down the line of the\nspine.\n"
+             "2 Remove rear leg through the ball and\njoint.\n225\nDo not attempt to skin a pig, gut it first")
+
+    def test_steps_it_left_out_come_back_in_place(self):
+        read = "## FOOD\n\nAll that is left should be boiled.\n\n## Pig\n\nDo not attempt to skin a pig, gut it first"
+        text = mineru.with_dropped(read, self.OTHER)
+        order = [text.index(x) for x in ("should be boiled", "PREPARING SHEEP", "Split in two", "rear leg", "joint.", "## Pig")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(text.count("Do not attempt"), 1)
+
+    def test_nothing_is_added_when_nothing_is_missing(self):
+        read = "All that is left should be boiled.\n\nDo not attempt to skin a pig, gut it first"
+        self.assertEqual(mineru.with_dropped(read, "All that is Ieft should beboiled.\n225\nDo not attempt to skin a pig,\ngut it first"), read)
 
 
 class TablePageTests(unittest.TestCase):
@@ -99,6 +118,13 @@ class ReaderChoiceTests(unittest.TestCase):
                 patch.dict("sys.modules", pypdfium2=SimpleNamespace(PdfDocument=lambda p: pdf)), \
                 patch.object(ocr, "_get_engine", return_value=engine):
             self.assertIn("sharpen the chisel", ocr.read_pages(self.pdf, [1])[1])
+        with self.reads(), patch.object(ocr, "small_reader", return_value=True), \
+                patch.dict("sys.modules", pypdfium2=SimpleNamespace(PdfDocument=lambda p: pdf)), \
+                patch.object(ocr, "_get_engine", return_value=lambda image: (
+                    [([(0, 0), (50, 0), (50, 9), (0, 9)], "always sharpen the chisel before use", 0.9)], None)):
+            text = ocr.read_pages(self.pdf, [2])[2]
+        self.assertIn("page 2 by MinerU", text)
+        self.assertIn("always sharpen the chisel before use", text, "both readers do a new page")
 
     def test_a_table_page_with_text_is_rebuilt(self):
         numbers = " ".join(str(n) for n in range(100, 140))

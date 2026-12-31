@@ -1709,3 +1709,15 @@ Not built: updating the drive's Ollama (0.40.19, newest 0.40.26).
 Recommendation: 1 first. Editing pictures needs a model made for it: the installed one either barely changes the picture or draws a
 different one (tried at strength 0.5 and 0.75). FLUX.2 klein 4B (Apache 2.0) fits: 2.5 GB plus a 0.17 GB decoder, and it uses the
 text model already installed. Waiting for the user's yes.
+
+## 81. Two readers for every scanned page; real words stay whole (2026-12-31)
+
+Found while reading the SAS handbook again with MinerU, before anything was replaced:
+
+- **MinerU left text out** on 40 of the first 450 pages, among them nine butchering steps and the rules for setting traps. §76 had made it the
+  only reader of a new scan. Now the small reader does each new page too, and the lines only it saw go back where they belong
+  (`mineru.with_dropped`). A new scan takes about twice as long to read, once.
+- **The word splitter broke real words** in well-spaced scans: "Heimlich", "decoction", "deadfall", plant names (577 different ones in the
+  handbook), so they couldn't be found. Pages where words really ran together have 6% or more unknown long words, well-spaced ones
+  under 5% nearly always (697 and 114 pages looked at): below that only sure cases are split.
+- Formulas such as `$-56^{\circ}C$` are written as -56°C.

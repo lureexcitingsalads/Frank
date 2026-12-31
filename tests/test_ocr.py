@@ -40,6 +40,10 @@ class TidyTests(unittest.TestCase):
     def test_runs_of_words_are_split_keeping_their_letters(self):
         self.assertEqual(ocr.split_run("bladewithmanyteeth"), "blade with many teeth")
         self.assertEqual(ocr.split_run("Sawbladesaremost"), "Saw blades are most")
+        page = "The rescuer uses the Heimlich manoeuvre. Boil the decoction in a deadfall camp. " + "Then sit down with all the others and wait for them to come back to you. " * 8
+        self.assertEqual(ocr.split_runs(page), page)  # well spaced: a long unknown word is a word
+        self.assertIn("blade with many teeth", ocr.split_runs(page + "Use a bladewithmanyteeth here."))
+        self.assertIn("the blade", ocr.split_runs(page + "Now sharpen theblade well."))
         self.assertEqual(ocr.split_run("transmission"), "transmission")  # a real word stays whole
         self.assertEqual(ocr.split_run("Tnuckosinouoret"), "Tnuckosinouoret")  # junk isn't chopped into letters
 

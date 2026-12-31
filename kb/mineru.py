@@ -59,14 +59,27 @@ def _rows(table: str) -> str:
 
 def clean(text: str) -> str:
     """MinerU's page as plain searchable text: no embedded pictures, tables as rows, words apart."""
-    from . import ocr
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # whole pictures, as thousands of letters
     text = re.sub(r"<table.*?</table>", lambda m: _rows(m.group(0)), text, flags=re.S | re.I)
     text = re.sub(r"</?(?:div|p|br|span|sub|sup|img|details|summary)\b[^>]*>", " ", text, flags=re.I)
+    text = re.sub(r"\$([^$\n]{1,200})\$", lambda m: _formula(m.group(1)), text)
     text = html.unescape(re.sub(r"\\([-~*_#%$.()\[\]+!|<>])", r"\1", text))
-    text = re.sub(r"[A-Za-z]+", lambda m: ocr.split_run(m.group(0)), text)
     text = re.sub(r"[ \t]+", " ", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _formula(tex: str) -> str:
+    """$-56^{\\circ}C$ as -56°C. Anything that isn't a formula (prices) stays as it was."""
+    if not re.search(r"[\\^_{]", tex):
+        return f"${tex}$"
+    tex = re.sub(r"\\(?:mathrm|mathsf|mathbf|mathbb|text|operatorname)\s*", "", tex)
+    tex = re.sub(r"\^\s*\{?\s*\\circ\s*\}?", "°", tex)
+    tex = re.sub(r"\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1/\2", tex)
+    for name, sign in (("times", "×"), ("pm", "±"), ("leq?", "≤"), ("geq?", "≥"), ("approx", "≈"), ("cdot", "·"), ("circ", "°"),
+                       ("left|right", ""), ("quad|,|;|!", " ")):
+        tex = re.sub(rf"\\(?:{name})(?![A-Za-z])", sign, tex)
+    tex = re.sub(r"[{}]", "", tex)
+    return re.sub(r"(?<=[\d.,°/(-]) (?=[\d.,°CF)/])", "", " ".join(tex.split()))
 
 
 def read_pages(path: Path, pages: list[int], scanned: bool = True, on_page=None) -> dict[int, str]:
@@ -121,6 +134,11 @@ def read_pages(path: Path, pages: list[int], scanned: bool = True, on_page=None)
 
 def cached(path: Path, scanned: bool) -> dict[int, str]:
     """Pages of this file MinerU has already read."""
+    from . import ocr
+    return {n: ocr.split_runs(text) for n, text in _raw(path, scanned).items()}
+
+
+def _raw(path: Path, scanned: bool) -> dict[int, str]:
     try:
         data = json.loads(_cache_file(path, scanned).read_text(encoding="utf-8"))
         return {int(n): text for n, text in data.items()}
@@ -135,7 +153,8 @@ def _cache_file(path: Path, scanned: bool) -> Path:
 
 def pages(path: Path, wanted: list[int], scanned: bool = True) -> dict[int, str]:
     """Like read_pages, but keeps every page on disk as it goes, so a stopped job carries on where it was."""
-    done = cached(path, scanned)
+    from . import ocr
+    done = _raw(path, scanned)
     todo = [n for n in wanted if n not in done]
     if todo:
         file, count = _cache_file(path, scanned), 0
@@ -157,7 +176,7 @@ def pages(path: Path, wanted: list[int], scanned: bool = True) -> dict[int, str]
         finally:
             if count:
                 save()
-    return {n: done[n] for n in wanted if n in done}
+    return {n: ocr.split_runs(done[n]) for n in wanted if n in done}
 
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -180,6 +199,45 @@ def with_tables(plain: str, read: str) -> str | None:
     dropped = [line.strip() for line in plain.splitlines()
                if found(line) - have and not re.fullmatch(r"[\W\d]*", line)]
     return "\n".join(dropped) + "\n\n" + read if dropped else read
+
+
+def with_dropped(read: str, other: str) -> str:
+    """MinerU's version of a scanned page, plus the lines only the other reader saw, put where they belong."""
+    letters = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    size = 6
+    whole = letters(read)
+
+    def seen(line: str, where: str) -> float:
+        """How much of the line is there, whatever the spacing and in spite of a misread letter."""
+        s = letters(line)
+        if len(s) <= size:
+            return float(s in where)
+        bits = [s[i:i + size] for i in range(0, len(s) - size + 1, 2)]
+        return sum(b in where for b in bits) / len(bits)
+    paragraphs = read.split("\n\n")
+    flat = [letters(p) for p in paragraphs]
+    after: dict[int, list[str]] = {}
+    at, run = -1, []
+
+    def close():
+        text = " ".join(run)
+        if len(re.findall(r"[A-Za-z]{3,}", text)) >= 4:  # stray labels and page numbers aren't worth it
+            after.setdefault(at, []).append("\n".join(run))
+        run.clear()
+    for line in filter(None, map(str.strip, other.splitlines())):
+        if seen(line, whole) < 0.4:
+            run.append(line)
+            continue
+        if len(letters(line)) > 10:  # long enough to say where on the page this is
+            close()
+            at = max(range(len(flat)), key=lambda i: seen(line, flat[i]))
+        elif run:
+            run.append(line)  # "joint." in the middle of what was dropped
+    close()
+    out = after.get(-1, [])
+    for i, p in enumerate(paragraphs):
+        out += [p, *after.get(i, [])]
+    return "\n\n".join(out)
 
 
 def install() -> None:
