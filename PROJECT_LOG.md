@@ -1502,3 +1502,22 @@ Four everyday questions (boiling water at 1500 m, a drill battery that won't cha
 - **Library search takes 4-20 s**, most of the wait before the first word on the 8B without thinking. Measured alone: 3 s for the question's own words, 7 s with the 8 extra search words (`query_expansion`). English Wikipedia and Wikisource take nearly all of it. The rest of the time inside Frank isn't explained yet.
 - Quality, only four questions: on the water question the 8B without thinking said 3 minutes while quoting the rule that means 1; with thinking, and on the 35B, 1 minute. None of the scripts were run.
 - Conclusion: 8B as main model with `/deep` on the 35B, which is already how the user's settings work out.
+
+## 66. Does the library make the models worse? And a faster search (2026-12-30)
+
+User: "have we just made the 35b model worse by adding our library of information", and wants the fastest, most accurate way to answer, with the 8B first and the 35B for "Think deeper".
+
+31 questions with one checkable answer each (safety numbers, calculations, logic, facts, code that was run), one run per setup, web search off. Correct answers, median seconds:
+
+| Model | Thinking | Plain model | Frank, library off | Frank with library |
+|---|---|---|---|---|
+| 35B | on | 29, 31 s | 29, 30 s | 30, 51 s |
+| 8B | off | 25, 2 s | 20, 2 s | 21, 18 s |
+| 8B | on | 25, 17 s | 26, 8 s | 27, 26 s |
+
+- **The library didn't make the 35B less accurate**; it made it slower. One question either way is a tie on 31 questions.
+- **Thinking matters most on the 8B** in Frank (21 to 27). Auto thinking, worked out from the two runs, would score 26 at about 22 s, so "on" stays the default. No settings changed.
+- The 8B's low score in Frank without thinking was mostly luck: over repeat runs the plain model averaged 24.0, Frank's instructions 23.0, the instructions plus the "library is off" note 21.5. Two rewordings scored 21 and 23, so the instructions stay as they are.
+- **Blank answers fixed:** a model can think until its 8,192-token memory is full and then has no room to answer; the user waited nearly three minutes for nothing (three of 93 runs on the 35B, two of them the plain model). Frank now says so and answers at once without thinking.
+- The label under an answer now names the model that really answered when a smaller one had to step in.
+- **Search is about three times faster** (`retrieve.find_words`; median 13.7 s to 4.1 s, worst 30 s to 7.7 s, over 28 of these questions with cold word counts): in packs of over a million passages, words found in more than 2% of passages are left out when finding candidates, and still count when ranking. Leaving more out (0.5%) changed the passages; so did using it on mid-size packs, so those are searched as before. 96 of 112 passages were identical; the rest changed on logic puzzles the library can't help with, or to another page or section on the same topic.

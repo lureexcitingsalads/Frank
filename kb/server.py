@@ -1887,7 +1887,14 @@ def make_handler(app: App, password: str | None = None):
                         raise
                     send("notice", f"{model} didn't fit in this PC's free memory, so {smaller} answered instead. "
                                    f"{str(e).split('. ', 1)[1] if '. ' in str(e) else ''}")
-                    stream(smaller)
+                    model = smaller
+                    stream(model)
+                if not answer_parts and "thinking_from" in timings:
+                    # It thought until its memory for this chat was full, and nothing was left for the answer:
+                    # minutes of waiting, then a blank reply. Answer now, without thinking.
+                    think = False
+                    send("notice", "The thinking used up all the room, so here is the answer without it.")
+                    stream(model)
                 timings.pop("thinking_from", None)
                 timings["total"] = ms()
                 send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful,

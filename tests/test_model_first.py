@@ -29,6 +29,7 @@ class MessagesTests(unittest.TestCase):
 
 class FakeModel(BaseHTTPRequestHandler):
     seen: list = []
+    only_thinks = False
 
     def log_message(self, *a):
         pass
@@ -52,6 +53,10 @@ class FakeModel(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
+        if FakeModel.only_thinks and body.get("reasoning_effort") == "high":
+            # Thought until its memory was full: no answer, finish_reason "length" (seen on real models).
+            return self.wfile.write(b'data: {"choices":[{"delta":{"reasoning":"Wait, again."}}]}\n\n'
+                                    b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n')
         self.wfile.write(b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n')
 
 
@@ -86,7 +91,7 @@ class AskDefaultsTests(unittest.TestCase):
         req = urllib.request.Request(f"http://127.0.0.1:{self.frank.server_port}/api/ask",
                                      data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            r.read()
+            self.reply = r.read().decode()
         return FakeModel.seen[-1]
 
     def test_by_default_the_model_answers_freely_and_thinks(self):
@@ -102,6 +107,15 @@ class AskDefaultsTests(unittest.TestCase):
         self.assertEqual(sent["temperature"], 0.2)
         sent = self.ask(question="Write a haiku about rain", strict=True)
         self.assertIn("backup reference, not limits", sent["messages"][0]["content"])
+
+    def test_thinking_that_uses_up_all_the_room_still_gets_an_answer(self):
+        with patch.object(FakeModel, "only_thinks", True):
+            sent = self.ask(question="What dose of ibuprofen for a child?")
+        self.assertEqual(len(FakeModel.seen), 2)
+        self.assertNotEqual(sent.get("reasoning_effort"), "high")  # the second try doesn't think
+        self.assertIn("event: token", self.reply)
+        self.assertIn("used up all the room", self.reply)
+        self.assertIn('"think": false', self.reply)
 
 
 if __name__ == "__main__":

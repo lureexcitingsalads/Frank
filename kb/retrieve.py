@@ -83,6 +83,29 @@ def _junk_section(section: str) -> bool:
     return any(seg.strip().lower() in SKIP_SECTIONS for seg in (section or "").split(" > "))
 
 
+BIG_PACK = 1_000_000   # passages; smaller packs are quick to search with every word
+COMMON_SHARE = 0.02    # a word in more than this share of a pack's passages is common there
+MIN_FIND_WORDS = 3
+
+
+def find_words(pack: Pack, terms: list[str]) -> list[str]:
+    """The words used to *find* passages in a big pack: the common ones are left out.
+
+    Looking up "water" in Wikipedia means scoring a million passages, for a word that says almost
+    nothing about which one is right. The rarer words find the same passages in a fraction of the
+    time, and every word still counts when the found passages are ranked. The rarest few always
+    stay, so a question made only of common words is still searched."""
+    if pack.n_chunks < BIG_PACK or len(terms) <= MIN_FIND_WORDS:
+        return terms
+    rarest = [t for t in sorted(terms, key=pack.doc_freq) if pack.doc_freq(t)]
+    keep = {t for t in rarest if pack.doc_freq(t) <= COMMON_SHARE * pack.n_chunks} | set(rarest[:MIN_FIND_WORDS])
+    return [t for t in terms if t in keep]
+
+
+def _any_of(terms: list[str]) -> str:
+    return " OR ".join('"' + t.replace('"', "") + '"' for t in terms)
+
+
 def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
            embedder=None, rerank_pool: int = 48, boost: dict[str, float] | None = None,
            extra_terms: list[str] | None = None, mode: str = "smart",
@@ -116,7 +139,7 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
     all_terms = terms + extra
     if not all_terms:
         return []
-    q = " OR ".join('"' + t.replace('"', "") + '"' for t in all_terms)
+    q = _any_of(all_terms)
 
     # Fast and Automatic: one FTS query per pack, no cross-pack COUNT/MATCH work.
     if mode in ("fast", "automatic"):
@@ -188,8 +211,12 @@ def search(packs: list[Pack], question: str, k: int = 6, per_pack: int = 40,
         title_cov = sum(idf[t] for t in all_terms if present(t, title_words)) / idf_sum
         return (text_cov + 0.35 * title_cov + 0.05 / (1 + rank)) * weight(pack)
 
+    def find(pack):
+        words = find_words(pack, all_terms)
+        return pack.search(_any_of(words), per_pack) if words else []
+
     scored = []
-    found = _each(packs, lambda p: p.search(q, per_pack))
+    found = _each(packs, find)
     for pack, raw in zip(packs, found):
         hits = [h for h in raw if not _junk_section(h.section)]
         for rank, h in enumerate(hits):
