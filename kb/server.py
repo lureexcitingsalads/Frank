@@ -1256,7 +1256,7 @@ class App:
 
     def own_hits(self, question: str, names: list[str] | None = None, earlier: str = "") -> tuple[list[Hit], bool]:
         """(passages from the user's own packs that match the question, is one of their personal packs a sure
-        match, so the library isn't needed). Cheap: small packs."""
+        match). Cheap: small packs."""
         own = [p for p in self.select(names) if p.name in route.OWN_PACKS]
         if not own:
             return [], False
@@ -1285,6 +1285,14 @@ class App:
             listed = self.search(route.ADDRESSES, None, k=1, packs=mine) if mine else []
             out += [h for h in listed if (h.pack, h.rowid) not in {(o.pack, o.rowid) for o in out}]
         return out, sure
+
+    def notes_suffice(self, question: str, hits: list[Hit]) -> bool:
+        """Can the user's notes stand in for the library? Only for a plain look-up whose every word is in them:
+        "My dryer has no heat, what should I check first?" matched a home server's "First checks"."""
+        used = {h.pack for h in hits} & set(route.PERSONAL)
+        mine = [p for p in self.packs if p.name in used]
+        words = [w for w in retrieve.keywords(question) if "'" not in w and "\u2019" not in w]
+        return route.looks_up(question) and all(any(p.doc_freq(w) for p in mine) for w in words)
 
     def routed_search(self, question: str, names: list[str] | None, model: str, auto: bool,
                       history: list[dict] | None = None, k: int = 6,
@@ -1866,7 +1874,7 @@ def make_handler(app: App, password: str | None = None):
                 recent = (backed and online and not about_frank and not safety.is_urgent(question)
                           and fresh.needs_fresh(question) and kind != "code")
                 library = backed and (wants == "on" or req.get("strict") is True or about_frank or recent
-                                      or (kind == "fact" and not personal))
+                                      or (kind == "fact" and not (personal and app.notes_suffice(question, own))))
                 # Model first (default): the model answers as itself, the library backs it up. "strict":
                 # sources only on safety topics, the way Frank used to answer them.
                 strict = req.get("strict") is True

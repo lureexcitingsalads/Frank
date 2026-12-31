@@ -51,6 +51,19 @@ class AddressListTests(unittest.TestCase):
         self.assertEqual(server.App.own_hits(app, "Is my photo app private?"), ([away], True))
 
 
+class NotesSufficeTests(unittest.TestCase):
+    def test_only_for_look_ups_the_notes_have_every_word_of(self):
+        known = {"backup", "run", "time", "laptop", "slow", "check", "first", "heat", "runs", "nightly", "ssd", "photos", "address"}
+        pack = SimpleNamespace(name="homelab", doc_freq=lambda w: int(w in known))
+        app = SimpleNamespace(packs=[pack])
+        note = [Hit("homelab", "A", "", "x", None, 0.0)]
+        for q in ("What time does my nightly backup run?", "What's the address of my photos?"):
+            self.assertTrue(server.App.notes_suffice(app, q, note), q)
+        for q in ("My dryer runs but there's no heat. What should I check first?", "My laptop is slow, what should I check?",
+                  "How do I replace a laptop SSD?", "Which dryer runs first?"):
+            self.assertFalse(server.App.notes_suffice(app, q, note), q)
+
+
 class CalculatorTests(unittest.TestCase):
     def test_sums(self):
         for e, want in (("12,500*2", "25000"), ("max(1,200)", "200"), ("2^10", "1024"), ("0.1+0.2", "0.3"),
@@ -94,7 +107,8 @@ class AnswerTests(base.AskDefaultsTests):
 
     def test_the_users_own_pack_is_used_online_and_instead_of_the_library(self):
         note = Hit("homelab", "Backups", "Times", "The backup runs\nat 3:15.", None, 0.0, 7)
-        with patch.object(self.app, "own_hits", return_value=([note], True)), patch.object(self.app, "routed_search") as library:
+        with patch.object(self.app, "own_hits", return_value=([note], True)), \
+                patch.object(self.app, "notes_suffice", return_value=True), patch.object(self.app, "routed_search") as library:
             sent = self.ask(question="When does my backup run?")
         library.assert_not_called()
         self.assertIn("(THE USER'S OWN NOTES) Backups > Times\nThe backup runs\nat 3:15.", sent["messages"][-1]["content"])

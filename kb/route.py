@@ -89,6 +89,17 @@ def kind(question: str) -> str:
     return "chat" if _STATEMENT.search(q) and not _QUESTION.search(q) else "fact"
 
 
+# A home server's manual is close in meaning to any "what should I check first?", and if the server is a laptop,
+# to every laptop. So faults and how-to get the library too, whatever the notes score.
+_HOW_TO = re.compile(r"\b(how (do|can|should|would) (i|we|you)|how to|what (should|do|can) (i|we) (check|do|try|look)|"
+                     r"where (do|should) (i|we) start|replac\w+|fix\w*|check (first|next))\b", re.I)
+
+
+def looks_up(question: str) -> bool:
+    """A plain look-up ("what time is my backup?"), not a fault or a how-to."""
+    return not (_TROUBLE.search(question) or _HOW_TO.search(question))
+
+
 def happening_now(question: str) -> bool:
     return safety.is_urgent(question) and bool(_NOW.search(question)) or bool(re.search(r"\bsmell gas\b", question, re.I))
 
