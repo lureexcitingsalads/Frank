@@ -38,12 +38,13 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, doctor, embed, evaluate, fresh, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
+from . import autopilot, ocr, doctor, embed, evaluate, facts, fresh, research, library, memory as memory_mod, safety, tailscale, llm, ollama_api, packs as packs_mod, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
 
 UI_FILE = Path(__file__).with_name("ui.html")
+PHONE_FILE = Path(__file__).with_name("phone.html")  # what phones get: a terminal in a page
 STATIC_DIR = Path(__file__).with_name("static")
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".png": "image/png",
                 ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
@@ -172,7 +173,7 @@ class App:
         v = updater.current_version()
         on = set(enabled) if enabled else {p.name for p in self.packs}
         lines = [f"I am Frank version {v.get('sha', '?')} ({v.get('date', '')}), running on this "
-                 f"computer. While there is internet the model answers by itself, and I search the web for things that "
+                 f"computer. While there is internet the model answers by itself (safety questions still use the library), and I search the web for things that "
                  f"change; without internet I search the library's packs for every question and cite them. The model writing this answer is {model}."]
         lines.append(f"Application source: {APP_DIR_FOR_SUMMARY}; portable data root: {settings.DATA_ROOT}.")
         lines.append("Architecture references: FRANK_ARCHITECTURE.md, FRANK_SELF_DIAGNOSTICS.md, FRANK_AUTONOMY_ROADMAP.md, and kb/system_map.json.")
@@ -954,10 +955,10 @@ class App:
             code = settings.new_pairing_code()
             ts = tailscale.status() or {}
             urls = []
+            if ts.get("ip"):  # before the name: it works whatever the phone uses to look names up
+                urls.append({"url": f"http://{ts['ip']}:{self.port}/pair?c={code}", "how": "Tailscale (anywhere)"})
             if ts.get("dns") and ts.get("magicdns"):
                 urls.append({"url": f"http://{ts['dns']}:{self.port}/pair?c={code}", "how": "Tailscale (anywhere)"})
-            if ts.get("ip"):
-                urls.append({"url": f"http://{ts['ip']}:{self.port}/pair?c={code}", "how": "Tailscale (anywhere)"})
             for a in lan_addresses():
                 if not a.startswith("100."):
                     urls.append({"url": f"http://{a}:{self.port}/pair?c={code}", "how": "Same Wi-Fi only"})
@@ -1543,10 +1544,12 @@ def make_handler(app: App, password: str | None = None):
             if not self._check_auth():
                 return
             qs = parse_qs(u.query)
-            if u.path == "/":
-                data = UI_FILE.read_bytes()
+            if u.path in ("/", "/page", "/phone"):
+                phone = u.path == "/phone" or (u.path == "/" and not self._local())
+                data = (PHONE_FILE if phone else UI_FILE).read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -1786,19 +1789,23 @@ def make_handler(app: App, password: str | None = None):
                     model = wanted if wanted in names else (app.deep_model(model) or model)
                 force = req.get("followup") if isinstance(req.get("followup"), bool) else None
                 # Online, the model answers by itself at once, and the web is searched only for things that
-                # change. The library is for when there is no internet. "on": always search it;
+                # change. The library is for when there is no internet, and for safety questions. "on": always;
                 # False (📚 off for this chat): the model alone, except in an emergency without internet.
                 wants, about_frank = req.get("library"), router.is_self_question(question)
                 online = fresh.online()
                 backed = wants is not False or (not online and safety.is_urgent(question))
-                library = backed and (wants == "on" or req.get("strict") is True or about_frank or not online)
+                library = backed and (wants == "on" or req.get("strict") is True or about_frank or not online
+                                      or safety.check_library(question))
                 recent = (backed and online and not about_frank and not safety.is_urgent(question)
                           and fresh.needs_fresh(question))
                 # Model first (default): the model answers as itself, the library backs it up. "strict":
                 # sources only on safety topics, the way Frank used to answer them.
                 strict = req.get("strict") is True
                 careful = strict and library and (safety.is_urgent(question) or safety.needs_care(question))
-                earlier = app.followup(question, history, force) if library or recent else None
+                # A checked fact stands in for the usual passages, which may disagree with it.
+                cards = [] if wants is False or about_frank else facts.matching(question, history)
+                recent = recent and not cards
+                earlier = app.followup(question, history, force) if (library and not cards) or recent else None
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
@@ -1822,7 +1829,11 @@ def make_handler(app: App, password: str | None = None):
                     if web_thread is not None:
                         web_thread.join(web.SEARCH_TIMEOUT + web.DEADLINE + 2)
                     library = not web_box.get("r", ([], {}))[0]
-                if library:
+                if cards:
+                    found = facts.hits(cards, app.select(req.get("packs") or None),
+                                       lambda packs: app.search(question, None, k=8, packs=packs, search_mode="smart"))
+                    hits, info = found, {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
+                elif library:
                     hits, info = search_library()
                 else:
                     hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}

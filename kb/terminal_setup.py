@@ -5,8 +5,12 @@ parked. Mixed into kb.terminal.Terminal."""
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import urllib.error
 import urllib.request
+
+from . import qr
 
 ACCENT, DIM, BOLD, RED, GREEN, YELLOW = "38;5;173", "2", "1", "31", "32", "33"
 MARK = {"ok": ("✓", GREEN), "warn": ("!", YELLOW), "fail": ("✗", RED)}
@@ -272,24 +276,30 @@ class SetupCommands:
         self.say("Phone access " + ("on" if su.get("phone") else "off"), BOLD)
         for d in devices:
             self.row("", "· " + str(d.get("name", d.get("id", "phone"))), str(d.get("added", "")))
-        if arg != "on" and devices:
-            return self.dim("/phone on connects another phone · /phone off disconnects them all")
         if su.get("local_only"):
             return self.say("Frank was started with --local-only, so phones can't reach it.", RED)
         r = self.api("/api/setup", {"action": "pair"})
-        if r.get("error") or not r.get("urls"):
+        urls = r.get("urls") or []
+        home = [u for u in urls if "Wi-Fi" in u["how"]]
+        if r.get("error") or not urls:
             return self.say(r.get("error") or "No network address found for this PC.", RED)
-        best = r["urls"][0]
+        if arg == "wifi" and not home:
+            return self.say("No home network address found for this PC.", RED)
+        best = home[0] if arg == "wifi" else urls[0]
         self.out.line()
-        self.say(f"Scan with your phone's camera ({best['how']}), within {r.get('minutes', 10)} minutes:")
-        qr = qr_lines(best["url"])
-        for line in qr:
-            self.out.line("  " + line)
-        if not qr:
-            self.dim("(A QR code needs the readers installed: /status, then the fix for readers.)")
+        self.say(f"Scan with your phone's camera, within {r.get('minutes', 10)} minutes:")
+        for line in qr_lines(best["url"]):
+            self.out.line("  " + self.out.c("97;40", line))  # white on black, whatever the window's colours
         self.out.line("  " + best["url"])
-        for u in r["urls"][1:3]:
-            self.dim(f"{u['how']}: {u['url']}")
+        if best in home:
+            self.dim("The phone must be on this home network.")
+            if network_is_public():
+                self.say("Windows has this network set to Public and blocks phones on it. If it's your own network: "
+                         "Windows Settings → Network & internet → your network → Private network.", RED)
+        else:
+            self.dim("Works anywhere, with the Tailscale app on the phone signed in to the same account."
+                     + (" At home without it: /phone wifi" if home else ""))
+        self.dim("It opens a small terminal on the phone." + (" /phone off disconnects every phone." if devices else ""))
 
     # -- /memory ---------------------------------------------------------------------------------------
     def memory(self, arg: str):
@@ -312,16 +322,28 @@ class SetupCommands:
         self.dim("/memory forget <n> · /remember <fact>")
 
 
-def qr_lines(text: str) -> list[str]:
-    """The text as a QR code in block characters (two rows per line), or [] without the qrcode module."""
+def network_is_public() -> bool:
+    """Windows only lets phones in on networks marked Private (the rule made when Frank first started)."""
+    if os.name != "nt":
+        return False
     try:
-        import qrcode
-    except ImportError:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "(Get-NetConnectionProfile | Where-Object InterfaceAlias -notlike '*Tailscale*').NetworkCategory"],
+                           capture_output=True, text=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+        return "Public" in r.stdout and "Private" not in r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def qr_lines(text: str) -> list[str]:
+    """The text as a QR code in block characters (two rows per line), or [] if it's too long for one."""
+    try:
+        m = qr.matrix(text)
+    except ValueError:
         return []
-    q = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_L)
-    q.add_data(text)
-    q.make(fit=True)
-    m = q.get_matrix()
+    side = [False] * 4  # the light border scanners need
+    m = [side + row + side for row in m]
+    m = [[False] * len(m[0])] * 4 + m + [[False] * len(m[0])] * 4
     # Dark modules print as spaces on a light block background, which phones read on dark terminals too.
     out = []
     for y in range(0, len(m), 2):

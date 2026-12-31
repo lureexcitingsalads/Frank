@@ -47,7 +47,7 @@ _CAREFUL = re.compile(
     r"canning|canned|botulism|pressure can\w*|food poisoning|ferment\w*|curing meat|"
     r"mushrooms?|foraging|forage|wild plants?|edible plants?|berries|"
     r"firearms?|guns?|rifles?|shotguns?|ammunition|ammo|chainsaws?|ladders?|roof|"
-    r"brakes?|airbags?|tow\w*|jack stands?|lift(ing)? a (car|truck|vehicle)|"
+    r"brakes?|airbags?|tow(s|ed|ing)?|jack stands?|lift(ing)? a (car|truck|vehicle)|"
     r"lithium|battery fire|thermal runaway|li-?ion)\b",
     re.I)
 
@@ -55,6 +55,27 @@ _CAREFUL = re.compile(
 def needs_care(question: str) -> bool:
     """Safety-critical topic: stick to the sources rather than the model's own memory."""
     return is_urgent(question) or bool(_CAREFUL.search(question))
+
+
+# Online the model answers from memory, except here: a wrong number from it hurts someone, so the library
+# is searched too. Narrower than _CAREFUL: "how many amps" or "soft brake pedal" needn't wait for a search.
+_CHECK = re.compile(
+    r"\b(dos(e|es|age|ages|ing)|\d+ ?mg|medications?|medicines?|pills?|prescri\w*|antibiotics?|insulin|ibuprofen|"
+    r"acetaminophen|tylenol|advil|aspirin|paracetamol|naloxone|narcan|opioids?|epinephrine|vaccin\w*|pregnan\w*|"
+    r"breastfeed\w*|infants?|newborns?|infection|infected|wounds?|fever|sepsis|(de|re)hydrat\w*|blood pressure|"
+    r"wiring|rewir\w*|(wire|cable) (gauge|size)s?|gauge (of )?wire|awg|(circuit )?breakers?|electrical panel|"
+    r"fuse box|backfeed\w*|transfer switch|gfci|"
+    r"gas (line|leak|stove|furnace|heater)s?|propane|natural gas|chimney|wood ?stove|"
+    r"bleach|ammonia|chlorine|lye|pesticides?|herbicides?|"
+    r"canning|canners?|canned|botulism|food poisoning|curing meat|ferment\w*|internal temperature|leftovers|"
+    r"safe to (eat|drink)|(stays?|keep|kept|make it) safe|spoil(ed|s|age)?|freezer .{0,40}\btemperature|"
+    r"purif\w*|disinfect\w*|drinking water|boil\w* .{0,30}\bwater|water .{0,30}\b(rolling )?boil\w*|"
+    r"mushrooms?|forag\w*|(wild|edible) (plants?|berries)|jack stands?|battery fire|thermal runaway)\b", re.I)
+
+
+def check_library(question: str) -> bool:
+    """A safety question, looked up in the library even while there is internet."""
+    return is_urgent(question) or bool(_CHECK.search(question))
 
 
 # Questions that reward thinking before answering: planning, comparing, working something out, code.

@@ -284,14 +284,14 @@ COMMANDS = [
     ("models", "", "installed and recommended models: get, remove, choose /deep's", "Setup"),
     ("update", "", "get the latest Frank", "Setup"),
     ("autopilot", "[on|off]", "overnight downloads, builds and tests, within hard limits; run: now", "Setup"),
-    ("phone", "[on|off]", "use Frank from your phone (scan a QR code)", "Setup"),
+    ("phone", "[wifi|off]", "use Frank from your phone (scan a QR code)", "Setup"),
     ("web", "", "open the old page in your browser", "Other"),
     ("startup", "", "when Frank starts: just this window, or open the page too", "Other"),
     ("clear", "", "clear the screen", "Other"),
     ("help", "", "this list", "Other"),
     ("quit", "", "close Frank", "Other"),
 ]
-LIBRARY_MODES = {True: "Library: used when there is no internet. Online, the model answers at once and the web is "
+LIBRARY_MODES = {True: "Library: used when there is no internet, and for safety questions. Online, the model answers at once and the web is "
                        "searched for recent things.",
                  "on": "Library: searched for every answer in this chat (slower).",
                  False: "Model only for this chat: no library or web. In an emergency without internet the library "

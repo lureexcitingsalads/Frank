@@ -126,7 +126,7 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
     `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`
   - **Setup**: `/status` (with `/fix <n>` for anything wrong), `/packs [n]` (on/off), `/build`
     (downloads → packs), `/models` (`get`, `remove`, `deep`), `/update`, `/autopilot [on|off|run]`,
-    `/phone` (prints a QR code to scan; needs the readers installed)
+    `/phone` (prints a QR code to scan; `/phone wifi` for home use without Tailscale)
   - `/web` opens the old page; it opens by itself only when something needs setting up.
 
   When a build or download finishes, a ✓ line appears above your next question. Messages Frank used
@@ -143,6 +143,7 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   - *Online* (the default there): the model answers by itself, at once. Questions about things that
     change (news, prices, weather, "latest", who holds an office, 2024 and later) search the web
     first, if a search server is set; the library steps in when the web finds nothing.
+    Safety questions (medicine, canning, food and water, wiring, gas, emergencies) always check it.
   - *No internet*: every answer is backed by your library.
   - `/library on` searches it for every answer; `/library off` is the model only, though an emergency
     without internet still uses the library.

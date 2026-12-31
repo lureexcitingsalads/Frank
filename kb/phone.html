@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Frank</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#161615">
+<style>
+  :root { --bg:#161615; --fg:#ecebe7; --dim:#8f8d86; --accent:#d7875f; --code:#7fc4c4; --red:#e5736b; color-scheme:dark }
+  * { box-sizing:border-box }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--fg) }
+  body { display:flex; flex-direction:column; height:100dvh; font:15px/1.5 ui-monospace,"Cascadia Mono",Menlo,Consolas,"Roboto Mono",monospace;
+         padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); -webkit-text-size-adjust:100% }
+  #out { flex:1; overflow-y:auto; padding:14px 14px 6px; overflow-wrap:anywhere; overscroll-behavior:contain }
+  .owl, .mark, b.p { color:var(--accent) }
+  pre.owl { margin:0 0 6px; padding:0; border:0; color:var(--accent); line-height:1.25 }
+  .q { margin:18px 0 8px; white-space:pre-wrap }
+  .a > div { white-space:pre-wrap }
+  .dim { color:var(--dim) } .red { color:var(--red) }
+  .note { margin:6px 0; white-space:pre-wrap }
+  .h { font-weight:700 }
+  .li { padding-left:2ch; text-indent:-2ch }
+  code, pre { font:inherit; color:var(--code) }
+  pre { margin:6px 0; padding:8px 0 8px 10px; border-left:2px solid var(--dim); overflow-x:auto; white-space:pre; overflow-wrap:normal }
+  a { color:var(--dim) }
+  form { display:flex; align-items:flex-end; gap:1ch; padding:8px 14px 12px; border-top:1px solid #33322f }
+  form b { line-height:28px }
+  textarea { flex:1; min-width:0; resize:none; border:0; outline:0; background:none; color:inherit; font:inherit; font-size:16px; line-height:28px; height:28px; max-height:40dvh; padding:0; caret-color:var(--accent) }
+  button { border:0; background:none; color:var(--accent); font:inherit; min-width:44px; height:28px; padding:0 }
+</style>
+</head>
+<body>
+<main id="out" aria-live="polite"></main>
+<form id="f"><b class="p" aria-hidden="true">›</b><textarea id="q" rows="1" aria-label="Ask Frank" placeholder="ask, or / for commands" autocomplete="off" enterkeyhint="send"></textarea><button id="go">send</button></form>
+<script>
+"use strict";
+// A terminal in a page: type, read, / for commands. This phone keeps its one conversation itself.
+const out = document.getElementById("out"), box = document.getElementById("q"), go = document.getElementById("go");
+const KEY = "frank-phone", MODES = { true: "library: offline and for safety questions", on: "library: every answer", false: "library: never" };
+const THINK = { auto: "thinking first: hard questions only", on: "thinking first: always", off: "thinking first: never" };
+let state = { messages: [], think: "auto", library: true }, running = null, last = { hits: [], thoughts: "" };
+try { state = Object.assign(state, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { /* start fresh */ }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ ...state, messages: state.messages.slice(-40) })); } catch { /* private mode */ } };
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const nearEnd = () => out.scrollHeight - out.scrollTop - out.clientHeight < 90;
+function add(node, force) { const follow = force || nearEnd(); out.append(node); if (follow) out.scrollTop = out.scrollHeight; return node; }
+const say = (text, cls = "dim") => add(el("div", "note " + cls, text), true);
+
+// Markdown as the terminal shows it. Everything goes in as text, never as HTML.
+function inline(parent, text) {
+  for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[\d+(?:,\s*\d+)*\])/)) {
+    if (!part) continue;
+    if (part.startsWith("**") && part.length > 4) parent.append(el("b", "", part.slice(2, -2)));
+    else if (part[0] === "`" && part.length > 2) parent.append(el("code", "", part.slice(1, -1)));
+    else if (/^\[\d/.test(part)) parent.append(el("span", "mark", part));
+    else parent.append(part);
+  }
+}
+function render(into, text) {
+  into.replaceChildren();
+  let pre = null;
+  for (const line of text.split("\n")) {
+    if (/^\s*```/.test(line)) { pre = pre ? null : into.appendChild(el("pre")); continue; }
+    if (pre) { pre.append(line + "\n"); continue; }
+    const head = line.match(/^#{1,6}\s+(.*)/), item = line.match(/^(\s*)[-*]\s+(.*)/);
+    const d = into.appendChild(el("div", head ? "h" : item ? "li" : ""));
+    inline(d, head ? head[1] : item ? item[1] + "• " + item[2] : line || " ");
+  }
+}
+function question(text) { const d = el("div", "q"); d.append(el("span", "mark", "› "), text); add(d, true); }
+function footer(meta) {
+  const d = el("div", "note dim");
+  (meta.sources || []).slice(0, 8).forEach((s, i) => {
+    d.append(`[${i + 1}] `);
+    if (s.href) { const a = el("a", "", s.title); a.href = s.href; a.target = "_blank"; a.rel = "noopener noreferrer"; d.append(a); } else d.append(s.title);
+    d.append("\n");
+  });
+  d.append([meta.model, meta.seconds && meta.seconds + "s", !meta.deep && "/deep for more"].filter(Boolean).join(" · "));
+  add(d);
+}
+function banner(status) {
+  out.replaceChildren();
+  add(el("pre", "owl", "   ,_,\n  (O,O)   Frank\n  (   )\n  -\"-\"-"));
+  if (status) say(status);
+}
+
+async function ask(text, deep) {
+  question(deep ? "(in depth) " + text : text);
+  const status = say("…"), answer = el("div", "a"), started = Date.now();
+  let full = "", hits = [], thoughts = "", done = {}, failed = "", queued = false;
+  const history = state.messages.slice(-10).map(({ role, content }) => ({ role, content }));
+  running = new AbortController(); go.textContent = "stop";
+  const paint = () => { queued = false; const follow = nearEnd(); render(answer, full); if (follow) out.scrollTop = out.scrollHeight; };
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, signal: running.signal,
+      body: JSON.stringify({ question: text, history, think: state.think, library: state.library, deep: !!deep, search_mode: "smart" }) });
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "This phone isn't connected any more. On the PC, type /phone and scan the code." : "Frank answered with error " + r.status + ".");
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", event = "";
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const line of lines) {
+        if (line.startsWith("event: ")) { event = line.slice(7).trim(); continue; }
+        if (!line.startsWith("data: ")) continue;
+        const data = JSON.parse(line.slice(6));
+        if (event === "routed") status.textContent = data.think ? "thinking…" : "writing…";
+        else if (event === "sources") hits = data;
+        else if (event === "loading") status.textContent = "loading " + data.model + " (slow the first time)…";
+        else if (event === "think") { thoughts += data; status.textContent = `thinking (${thoughts.split(/\s+/).length} words)…`; }
+        else if (event === "notice") say(data);
+        else if (event === "error") failed = data;
+        else if (event === "done") done = data;
+        else if (event === "token") {
+          if (!full) { status.remove(); add(answer); }
+          full += data;
+          if (!queued) { queued = true; requestAnimationFrame(paint); }
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name === "AbortError") failed = "Stopped.";
+    else failed = e instanceof TypeError ? "Can't reach Frank. Is the PC on, Frank running, and Tailscale (or home Wi-Fi) connected?" : e.message;
+  }
+  running = null; go.textContent = "send"; status.remove();
+  if (full) {
+    paint();
+    const meta = { model: (done.model || "").split("/").pop(), seconds: Math.round((Date.now() - started) / 1000), deep: !!deep,
+      sources: hits.map(h => ({ title: h.title, href: /^https?:\/\//.test(h.source || "") ? h.source : h.read })) };
+    footer(meta);
+    state.messages.push({ role: "user", content: text }, { role: "assistant", content: full + (failed ? "\n\n(stopped)" : ""), meta });
+    save();
+  }
+  last = { hits, thoughts };
+  if (failed) say(failed, failed === "Stopped." ? "dim" : "red");
+  else if (!full) say("No answer came back.");
+}
+
+const COMMANDS = {
+  new: ["start a new chat", () => { state.messages = []; save(); banner("New chat. Ask anything."); }],
+  deep: ["a fuller answer to the last question, from the big model", () => {
+    const q = state.messages.filter(m => m.role === "user").pop(); return q ? ask(q.content, true) : say("Ask something first."); }],
+  think: ["think first: auto, on or off", a => { const o = ["auto", "on", "off"]; state.think = o.includes(a) ? a : o[(o.indexOf(state.think) + 1) % 3]; save(); say(THINK[state.think]); }],
+  library: ["use the library: auto, on or off", a => { const o = [true, "on", false], w = { auto: true, on: "on", off: false };
+    state.library = a in w ? w[a] : o[(o.indexOf(state.library) + 1) % 3]; save(); say(MODES[state.library]); }],
+  sources: ["read what the last answer used", () => last.hits.length ? last.hits.forEach((h, i) => say(`[${i + 1}] ${h.title}${h.section ? " · " + h.section : ""}\n${h.body}`)) : say("The last answer used no sources.")],
+  thoughts: ["what the model thought before answering", () => say(last.thoughts || "The last answer came without visible thinking.")],
+  help: ["this list", () => say(Object.entries(COMMANDS).map(([n, c]) => ("/" + n).padEnd(10) + " " + c[0]).join("\n"))],
+};
+function command(line) {
+  const [name, arg = ""] = line.slice(1).trim().toLowerCase().split(/\s+/);
+  const hit = COMMANDS[name] ? [name] : Object.keys(COMMANDS).filter(n => name && n.startsWith(name));
+  if (!name) return COMMANDS.help[1]();
+  if (hit.length !== 1) return say(hit.length ? "Which one? /" + hit.join(", /") : `No command /${name}. Type / for the list.`, hit.length ? "dim" : "red");
+  return COMMANDS[hit[0]][1](arg);
+}
+
+const fit = () => { box.style.height = "28px"; box.style.height = Math.min(box.scrollHeight, innerHeight * 0.4) + "px"; };
+box.addEventListener("input", fit);
+box.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); document.getElementById("f").requestSubmit(); } });
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  if (running) return running.abort();
+  const text = box.value.trim();
+  if (!text) return;
+  box.value = ""; fit();
+  if (text[0] === "/") command(text); else ask(text);
+});
+
+const paired = new URLSearchParams(location.search).has("paired");
+if (paired) history.replaceState(null, "", "/");
+banner(paired ? "This phone is connected. To open Frank like an app: browser menu → Add to Home screen." : "/ for commands");
+for (const m of state.messages.slice(-6)) {
+  if (m.role === "user") question(m.content);
+  else { const a = el("div", "a"); render(a, m.content); add(a, true); footer(m.meta || {}); }
+}
+</script>
+</body>
+</html>

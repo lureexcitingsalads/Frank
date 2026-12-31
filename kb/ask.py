@@ -92,6 +92,9 @@ MODEL_ALONE_PROMPT = "\n\n".join(p for i, p in enumerate(MODEL_FIRST_PROMPT.spli
 
 
 def _reference(hits: list[Hit]) -> str:
+    from . import facts
+    if hits and hits[0].pack == facts.PACK_NAME:
+        return f"\n\n---\n{facts.RULE} Cite as [n].\n\n" + format_sources(hits, max_words=260)
     return ("\n\n---\nFrom the user's library and web search, for reference (use what helps, cite as [n], "
             "ignore what doesn't fit):\n\n" + format_sources(hits, max_words=220)) if hits else ""
 
@@ -104,8 +107,10 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     """``model_first`` (Frank's default): the model answers as itself with the passages after the
     question as backup reference. Otherwise library first: ``careful`` = sources only (strict mode on
     safety topics), else OPEN_EVIDENCE (own knowledge allowed, uncited)."""
-    from . import fresh, safety, memory as memory_mod
+    from . import facts, fresh, safety, memory as memory_mod
     today = "\n\n" + fresh.today_line()
+    if hits and hits[0].pack == facts.PACK_NAME:
+        today += "\n\n" + facts.RULE
     memory_context = memory_mod.format_context(memories or [])
     if model_first and not careful and not self_question:
         system = (MODEL_FIRST_PROMPT if hits else MODEL_ALONE_PROMPT) + today + ("" if library else f"\n\n{NO_LIBRARY}") \

@@ -155,6 +155,9 @@ class TerminalSessionTests(unittest.TestCase):
         p = patch.dict("os.environ", KB_ONLINE="0")  # without internet the library backs every answer
         p.start()
         self.addCleanup(p.stop)
+        p = patch.object(server.facts, "CARDS", [])  # these sessions are about library passages
+        p.start()
+        self.addCleanup(p.stop)
         p = patch.object(server.web, "enabled", return_value=False)
         p.start()
         self.addCleanup(p.stop)
@@ -197,7 +200,7 @@ class TerminalSessionTests(unittest.TestCase):
 
     def test_library_choices_are_kept_with_the_chat(self):
         with patch.dict("os.environ", KB_ONLINE="1"):
-            text = self.run_terminal("how do I purify water", "/library", "is boiling enough", "/quit")
+            text = self.run_terminal("tell me about creek water", "/library", "is boiling enough", "/quit")
         self.assertEqual(text.count("Sources  "), 1)  # online: only once the library is always on
         self.assertIn("searched for every answer in this chat", text)
         self.assertEqual(chats.get(chats.listing()[0]["id"])["library"], "on")
@@ -262,11 +265,6 @@ class SetupCommandTests(TerminalSessionTests):
 
     def test_qr_code_when_available(self):
         from kb.terminal_setup import qr_lines
-        try:
-            import qrcode  # noqa: F401
-        except ImportError:
-            self.assertEqual(qr_lines("http://x"), [])
-            return
         lines = qr_lines("http://192.168.1.5:8765/pair?c=abc")
         self.assertGreater(len(lines), 10)
         self.assertTrue(all(set(l) <= set("█▀▄ ") for l in lines))

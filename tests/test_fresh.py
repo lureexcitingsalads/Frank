@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from kb import ask, fresh
+from kb import ask, fresh, safety
 from kb.store import Hit
 from tests import test_model_first as base
 
@@ -33,6 +33,16 @@ class FreshTests(unittest.TestCase):
         for kw in ({"model_first": True, "careful": False}, {"careful": True}, {"careful": False, "library": False}):
             self.assertIn("TODAY is ", ask.build_messages("Hello?", [hit], **kw)[0]["content"])
 
+    def test_safety_topics(self):
+        for q in ("How much salt goes in homemade oral rehydration solution?", "What size breaker for a dryer?",
+                  "What pressure should my canner be at?", "How long do I boil creek water?", "Is this rice safe to eat?",
+                  "How long does food in the fridge stay safe?", "What internal temperature for chicken?"):
+            self.assertTrue(safety.check_library(q), q)
+        for q in ("How many amps does a 1500 W heater draw?", "Why is my brake pedal soft?", "My tablet won't charge",
+                  "What town is near Rogers Pass?", "Why is my toilet refilling?", "How do I boil an egg?"):
+            self.assertFalse(safety.check_library(q), q)
+        self.assertFalse(safety.needs_care("What town is near Rogers Pass?"))
+
     def test_online_is_checked_once_for_a_while(self):
         with patch.dict("os.environ"), patch.object(fresh, "_last", (0.0, False)), \
                 patch.object(socket, "create_connection", side_effect=OSError) as dial:
@@ -45,24 +55,29 @@ class FreshTests(unittest.TestCase):
 class WhenIsTheLibraryUsed(base.AskDefaultsTests):
     ONLINE = "1"
     Q = "What does ibuprofen do?"
+    EASY = "What relieves pain?"
 
     def user(self, **body):
         return self.ask(**body)["messages"][-1]["content"]
 
     def test_online_the_model_answers_by_itself(self):
-        self.assertEqual(self.user(question=self.Q), self.Q)
+        self.assertEqual(self.user(question=self.EASY), self.EASY)
         self.assertNotIn("[2]", base.FakeModel.seen[-1]["messages"][0]["content"])  # nothing to cite
         self.assertNotIn("NO LIBRARY", base.FakeModel.seen[-1]["messages"][0]["content"])
 
+    def test_a_safety_question_uses_the_library_even_online(self):
+        self.assertIn("follow the label", self.user(question=self.Q))
+        self.assertEqual(self.user(question=self.Q, library=False), self.Q)  # unless it's off for this chat
+
     def test_the_library_is_used_without_internet_or_when_asked_for(self):
-        self.assertIn("relieves pain", self.user(question=self.Q, library="on"))
+        self.assertIn("follow the label", self.user(question=self.EASY, library="on"))
         with patch.dict("os.environ", KB_ONLINE="0"):
             self.assertIn("relieves pain", self.user(question=self.Q))
             self.assertEqual(self.user(question=self.Q, library=False), self.Q)
             self.assertIn("relieves pain", self.user(question="Ibuprofen overdose, unconscious!", library=False))
 
     def test_recent_things_come_from_the_web_and_the_library_only_if_it_finds_nothing(self):
-        q = "What is the latest advice on ibuprofen?"
+        q = "What is the latest way to relieve pain?"
         page = Hit("frank-web", "Advice", "", "New advice from the web.", "https://example.org", 0.0)
         with patch.object(base.server.web, "enabled", return_value=True), \
                 patch.object(base.server.web, "lookup", return_value=([page], {"state": "ok"})) as look:
@@ -72,7 +87,7 @@ class WhenIsTheLibraryUsed(base.AskDefaultsTests):
             look.return_value = ([], {"state": "offline"})
             self.assertIn("relieves pain", self.user(question=q))
             look.reset_mock()
-            self.user(question=self.Q)
+            self.user(question=self.EASY)
             look.assert_not_called()  # an ordinary question never waits for the web
 
     # the inherited defaults, checked without internet in their own class
