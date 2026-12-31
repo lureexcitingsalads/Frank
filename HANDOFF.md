@@ -64,7 +64,7 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    - `codecrafters-io/build-your-own-x`: added as a pack (§72).
    - `dkaraush/tinyasr`, speech to text: on hold, the user's choice. Fits well, but must be built with Rust.
    - `firecrawl/firecrawl`: skipped, the user's choice. `shinyobjectz/raea`: animations from code, not pictures.
-5. Pictures on the 8 GB card: stable-diffusion.cpp with Z-Image Turbo is on trial in `S:\Frank\image-trial`, not in
+5. Pictures on the 8 GB card: stable-diffusion.cpp with Z-Image Turbo is on trial (27 s a picture, PROJECT_LOG §75) in `S:\Frank\image-trial`, not in
    Frank. Video (Wan 2.2 5B, about 8.5 GB) only if the user asks after seeing the speed.
 
 Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about

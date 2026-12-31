@@ -1636,3 +1636,7 @@ Also: a checked fact now says it was checked after the model's training. The mod
 Asked what it thought of a general strike against a corrupt government, Frank once decided the user lived in the United States and defended that government. The check before judging now says: judge the plan, not the background given for it, and never guess a country or anything else not said. After: 0 of 4 answers guessed a country, 3 of 4 gave a reasoned view, 1 still called the question too vague. Twelve of the honesty conversations were run again; the seven plans and pushbacks read so far were judged as before.
 
 Still weak: those answers come from memory, without the library's own pages on civil resistance, and are more one-sided than the ones to "how do we organise".
+
+## 75. Pictures on the 8 GB card (2026-12-31)
+
+With the user's yes: stable-diffusion.cpp (build 1352, CUDA) and Z-Image Turbo (Q4_K, 8 steps), all checksums matched, in `S:\Frank\image-trial`, not in Frank. 1024x1024: 27-28 s each (3 pictures), 5.1 GB of the card; 512x512: 9 s. The main model was not loaded. A photo and a sign with the right wording came out well; a line drawing looked neat but its "mesh radio" was a made-up box, so pictures are not for wiring or instructions.
