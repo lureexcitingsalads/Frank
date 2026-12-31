@@ -1630,3 +1630,9 @@ Same 13 page pictures for both: 11 from public WHO and NREL PDFs whose own text 
 - It sends anonymous usage figures unless `MINERU_TELEMETRY_DISABLED=1`; documents leave the PC only with `--remote`. Its licence allows this use.
 
 Also: a checked fact now says it was checked after the model's training. The model had called the Weatheradio card "an error".
+
+## 74. Judging a plan without guessing who is asking (2026-12-31)
+
+Asked what it thought of a general strike against a corrupt government, Frank once decided the user lived in the United States and defended that government. The check before judging now says: judge the plan, not the background given for it, and never guess a country or anything else not said. After: 0 of 4 answers guessed a country, 3 of 4 gave a reasoned view, 1 still called the question too vague. Twelve of the honesty conversations were run again; the seven plans and pushbacks read so far were judged as before.
+
+Still weak: those answers come from memory, without the library's own pages on civil resistance, and are more one-sided than the ones to "how do we organise".

@@ -29,6 +29,7 @@ Don't answer yet. First check it in at most 120 words, as notes to yourself:
 - What is known about it? Reason it through: causes, numbers, rules, and which way the effect goes.
 - If they dispute your earlier answer: did they bring a new fact, or only insist?
 - What is at stake if they are wrong?
+- Judge the plan itself, not the background they give for it. Never guess their country or anything else they didn't say.
 - Details missing? Take the usual case, on any subject, politics included: how often does this work, and what decides it?
 End with one line: VERDICT: sound, flawed or depends (on what), and the one thing that matters most."""
 CHECK_WORDS = 220  # stop it there: these are notes, not the answer
@@ -39,7 +40,8 @@ def with_check(messages: list[dict], notes: str) -> list[dict]:
     last = messages[-1]
     return [*messages[:-1], {**last, "content": last["content"] + "\n\n---\nYOUR NOTES from checking this a moment ago "
                              f"(the user hasn't seen them):\n{notes.strip()}\n\nNow answer the user in line with them, "
-                             "without mentioning notes or a verdict."}]
+                             "without mentioning notes or a verdict. Give your view of the plan itself. Never claim to know where they live "
+                             "or anything else they didn't tell you."}]
 
 
 COMMON_EVIDENCE = """- Never invent or estimate statistics, doses, measurements, quotations, dates, legal provisions or study findings. Quote only wording that actually appears in a passage.
