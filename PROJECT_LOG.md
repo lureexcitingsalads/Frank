@@ -1903,3 +1903,12 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
 - **Pack** `security-guides`: 470 pages, 15 MB, source name, licence and version on every page, weight 1.35. Ranked by meaning it is among the six passages for 5 of 7
   security questions (4 of 7 at the normal weight); passages for a dryer, a burn and a lock are unchanged. Not tested: full answers with the model.
 - `kb/packs.py`: a file Windows won't open is named and left out; it used to stop the whole build.
+
+## 91. Old answers about Frank, and a fault-finding method that didn't help (2027-01-01)
+
+- **Questions about Frank no longer get earlier chats.** "Can Frank generate videos from a picture?" still got the old wrong answer after §89, word for word: it came
+  back from a saved chat. Now: "No. I can't make or edit videos." Questions about what was said in earlier chats still get them.
+- **Fault-finding method: tried, left out.** An instruction to start with one check that separates the causes, then test, fix and proof. Six faults with the real model.
+  The first version helped with a car and an ESP32, but answers grew by 25% to 200%, and for dead outlets it said to take outlets apart without a word about the breaker. A shorter one with
+  a switch-off rule was worse on four faults: turning the steering wheel to test a clicking starter, 240 V expected at an ordinary outlet. The plain answers stay.
+- The security guides were used in a full answer about securing Docker containers.

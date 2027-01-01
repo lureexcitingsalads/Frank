@@ -2207,7 +2207,8 @@ def make_handler(app: App, password: str | None = None):
                 memories = app.memory.relevant(question) if self._local() else []
                 # Cross-referencing: the user's other saved chats, also PC only (chats are personal).
                 past, info["past_chats"] = "", []
-                if self._local() and req.get("past_chats") is not False and not info.get("urgent"):
+                # Not for questions about Frank: he repeated an old wrong "I can't", word for word, over his own current facts.
+                if self._local() and req.get("past_chats") is not False and not info.get("urgent") and not info.get("self"):
                     chat_id = req.get("chat_id") if isinstance(req.get("chat_id"), str) else None
                     try:
                         past, info["past_chats"] = chats.context(question, exclude=chat_id)

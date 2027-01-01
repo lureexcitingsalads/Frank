@@ -198,6 +198,13 @@ class TerminalSessionTests(unittest.TestCase):
         self.assertIn("NO LIBRARY", FakeModel.seen[2]["messages"][0]["content"])
         self.assertEqual(len(FakeModel.seen[2]["messages"]), 4)  # system + the opened chat's exchange + question
 
+    def test_old_answers_about_frank_are_not_repeated(self):
+        self.run_terminal("Can Frank generate videos from a picture?", "/quit")
+        self.run_terminal("Can Frank generate videos from a picture?", "/quit")
+        sent = FakeModel.seen[-1]["messages"]
+        self.assertNotIn("EARLIER CHATS", sent[0]["content"])
+        self.assertIn("ABOUT YOU", sent[0]["content"])
+
     def test_library_choices_are_kept_with_the_chat(self):
         with patch.dict("os.environ", KB_ONLINE="1"):
             text = self.run_terminal("thanks for the creek water", "/library", "is boiling enough", "/quit")
