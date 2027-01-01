@@ -1908,7 +1908,15 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
 
 - **Questions about Frank no longer get earlier chats.** "Can Frank generate videos from a picture?" still got the old wrong answer after §89, word for word: it came
   back from a saved chat. Now: "No. I can't make or edit videos." Questions about what was said in earlier chats still get them.
-- **Fault-finding method: tried, left out.** An instruction to start with one check that separates the causes, then test, fix and proof. Six faults with the real model.
-  The first version helped with a car and an ESP32, but answers grew by 25% to 200%, and for dead outlets it said to take outlets apart without a word about the breaker. A shorter one with
-  a switch-off rule was worse on four faults: turning the steering wheel to test a clicking starter, 240 V expected at an ordinary outlet. The plain answers stay.
+- **Fault-finding method: tried, left out.** An instruction to start with one check that separates the causes, then test, fix and proof. First tested without
+  thinking, which is not how the user runs Frank, so the shorter version was tested again with thinking on, all six faults. It found a tripped GFCI the plain answer
+  missed (the plain answer found it on a second try), but had the fridge check backwards (good airflow = failed fan) and said to tighten a neutral yourself.
 - The security guides were used in a full answer about securing Docker containers.
+
+## 92. Coding rules: tried, left out (2027-01-01)
+
+- **The planned rules** (least code, change only what's needed, state assumptions, end with a test): ten questions without thinking, about 8 working answers without them
+  and 6 with them. "Least code" cut corners: a backup script that copied nothing, a fuel script that crashed. With thinking on, five questions: one better, one wrong.
+- **One rule instead** ("run the finished version in your head with a real example"), thinking on: with one seed it fixed three programs the plain answer hadn't. With
+  another seed it was the other way round on two of the same three (pump timer half fixed, button without its pull-up). The first result was luck, so it's out too.
+- **For next time**: test with thinking on, and with two seeds before believing a difference. These answers vary more between seeds than with the instructions tried.

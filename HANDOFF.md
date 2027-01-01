@@ -69,13 +69,7 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    - `firecrawl/firecrawl`: skipped, the user's choice. `shinyobjectz/raea`: animations from code, not pictures.
 5. Pictures: done, `/picture` (`kb/picture.py`, PROJECT_LOG §77). The main model stays loaded meanwhile. Video:
    tried and dropped by the user (§89), don't offer it again.
-6. **Coding rules (not started, added 2027-01-01)**, after `multica-ai/andrej-karpathy-skills` (one page of rules for coding
-   assistants; nothing to install) and the `diagnosing-bugs` skill in `mattpocock/skills` (first a quick check that shows the fault
-   every time, then causes, then the fix, then the same check). Three or four short lines of our own, given to the model only with coding questions: the least
-   code that works, change only what was asked and say what changed, state what was assumed and carry on (don't stop to ask), end
-   with how to test it. Not for other questions: long rules made those worse (§86), and the user likes long answers.
-   Test about 10 coding questions before and after (broken Arduino and ESP32 sketches, small scripts): is the code right, was
-   anything else changed, are the answers as full. It goes in only if it clearly helps. The user's Frank must be closed for it.
+6. **Coding rules: tried 2027-01-01, left out** (log §92): no better than the plain answers. Test such things with thinking on and two seeds.
 7. **How-to notes (not started, added 2027-01-01; after 6)**, an idea from `NousResearch/hermes-agent`. After something tricky is solved,
    Frank writes the steps down and uses them the next time that kind of question comes. `/improve` (`kb/improve.py`) only learns from
    complaints; build on its before-and-after test. Every note needs the user's yes (Hermes saves without asking by default), because a wrong
