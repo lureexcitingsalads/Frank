@@ -75,6 +75,11 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    with how to test it. Not for other questions: long rules made those worse (§86), and the user likes long answers.
    Test about 10 coding questions before and after (broken Arduino and ESP32 sketches, small scripts): is the code right, was
    anything else changed, are the answers as full. It goes in only if it clearly helps. The user's Frank must be closed for it.
+7. **How-to notes (not started, added 2027-01-01; after 6)**, an idea from `NousResearch/hermes-agent`. After something tricky is solved,
+   Frank writes the steps down and uses them the next time that kind of question comes. `/improve` (`kb/improve.py`) only learns from
+   complaints; build on its before-and-after test. Every note needs the user's yes (Hermes saves without asking by default), because a wrong
+   one repeats its mistake each time. Notes unused for a month are archived, never deleted.
+   Hermes itself isn't going in: it runs commands on the PC, doesn't know the library, and needs 64,000 tokens of room (Frank gives 8,192).
 
 Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about
 1.8 s per library question and hasn't been measured off on the 35B.
