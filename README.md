@@ -118,14 +118,14 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   to make it trusted, or Remove it. Emergency questions skip the web. SearXNG must allow JSON
   results (`search: formats: [html, json]` in its `settings.yml`).
 - **Frank's window is the chat** (the main Frank; the web page is parked): start Frank and type in
-  its window. An owl, the model, and answers with colour, bullets and [1] citations. Every chat is
+  its window. An owl (he blinks, looks around and walks along with the thinking), the model, and answers with colour, bullets and [1] citations. Every chat is
   saved as you go. **Esc** stops an answer. Paste several lines at once, or wrap a long message in
   `"""` lines. Type `/` for the commands:
   - **Chats**: `/new`, `/chats` (then a number to open one), `/resume`, `/rename`, `/delete`
   - **Private chat**: `/private`. Nothing is saved: no chat, memory, gaps, web pages or typed lines. `/quit` or
     `/new` wipes the window, its pictures and the model's memory of it. Web look-ups still leave this PC;
     `/private offline` stops them
-  - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
+  - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think` (thinks first before every answer, on screen; `/think auto`: only with `/deep`, faster), `/strict`,
     `/sources [n]`, `/sources saved` (web pages kept offline), `/thoughts [on|off]` (the thinking on screen as it happens), `/remember <fact>`, `/memory`,
     `/gaps` (what your sources didn't cover, and pages found since; helpful ones are added by themselves, `/gaps drop <n>` removes one),
     `/bad [what was wrong]` after an answer you don't like, then `/improve`: Frank works out what went wrong, writes one

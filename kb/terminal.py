@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import chats, improve, parts, picture, router, settings
+from .owl import Owl, Walking
 from .terminal_setup import SetupCommands, dropped
 
 # -- colours -----------------------------------------------------------------------------------------
@@ -47,11 +48,22 @@ class Out:
 
     def __init__(self, stream, colour: bool):
         self.stream, self.colour, self.lock = stream, colour, threading.RLock()
+        self.owl: Owl | None = None
+        self.walking: Walking | None = None
 
     def c(self, code: str, text: str) -> str:
         return f"\x1b[{code}m{text}\x1b[0m" if self.colour and text else text
 
     def write(self, text: str):
+        with self.lock:
+            if self.walking:
+                self.walking.wrote(text)
+            else:
+                self.raw(text)
+            if self.owl and self.owl.alive:
+                self.owl.wrote(text)
+
+    def raw(self, text: str):
         with self.lock:
             try:
                 self.stream.write(text)
@@ -409,6 +421,8 @@ class Thoughts:
 
     def __init__(self, out: Out, spin: Spinner):
         self.out, self.spin, self.r = out, spin, None
+        self.owl = Walking(out, ACCENT, DIM, lambda: " · ".join(
+            x for x in (f"Thinking… {int(time.monotonic() - spin.started)}s", spin.hint) if x))
 
     def feed(self, text: str):
         if self.r is None:
@@ -416,9 +430,13 @@ class Thoughts:
             if not text:
                 return
             self.spin.stop()
-            self.out.line()
-            self.out.line("  " + self.out.c(ACCENT, "Thinking") + self.out.c(DIM, f" · {self.spin.hint}" if self.spin.hint else ""))
+            if self.out.owl:
+                self.out.owl.leave()
+            else:
+                self.out.line()
+            self.out.line("  " + self.out.c(ACCENT, "Thinking"))
             self.r = Renderer(self.out, base=DIM)
+            self.owl.start()
         self.r.feed(text)
 
     def end(self, then: str = ""):
@@ -426,6 +444,7 @@ class Thoughts:
         if self.r is None:
             return
         self.r.finish()
+        self.owl.stop()
         self.r = None
         if then:
             self.spin.start(then)
@@ -453,7 +472,7 @@ class Terminal(SetupCommands):
         self.private_web = True
         s = settings.load()
         self.model = s.get("model") or None
-        self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "auto"
+        self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "on"
         self.strict = bool(s.get("terminal_strict"))
         self.show_thoughts = s.get("terminal_thoughts") is not False
 
@@ -469,8 +488,6 @@ class Terminal(SetupCommands):
     def dim(self, text: str):
         self.say(text, DIM)
 
-    OWL = ['   ,_,', '  (O,O)', '  (   )', '  -"-"-']
-
     def banner(self, info: dict):
         o = self.out
         if o.colour:
@@ -478,8 +495,12 @@ class Terminal(SetupCommands):
         status = f"{info.get('model') or 'no model yet'} · {info.get('packs', 0)} packs · / for commands"
         side = ["", o.c(BOLD, "Frank"), o.c(DIM, status), ""]
         o.line()
-        for owl, text in zip(self.OWL, side):
-            o.line(o.c(ACCENT, f"{owl:<10}") + text if text else o.c(ACCENT, owl))
+        Owl(o, ACCENT).stand(side)
+
+    def owl(self):
+        """Frank himself, above an answer. Plain output (piped, no colour) has none."""
+        if self.out.colour:
+            Owl(self.out, ACCENT).stand()
 
     def show_chat(self, last: int = 2):
         msgs = self.chat["messages"]
@@ -495,7 +516,8 @@ class Terminal(SetupCommands):
             self.out.line(self.out.c(ACCENT, "› ") + m["content"].split("\n")[0][:200])
             if i + 1 < len(msgs) and msgs[i + 1]["role"] == "assistant":
                 self.out.line()
-                r = Renderer(self.out, first=self.mark())
+                self.owl()
+                r = Renderer(self.out)
                 r.feed(msgs[i + 1]["content"])
                 r.finish()
                 self.last_hits = msgs[i + 1].get("sources") or []
@@ -586,6 +608,9 @@ class Terminal(SetupCommands):
         if self.private:
             body.update(private=True, web=self.private_web)
         spin = Spinner(self.out)
+        if self.out.colour:
+            self.out.line()
+            self.owl()
         spin.start("Working on it…")
         text, hits, info, done, thoughts = "", [], {}, {}, ""
         # "That's not what I asked": the answer before this one goes on the list (kb/improve.py).
@@ -652,7 +677,10 @@ class Terminal(SetupCommands):
                         if renderer is None:
                             spin.stop()
                             self.out.line()
-                            renderer = Renderer(self.out, first=self.mark())
+                            if self.out.owl and not self.out.owl.on_screen():  # he walked along with the thinking
+                                self.owl()
+                                self.out.line()
+                            renderer = Renderer(self.out)
                         text += data
                         renderer.feed(data)
                     elif event == "done":
@@ -689,10 +717,6 @@ class Terminal(SetupCommands):
         if self.complained:
             self.complained = False
             self.dim("Your complaint is noted as a weak spot. /improve works on it, /improve list shows them.")
-
-    def mark(self) -> str:
-        """Where an answer starts: a small accent diamond in the margin."""
-        return ("  " + self.out.c(ACCENT, "◆") + " ") if self.out.colour else "  "
 
     def footer(self, info: dict, done: dict, hits: list[dict], text: str):
         """One dim line: what the answer was made from. /sources has the rest."""
@@ -919,7 +943,7 @@ class Terminal(SetupCommands):
         self.out.line()
         try:
             path, code, shape, differs = self.with_progress("Working out the measurements…", lambda tell, stopped: parts.make(
-                arg, lambda asked, think: self.design(asked, think or self.think == "on", tell, stopped, thoughts),
+                arg, lambda asked, think: self.design(asked, think, tell, stopped, thoughts),
                 code, change, tell, stopped, self.private))
         except (parts.Stopped, KeyboardInterrupt):
             return self.dim("Stopped. No part was kept.")
@@ -1137,7 +1161,14 @@ class Terminal(SetupCommands):
     # -- input --------------------------------------------------------------------------------------
     def readline(self) -> str:
         if self.interactive:
-            return input()
+            owl = self.out.owl
+            if owl and owl.alive:
+                owl.wait_for_typing()
+            try:
+                return input()
+            finally:
+                if owl:
+                    owl.typed()
         line = self.inp.readline()
         if not line:
             raise EOFError

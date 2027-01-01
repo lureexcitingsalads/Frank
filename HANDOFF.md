@@ -35,8 +35,8 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
   computer troubleshooting. Not life advice.
 - **Zero effort:** they type questions, no commands. Frank picks the sources (`kb/route.py`); their own
   packs are looked at every time.
-- **No thinking first** unless asked for: it was measured (§69) and got no more answers right. The exception is a
-  short check (about 5 s) when they ask to have an idea judged or dispute an answer (`route.weighs`, §71).
+- **Thinking first, on screen, is the default in the terminal** (§87): they asked three times. It got no more answers right when
+  measured (§69) and is slower; `/think auto` switches it off for normal answers. Without it there is a short check (about 5 s) when they ask to have an idea judged or dispute an answer (`route.weighs`, §71).
 - **Be Frank** (§71): the honesty rules they asked for are one constant, `ask.BE_FRANK`, in every answering prompt.
 - **Gaps** (§71): `kb/gaps.py` notices when nothing found covers a question, searches the web, says so, and notes it
   for the overnight look-up; `/gaps` shows what was found. Since §86 pages the model finds helpful join

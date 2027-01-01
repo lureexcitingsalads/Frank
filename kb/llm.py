@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
+from collections import deque
 from typing import Iterator
 
 DEFAULT_URL = os.environ.get("KB_LLM_URL", "http://localhost:11434/v1")  # Ollama
@@ -166,6 +168,26 @@ def chat_with_tools(messages: list[dict], tools: list[dict], run, **kw) -> Itera
             messages.append({"role": "tool", "tool_call_id": i, "content": result})
         if said and not said[-1].endswith("\n"):
             yield "text", "\n\n"
+
+
+class Circles:
+    """Notices a model thinking in circles. Long thinking is fine, and so is writing a draft out twice; this is
+    for when most of the last 150 words have been there, in the same order, at least twice before."""
+    RUN, WINDOW, SHARE = 5, 150, 0.75
+
+    def __init__(self):
+        self.part, self.last = "", deque(maxlen=self.RUN)
+        self.seen: dict[tuple, int] = {}
+        self.old: deque = deque(maxlen=self.WINDOW)
+
+    def feed(self, piece: str) -> bool:
+        *words, self.part = re.split(r"\W+", self.part + piece.lower())
+        for word in filter(None, words):
+            self.last.append(word)
+            run = tuple(self.last)
+            n = self.seen[run] = self.seen.get(run, 0) + 1
+            self.old.append(n > 2)
+        return len(self.old) == self.WINDOW and sum(self.old) >= self.SHARE * self.WINDOW
 
 
 class _InlineThink:

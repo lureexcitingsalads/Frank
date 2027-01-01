@@ -1849,3 +1849,16 @@ earlier answers onto answers with one source, so old numbers are taken out of th
 
 Limits: the model that judges is the model that answers. It let a Mercedes page through for a BMW balancer (the answer did say Mercedes). Answers take about
 5 to 10 s longer in all, part of it after the text is there. Not tested: a real overnight look-up with the new saving.
+
+## 87. The owl comes alive, and thinking on every answer (2027-01-01)
+
+- **Owl** (`kb/owl.py`): above every answer. He blinks and turns his head while Frank works and at the prompt until something is typed. During the
+  thinking he walks along underneath it, with the seconds next to him, so long thoughts don't push him off. Redrawn in one write, only when it is certain
+  where he is (counted lines, window size, and on Windows his face is read back from the screen). After an answer longer than the window he is out of sight,
+  so there is nothing to animate. The diamond in front of answers is gone.
+- **Thinking**: the user missed it on normal answers. It was only on with `/deep`. Now it is on by default in the terminal; `/think auto` is the old way.
+- **Endless thinking**: the log showed 5,451 tokens in two minutes, until the 8,192-token room was full; only then did the answer come without thinking.
+  `llm.Circles` stops it when three quarters of the last 150 words have been there twice before, in the same order. Long thinking and a draft written twice go
+  on. Going round in ever new words isn't noticed; then the full room still ends it.
+- Tested in real (hidden) Windows consoles by reading the screen back: short and long answers, emoji, lines past the edge, typing during the idle animation.
+  Not tested: the guard on the real model (the user was using it), and Windows Terminal itself.

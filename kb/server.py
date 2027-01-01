@@ -2264,18 +2264,24 @@ def make_handler(app: App, password: str | None = None):
                     return notes
 
                 def stream(use_model):
+                    """False: it was thinking in circles and was stopped."""
                     nonlocal messages, weigh
                     if weigh:
                         weigh = False
                         notes = check(use_model)
                         if notes.strip():
                             messages = ask_mod.with_check(messages, notes)
-                    for part, piece in llm.chat_with_tools(messages, tools, run_tool, model=use_model, base_url=app.url,
-                                                           think=think, temperature=0.2 if careful else None, seed=seed):
+                    circles = llm.Circles()
+                    pieces = llm.chat_with_tools(messages, tools, run_tool, model=use_model, base_url=app.url,
+                                                 think=think, temperature=0.2 if careful else None, seed=seed)
+                    for part, piece in pieces:
                         if part == "think":
                             if "thinking_from" not in timings:
                                 timings["thinking_from"] = ms()
                             send("think", piece)
+                            if circles.feed(piece):
+                                pieces.close()  # the model server stops too
+                                return False
                             continue
                         if not answer_parts:
                             timings["first_words"] = ms()
@@ -2283,16 +2289,18 @@ def make_handler(app: App, password: str | None = None):
                                 timings["thinking"] = timings["first_words"] - timings.pop("thinking_from")
                         answer_parts.append(piece)
                         send("token", piece)
+                    return True
                 try:
-                    stream(model)
+                    done_thinking = stream(model)
                 except llm.ModelTooBig as e:
                     # Never another model in its place without asking: say what is in the way.
                     raise llm.LLMUnavailable(app.too_big(model)) from e
-                if not answer_parts and "thinking_from" in timings:
+                if not done_thinking or not answer_parts and "thinking_from" in timings:
                     # It thought until its memory for this chat was full, and nothing was left for the answer:
                     # minutes of waiting, then a blank reply. Answer now, without thinking.
                     think = False
-                    send("notice", "The thinking used up all the room, so here is the answer without it.")
+                    send("notice", "The thinking used up all the room, so here is the answer without it." if done_thinking else
+                         "The thinking was going in circles, so here is the answer without more of it.")
                     stream(model)
                 timings.pop("thinking_from", None)
                 timings["total"] = ms()

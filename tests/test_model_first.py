@@ -55,7 +55,7 @@ class FakeModel(BaseHTTPRequestHandler):
         self.end_headers()
         if FakeModel.only_thinks and body.get("reasoning_effort") == "high":
             # Thought until its memory was full: no answer, finish_reason "length" (seen on real models).
-            return self.wfile.write(b'data: {"choices":[{"delta":{"reasoning":"Wait, again."}}]}\n\n'
+            return self.wfile.write(b'data: {"choices":[{"delta":{"reasoning":"Wait, again. "}}]}\n\n' * FakeModel.only_thinks +
                                     b'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n')
         self.wfile.write(b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n')
 
@@ -120,6 +120,14 @@ class AskDefaultsTests(unittest.TestCase):
         self.assertNotEqual(sent.get("reasoning_effort"), "high")  # the second try doesn't think
         self.assertIn("event: token", self.reply)
         self.assertIn("used up all the room", self.reply)
+        FakeModel.seen.clear()
+        with patch.object(FakeModel, "only_thinks", 5000):
+            sent = self.ask(question="What dose of ibuprofen for a child?", think="on")
+        self.assertEqual(len(FakeModel.seen), 2)
+        self.assertNotEqual(sent.get("reasoning_effort"), "high")
+        self.assertIn("going in circles", self.reply)
+        self.assertLess(self.reply.count("event: think"), 200)
+        self.assertIn("event: token", self.reply)
         self.assertIn('"think": false', self.reply)
 
 
