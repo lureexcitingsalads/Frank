@@ -208,8 +208,10 @@ class App:
                          "and saved for offline use in the 'Saved from the web' pack") if w["on"] else "off")
                      + f". Saved web pages: {web.count()}.")
         lines.append(gaps.summary())
-        lines.append("Thinking: in Frank's window the model thinks on screen before each answer. /think auto: only with /deep, much "
-                     "faster; /think on: always; Esc stops it. Thinking that goes in circles is stopped by itself and then answered.")
+        lines.append("Thinking: in Frank's window the model thinks on screen before each answer. To get quick answers without "
+                     "it, type /think auto (it then thinks only when you type /deep); /think on brings it back; Esc stops an answer. When the "
+                     "thinking goes in circles Frank notices, stops it and answers. Going in circles is a habit of the model itself: it has "
+                     "nothing to do with the graphics card, and it's no reason to suggest another model.")
         lines.append("Pictures: " + ("type /picture and a description in Frank's window; drawn on this PC, saved in the "
                                      "Pictures folder. Drop a picture on the window to change it." if picture.available() else "not set up on this drive."))
         lines.append("Parts for 3D printing: " + ("type /part and a description with measurements in Frank's window; it "

@@ -1865,3 +1865,5 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
 - That question, "you got stuck thinking in a loop", was about Frank and got passages about an Arduino. Such questions now count as about Frank.
 - Tested in real (hidden) Windows consoles by reading the screen back: short and long answers, emoji, lines past the edge, typing during the idle animation.
   Not tested: the guard on the real model (the user was using it), and Windows Terminal itself.
+- On the real model (2027-01-01): three everyday questions thought 26 to 42 s (725 to 1,180 words) and weren't cut; "thanks" took 4 s. Asked about the loop,
+  Frank blamed the graphics card and suggested a smaller model; what it knows about itself now says that's wrong. A loop on the real model wasn't caught live yet.
