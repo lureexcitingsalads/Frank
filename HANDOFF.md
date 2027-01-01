@@ -69,6 +69,12 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    - `firecrawl/firecrawl`: skipped, the user's choice. `shinyobjectz/raea`: animations from code, not pictures.
 5. Pictures: done, `/picture` (`kb/picture.py`, PROJECT_LOG §77). The main model stays loaded meanwhile. Video
    (Wan 2.2 5B, about 8.5 GB) only if the user asks.
+6. **Coding rules (not started, added 2027-01-01)**, after `multica-ai/andrej-karpathy-skills` (one page of rules for coding
+   assistants; nothing to install). Three or four short lines of our own, given to the model only with coding questions: the least
+   code that works, change only what was asked and say what changed, state what was assumed and carry on (don't stop to ask), end
+   with how to test it. Not for other questions: long rules made those worse (§86), and the user likes long answers.
+   Test about 10 coding questions before and after (broken Arduino and ESP32 sketches, small scripts): is the code right, was
+   anything else changed, are the answers as full. It goes in only if it clearly helps. The user's Frank must be closed for it.
 
 Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about
 1.8 s per library question and hasn't been measured off on the 35B.
