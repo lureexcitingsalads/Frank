@@ -1891,3 +1891,15 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
   local branch `video-shelved`, never pushed.
 - **Found on the way**: "Can Frank generate videos from a picture?" wasn't seen as a question about Frank, so the model answered from its own guesses
   about Ollama. Questions like "can you / can Frank make pictures, videos, 3D models" now get Frank's own facts, which say he can't make videos.
+
+## 90. Security guides (2027-01-01)
+
+- The user approved five sets of guides: OWASP Cheat Sheets and Web Security Testing Guide (CC BY-SA 4.0), PayloadsAllTheThings (MIT), pentest-wiki
+  (MIT, last changed 2023) and How To Secure A Linux Server (CC BY-SA 4.0). HackTricks was left out: no clear licence.
+- **Checked**: no hidden instructions in the 542 files that could be read; lines like "ignore all previous instructions" are examples in chapters about that attack.
+  Windows Defender removed three files while downloading and objected to eleven of the finished pages (sample attack code). All of them stay out.
+  Defender finds nothing in the finished
+  pack. Its alerts startled the user: for sources with attack code, warn beforehand.
+- **Pack** `security-guides`: 470 pages, 15 MB, source name, licence and version on every page, weight 1.35. Ranked by meaning it is among the six passages for 5 of 7
+  security questions (4 of 7 at the normal weight); passages for a dryer, a burn and a lock are unchanged. Not tested: full answers with the model.
+- `kb/packs.py`: a file Windows won't open is named and left out; it used to stop the whole build.

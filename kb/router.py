@@ -265,6 +265,7 @@ _PACK_HINTS = {
     "ham.stackexchange": "radio antenna lora frequency transmitter receiver repeater vhf uhf swr coax propagation licence license ham",
     "meshtastic": "meshtastic lora mesh radio node esp32 nrf52 heltec rak t-beam antenna channel region router hops solar",
     "security.stackexchange": "security hacking hacked password encryption vulnerability exploit malware firewall attack injection tls vpn tor nmap privacy",
+    "security-guides": "security hacking pentest penetration test web app vulnerability injection xss csrf owasp docker hardening secure linux server ssh firewall password storage api authentication",
     "networkengineering.stackexchange": "network router switch vlan subnet firewall routing ethernet cisco dhcp dns ip",
     "reverseengineering.stackexchange": "reverse engineering disassembler ghidra ida debugger firmware binary assembly overflow",
     "build-your-own-x": "build write make your own from scratch tutorial operating system kernel shell git docker database compiler interpreter emulator web server network stack game engine neural network",

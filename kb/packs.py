@@ -197,7 +197,11 @@ def build(src: str, out: str, overwrite: bool = False) -> Path:
         for f in sorted(src_path.rglob("*")):
             if not f.is_file() or f.suffix.lower() not in TEXT_EXT:
                 continue
-            title, secs = load_document(f)
+            try:
+                title, secs = load_document(f)
+            except OSError as e:  # blocked by the virus scanner, or open elsewhere: the other files still count
+                print(f"  left out, Windows won't open it: {f.relative_to(src_path)} ({e.strerror})", file=sys.stderr)
+                continue
             chunks = chunk_sections(secs)
             writer.add_doc(title, str(f.relative_to(src_path)), chunks)
             print(f"  + {f.relative_to(src_path)} ({len(chunks)} chunks)", file=sys.stderr)
