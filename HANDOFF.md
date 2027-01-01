@@ -70,7 +70,8 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
 5. Pictures: done, `/picture` (`kb/picture.py`, PROJECT_LOG §77). The main model stays loaded meanwhile. Video
    (Wan 2.2 5B, about 8.5 GB) only if the user asks.
 6. **Coding rules (not started, added 2027-01-01)**, after `multica-ai/andrej-karpathy-skills` (one page of rules for coding
-   assistants; nothing to install). Three or four short lines of our own, given to the model only with coding questions: the least
+   assistants; nothing to install) and the `diagnosing-bugs` skill in `mattpocock/skills` (first a quick check that shows the fault
+   every time, then causes, then the fix, then the same check). Three or four short lines of our own, given to the model only with coding questions: the least
    code that works, change only what was asked and say what changed, state what was assumed and carry on (don't stop to ask), end
    with how to test it. Not for other questions: long rules made those worse (§86), and the user likes long answers.
    Test about 10 coding questions before and after (broken Arduino and ESP32 sketches, small scripts): is the code right, was
@@ -79,6 +80,7 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    Frank writes the steps down and uses them the next time that kind of question comes. `/improve` (`kb/improve.py`) only learns from
    complaints; build on its before-and-after test. Every note needs the user's yes (Hermes saves without asking by default), because a wrong
    one repeats its mistake each time. Notes unused for a month are archived, never deleted.
+   Useful when writing them (`mattpocock/skills`): say when a note applies, make every step end in something you can check.
    Hermes itself isn't going in: it runs commands on the PC, doesn't know the library, and needs 64,000 tokens of room (Frank gives 8,192).
 
 Still open: whether the user's phone opens Frank after scanning `/phone`; `query_expansion` costs about

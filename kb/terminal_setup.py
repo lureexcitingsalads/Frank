@@ -371,7 +371,8 @@ class SetupCommands:
             return self.dim("Nothing found. Fewer or other words may help.")
         for n, t in enumerate(self._found, 1):
             self.out.line(f"  {self.out.c(DIM, f'{n:>2}')}  {t['repo']}" + self.out.c(DIM, f"  {t['stars']:,} stars · "
-                          f"changed {t['updated']} · licence: {t['licence']}"))
+                          f"changed {t['updated']} · licence: {t['licence']}" +
+                          (f" · on the {t['list']} list" if t.get("list") else "")))
             if t["about"]:
                 self.out.line("      " + t["about"][:110])
         self.dim("/find get <n> shows its files and asks first. Frank hasn't checked any of these for safety.")

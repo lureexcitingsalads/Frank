@@ -28,7 +28,7 @@ import urllib.robotparser
 from html.parser import HTMLParser
 from pathlib import Path
 
-from . import htmltext, settings
+from . import htmltext, settings, toollists
 
 PACK_NAME = "frank-research"
 UA = "Frank-offline-reference/1.0 (https://github.com/lureexcitingsalads/Frank; personal research)"
@@ -51,6 +51,7 @@ SITES = [
      "start": ["https://nchfp.uga.edu/"]},
     {"name": "Wikipedia", "kind": "mediawiki", "hosts": ["en.wikipedia.org"]},
     {"name": "Wikibooks", "kind": "mediawiki", "hosts": ["en.wikibooks.org"]},
+    {"name": "Tool lists on GitHub", "kind": "lists", "hosts": [toollists.HOST]},  # only for questions about their topics
 ]
 
 _STOP = set("""a about above after again all also am an and any are as at be because been before being
@@ -425,7 +426,7 @@ def _search_index(site, words, f: Fetcher, log) -> list[dict]:
     return out
 
 
-SEARCHERS = {"medlineplus": _search_medlineplus, "mediawiki": _search_mediawiki, "index": _search_index}
+SEARCHERS = {"medlineplus": _search_medlineplus, "mediawiki": _search_mediawiki, "index": _search_index, "lists": toollists.search}
 
 
 def sites() -> list[dict]:
@@ -528,7 +529,7 @@ def judge(question: str, page: dict, words: list[str], ask) -> tuple[bool, str]:
     passage = "\n\n".join(paras)[:1600]
     raw = ask(f"Question: {question}\n\nPassage from \"{page['title']}\" ({page['site']}):\n{passage}\n\n"
               "Does this passage give practical information that helps answer the question? A passage "
-              "on a related but different topic (history, a news event, a product) does not count. "
+              "on a related but different topic (history, a news event" + ("" if page.get("tool") else ", a product") + ") does not count. "
               'Reply only with JSON like {"helps": true, "reason": "under 12 words"}.')
     got = _json_obj(raw)
     return got.get("helps") is True, " ".join(str(got.get("reason", "")).split())[:120]
@@ -623,7 +624,13 @@ def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=N
             search = SEARCHERS.get(site.get("kind"))
             if not search:
                 continue
-            for words in searches:
+            tries = searches
+            if site["kind"] == "lists":
+                site = {**site, "lists": toollists.about(q)}
+                if not site["lists"]:
+                    continue
+                tries = [key_words(q)]  # matched here, on this PC: only the addresses of the lists and projects go out
+            for words in tries:
                 try:
                     got = search(site, words, f, log)
                     reached = True
@@ -631,7 +638,7 @@ def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=N
                     log(f"    {site['name']}: {type(e).__name__}: {e}")
                     break
                 pages += [p for p in got if p["url"] not in seen and all(p["url"] != x["url"] for x in pages)]
-        best = lambda p: max(searches, key=lambda w: relevance(w, p["text"]))
+        best = lambda p: max([toollists.telling(key_words(q))] if p.get("tool") else searches, key=lambda w: relevance(w, p["text"]))
         score = lambda p: relevance(best(p), p["text"])
         keep = []
         for p in sorted(pages, key=lambda p: -score(p)):

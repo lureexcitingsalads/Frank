@@ -21,7 +21,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import settings
+from . import research, settings, toollists
 
 HF, GH = "https://huggingface.co", "https://api.github.com"
 WORDS = ("abliterated", "uncensored", "heretic")
@@ -183,10 +183,23 @@ def _files(repo: str, opener=None) -> list[dict]:
 # -- tools -------------------------------------------------------------------------------------------
 def tools(words: str, opener=None) -> list[dict]:
     q = urllib.parse.quote(f"{words} archived:false stars:>50")
-    found = _get(f"{GH}/search/repositories?q={q}&per_page=10", opener).get("items") or []
+    found = list(_get(f"{GH}/search/repositories?q={q}&per_page=10", opener).get("items") or [])
+    # People who know the subject keep lists of tools: what is on one counts for more than stars, so those go first.
+    named = {}
+    try:
+        named = {x["repo"].lower(): x for x in toollists.repos(words, research.Fetcher({toollists.HOST}, opener))}
+        have = {r["full_name"].lower() for r in found}
+        for key, x in named.items():
+            if key not in have:
+                found.append(_get(f"{GH}/repos/{x['repo']}", opener))
+    except (Problem, OSError, KeyError):
+        pass  # a bonus: the search itself worked
+    found = [r for r in found if not r.get("archived")]
+    found.sort(key=lambda r: r["full_name"].lower() not in named)
     return [{"repo": plain(r["full_name"], 100), "about": plain(r.get("description")), "stars": r.get("stargazers_count", 0),
              "updated": (r.get("pushed_at") or "")[:10], "licence": plain((r.get("license") or {}).get("spdx_id") or "none stated", 30)
-             .replace("NOASSERTION", "own terms"), "page": f"https://github.com/{plain(r['full_name'], 100)}"} for r in found]
+             .replace("NOASSERTION", "own terms"), "page": f"https://github.com/{plain(r['full_name'], 100)}",
+             "list": named.get(r["full_name"].lower(), {}).get("list", "")} for r in found]
 
 
 def release(repo: str, opener=None) -> dict:

@@ -169,6 +169,17 @@ class CommandTests(FinderCase):
         self.assertEqual(self.sent, [{"action": "pull_model", "model": "hf.co/a/New-GGUF:Q4_K_M"},
                                      {"action": "test_models", "models": ["mine", "hf.co/a/New-GGUF:Q4_K_M"]}])
 
+    def test_tools_on_a_hand_kept_list_come_first(self):
+        item = lambda name, **k: {"full_name": name, "description": "x", "stargazers_count": 60, "pushed_at": "2027-01-01", **k}
+        web = {"search/repositories": {"items": [item("a/popular"), item("b/listed"), item("c/old", archived=True)]}, "repos/d/new": item("d/new")}
+        get = lambda url, opener=None: next(v for k, v in web.items() if k in url)
+        named = [{"repo": "d/new", "list": "Self Hosted"}, {"repo": "B/Listed", "list": "Self Hosted"}]
+        with patch.object(finder, "_get", get), patch.object(finder.toollists, "repos", return_value=named):
+            self.assertEqual([(t["repo"], t["list"]) for t in finder.tools("calendar")],
+                             [("b/listed", "Self Hosted"), ("d/new", "Self Hosted"), ("a/popular", "")])
+        with patch.object(finder, "_get", get), patch.object(finder.toollists, "repos", side_effect=OSError("offline")):
+            self.assertEqual([t["repo"] for t in finder.tools("calendar")], ["a/popular", "b/listed"])
+
     def test_a_tool_is_downloaded_only_after_a_yes(self):
         self.go(["/find tool slicer", "/find get 1"], "", "n")
         self.go(["/find tool slicer", "/find get 1"], "1", "n")

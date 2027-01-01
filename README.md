@@ -318,6 +318,8 @@ their pages are already in your library.
   short search phrases ("water purification"), and it reads the best passage of each page
   found and says whether it actually helps, with a short reason shown in the log. Without a
   model, keyword rules do both, less well (they can't tell "without a filter" from "filter").
+- For questions about tools (self-hosting, Docker, Raspberry Pi, ESP32, radio, electronics, security), Frank also reads
+  eleven hand-kept lists on GitHub and the pages of the projects that fit best. Nothing is stored beforehand. `/find tool` uses them too.
 - **Overnight, your main model does this.** Unattended work has hard limits, enforced by Frank's code, not the model
   (`kb/night.py`, listed under **🔒 Overnight limits** on the Research page): the model only answers
   those two fixed questions and never picks a site, file, command or setting; only the listed sites;

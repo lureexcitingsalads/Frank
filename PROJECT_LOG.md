@@ -1867,3 +1867,18 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
   Not tested: the guard on the real model (the user was using it), and Windows Terminal itself.
 - On the real model (2027-01-01): three everyday questions thought 26 to 42 s (725 to 1,180 words) and weren't cut; "thanks" took 4 s. Asked about the loop,
   Frank blamed the graphics card and suggested a smaller model; what it knows about itself now says that's wrong. A loop on the real model wasn't caught live yet.
+
+## 88. Tool lists as online references (2027-01-01)
+
+- **The user's idea**: not a pack of the "awesome" lists, but something to look in overnight. `kb/toollists.py` has eleven lists (Self Hosted, Docker,
+  Raspberry Pi, ESP, Radio, Electronics, Incident Response, Vehicle Security, Pentest, CTF, Blue Team), each with the topics it is for.
+- **Overnight look-up** (`kb/research.py`): only for questions on a list's topic. It keeps the fitting section and reads the pages of the two best projects.
+  They go the usual way: the model judges them, they are saved as not reviewed, below the library. Words are matched on this PC; only the addresses
+  of lists and projects go out. Gaps that `/bad` and `/improve` send to `/gaps` come along this way too.
+- **`/find tool`**: up to four projects from the lists come first and say which list they are on; archived projects are left out.
+- On the live lists: "instead of Google Calendar" gave Baikal and Davis, vehicle maintenance LubeLogger, flashing Tasmota Tasmotizer. Questions about a
+  dishwasher, brakes and a tick bite used no list. Not tested: a real night, with the model judging these pages.
+- **Looked at, not added**: `K-Dense-AI/scientific-agent-skills` (lab science, needs Python packages and online databases), `godotengine/godot` (a game engine),
+  `morluto/rea` (lets a coding agent take programs apart; needs Ghidra or similar), `cloudflare/security-audit-skill` (audits code; for the assistant
+  working on Frank, not for Frank), `mattpocock/skills` (two ideas noted in HANDOFF items 6 and 7), `Hack-with-Github/Awesome-Hacking` (a list of
+  lists: three of them used).
