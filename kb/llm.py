@@ -172,13 +172,21 @@ def chat_with_tools(messages: list[dict], tools: list[dict], run, **kw) -> Itera
 
 class Circles:
     """Notices a model thinking in circles. Long thinking is fine, and so is writing a draft out twice; this is
-    for when most of the last 150 words have been there, in the same order, at least twice before."""
+    for when most of the last 150 words have been there, in the same order, at least twice before. Or when it has
+    its answer and keeps finding "one last check": a real one said it was ready 15 times, in new words each time."""
     RUN, WINDOW, SHARE = 5, 150, 0.75
+    READY, APART = 5, 25   # the fifth time it is ready, counted once per 25 words
+    _READY = re.compile(r"\b(final (answer|polish|response|check)|let s write (it|the)|i m ready|ready to (write|answer)|"
+                        r"i (will|ll) (now )?(output|write|proceed|provide|answer|state|incorporate|stick)|drafting|"
+                        r"one (last|more|final|small|other) (check|detail|nuance|thing|point)|one (check|detail|nuance)|"
+                        r"response structure)$")
 
     def __init__(self):
         self.part, self.last = "", deque(maxlen=self.RUN)
         self.seen: dict[tuple, int] = {}
         self.old: deque = deque(maxlen=self.WINDOW)
+        self.words = self.ready = 0
+        self.at = -self.APART
 
     def feed(self, piece: str) -> bool:
         *words, self.part = re.split(r"\W+", self.part + piece.lower())
@@ -187,7 +195,10 @@ class Circles:
             run = tuple(self.last)
             n = self.seen[run] = self.seen.get(run, 0) + 1
             self.old.append(n > 2)
-        return len(self.old) == self.WINDOW and sum(self.old) >= self.SHARE * self.WINDOW
+            self.words += 1
+            if self.words - self.at >= self.APART and self._READY.search(" ".join(run)):
+                self.ready, self.at = self.ready + 1, self.words
+        return self.ready >= self.READY or len(self.old) == self.WINDOW and sum(self.old) >= self.SHARE * self.WINDOW
 
 
 class _InlineThink:

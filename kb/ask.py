@@ -35,6 +35,9 @@ End with one line: VERDICT: sound, flawed or depends (on what), and the one thin
 CHECK_WORDS = 220  # stop it there: these are notes, not the answer
 
 
+NOTES_WORDS = 450  # of a thought that was stopped
+
+
 def with_check(messages: list[dict], notes: str) -> list[dict]:
     """The same conversation, with the model's own check next to the question it is about to answer."""
     last = messages[-1]

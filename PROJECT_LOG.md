@@ -1859,6 +1859,9 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
 - **Thinking**: the user missed it on normal answers. It was only on with `/deep`. Now it is on by default in the terminal; `/think auto` is the old way.
 - **Endless thinking**: the log showed 5,451 tokens in two minutes, until the 8,192-token room was full; only then did the answer come without thinking.
   `llm.Circles` stops it when three quarters of the last 150 words have been there twice before, in the same order. Long thinking and a draft written twice go
-  on. Going round in ever new words isn't noticed; then the full room still ends it.
+  on.
+- The user then pasted a loop that went round in new words: 2,596 words, "I'm ready", "One last check", 15 times. So the fifth time it is ready also ends it
+  (word 1,892 there; other real thinking on file wasn't cut). The last 450 words go along to the answer as its notes, also when the room was full.
+- That question, "you got stuck thinking in a loop", was about Frank and got passages about an Arduino. Such questions now count as about Frank.
 - Tested in real (hidden) Windows consoles by reading the screen back: short and long answers, emoji, lines past the edge, typing during the idle animation.
   Not tested: the guard on the real model (the user was using it), and Windows Terminal itself.

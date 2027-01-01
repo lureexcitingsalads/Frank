@@ -120,6 +120,7 @@ class AskDefaultsTests(unittest.TestCase):
         self.assertNotEqual(sent.get("reasoning_effort"), "high")  # the second try doesn't think
         self.assertIn("event: token", self.reply)
         self.assertIn("used up all the room", self.reply)
+        self.assertIn("Wait, again.", sent["messages"][-1]["content"])  # its notes go along
         FakeModel.seen.clear()
         with patch.object(FakeModel, "only_thinks", 5000):
             sent = self.ask(question="What dose of ibuprofen for a child?", think="on")

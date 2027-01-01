@@ -129,6 +129,14 @@ class CirclesTests(unittest.TestCase):
         log = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8").split()
         self.assertLess(self.words_until(" ".join(log[:400] * 10)), 1000)
 
+    def test_ready_to_answer_again_and_again_is_noticed(self):
+        words = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8").split()
+        says = ["Final Polish: start with the fix.", "Let's write it.", "One last check on the figure.", "I'm ready.",
+                "I will output the response now.", "One small detail."]
+        text = lambda n: " ".join(" ".join(words[i * 60:i * 60 + 60]) + " " + s for i, s in enumerate(says[:n]))
+        self.assertIsNone(self.words_until(text(4)))
+        self.assertLess(self.words_until(text(6)), 340)
+
     def test_long_thinking_and_a_draft_written_twice_are_fine(self):
         for name in ("README.md", "HANDOFF.md", "PROJECT_LOG.md", "kb/server.py", "kb/terminal.py"):
             text = (Path(__file__).parents[1] / name).read_text(encoding="utf-8")

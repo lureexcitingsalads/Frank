@@ -208,6 +208,8 @@ class App:
                          "and saved for offline use in the 'Saved from the web' pack") if w["on"] else "off")
                      + f". Saved web pages: {web.count()}.")
         lines.append(gaps.summary())
+        lines.append("Thinking: in Frank's window the model thinks on screen before each answer. /think auto: only with /deep, much "
+                     "faster; /think on: always; Esc stops it. Thinking that goes in circles is stopped by itself and then answered.")
         lines.append("Pictures: " + ("type /picture and a description in Frank's window; drawn on this PC, saved in the "
                                      "Pictures folder. Drop a picture on the window to change it." if picture.available() else "not set up on this drive."))
         lines.append("Parts for 3D printing: " + ("type /part and a description with measurements in Frank's window; it "
@@ -2271,7 +2273,7 @@ def make_handler(app: App, password: str | None = None):
                         notes = check(use_model)
                         if notes.strip():
                             messages = ask_mod.with_check(messages, notes)
-                    circles = llm.Circles()
+                    circles, thought[:] = llm.Circles(), []
                     pieces = llm.chat_with_tools(messages, tools, run_tool, model=use_model, base_url=app.url,
                                                  think=think, temperature=0.2 if careful else None, seed=seed)
                     for part, piece in pieces:
@@ -2279,6 +2281,7 @@ def make_handler(app: App, password: str | None = None):
                             if "thinking_from" not in timings:
                                 timings["thinking_from"] = ms()
                             send("think", piece)
+                            thought.append(piece)
                             if circles.feed(piece):
                                 pieces.close()  # the model server stops too
                                 return False
@@ -2290,6 +2293,7 @@ def make_handler(app: App, password: str | None = None):
                         answer_parts.append(piece)
                         send("token", piece)
                     return True
+                thought: list[str] = []
                 try:
                     done_thinking = stream(model)
                 except llm.ModelTooBig as e:
@@ -2299,8 +2303,10 @@ def make_handler(app: App, password: str | None = None):
                     # It thought until its memory for this chat was full, and nothing was left for the answer:
                     # minutes of waiting, then a blank reply. Answer now, without thinking.
                     think = False
-                    send("notice", "The thinking used up all the room, so here is the answer without it." if done_thinking else
-                         "The thinking was going in circles, so here is the answer without more of it.")
+                    send("notice", "The thinking used up all the room, so here is the answer without more of it." if done_thinking else
+                         "The thinking was going in circles, so here is the answer.")
+                    # Its last words are its conclusions: they go along, so the thinking wasn't for nothing.
+                    messages = ask_mod.with_check(messages, " ".join("".join(thought).split(" ")[-ask_mod.NOTES_WORDS:]))
                     stream(model)
                 timings.pop("thinking_from", None)
                 timings["total"] = ms()

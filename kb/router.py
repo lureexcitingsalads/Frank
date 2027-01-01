@@ -72,6 +72,10 @@ _SELF = [
     re.compile(r"\b(your|frank'?s?)\s+((knowledge|own|biggest|known)\s+)*(gaps?|shortcomings?|weak(ness(es)?| spots?)|blind spots?)\b|"
                r"\bwhat (are you|is frank) (bad|weak|worst) at\b", re.I),
     re.compile(r"\boff ?lm\b", re.I),
+    # "You got stuck thinking in a loop for 140 seconds, how can we fix that?" got passages about an Arduino.
+    re.compile(r"\byou('?re| are| were| got| get| keep| kept|'?ve been)( \w+)? (stuck|looping|thinking|going (in|round))\b|"
+               r"\byour (thinking|thought process|thoughts|last (answer|response|reply))\b.{0,60}\b(loop\w*|stuck|long|slow|circles|"
+               r"seconds|minutes|stop\w*)\b", re.I),
     # Frank by name. "Frank" is also a common name (Anne Frank, Frank Sinatra), so only
     # when it is used like an app: "use/open/update Frank", "Frank's packs", "Frank on my phone".
     re.compile(r"\b(use|using|open|run|start|launch|update|install|set ?up|connect(?: to)?|access|reach|reset|"
