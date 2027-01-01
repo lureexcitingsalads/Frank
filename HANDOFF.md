@@ -67,8 +67,8 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
    - `codecrafters-io/build-your-own-x`: added as a pack (§72).
    - `dkaraush/tinyasr`, speech to text: on hold, the user's choice. Fits well, but must be built with Rust.
    - `firecrawl/firecrawl`: skipped, the user's choice. `shinyobjectz/raea`: animations from code, not pictures.
-5. Pictures: done, `/picture` (`kb/picture.py`, PROJECT_LOG §77). The main model stays loaded meanwhile. Video
-   (Wan 2.2 5B, about 8.5 GB) only if the user asks.
+5. Pictures: done, `/picture` (`kb/picture.py`, PROJECT_LOG §77). The main model stays loaded meanwhile. Video:
+   tried and dropped by the user (§89), don't offer it again.
 6. **Coding rules (not started, added 2027-01-01)**, after `multica-ai/andrej-karpathy-skills` (one page of rules for coding
    assistants; nothing to install) and the `diagnosing-bugs` skill in `mattpocock/skills` (first a quick check that shows the fault
    every time, then causes, then the fix, then the same check). Three or four short lines of our own, given to the model only with coding questions: the least

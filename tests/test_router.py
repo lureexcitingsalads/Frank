@@ -145,12 +145,15 @@ class RouterTests(unittest.TestCase):
     def test_frank_by_name_is_a_self_question_but_people_named_frank_are_not(self):
         for q in ("How do I use Frank from my phone?", "How do I update Frank?",
                   "That last question you got stuck thinking in a loop for 140 seconds. how can we fix that?",
+                  "Can Frank generate videos from a picture? Two sentences.", "can you make videos", "Is Frank able to make 3D models?",
+                  "can you also edit my photos?",
                   "Why does your thinking go in circles?", "you keep looping",
                   "What are Frank's packs?", "Can I run Frank from a USB stick?"):
             self.assertTrue(router.is_self_question(q), q)
         for q in ("What do you do when you get your truck stuck in mud?", "My Arduino got stuck in a loop",
                   "How do I stop thinking in circles at night?", "Who was Anne Frank?", "What songs did Frank Sinatra record?",
-                  "Is Frank Lloyd Wright's architecture modernist?"):
+                  "Is Frank Lloyd Wright's architecture modernist?", "Can you edit videos on a Raspberry Pi 5?",
+                  "Can you make a picture frame from pine?", "Can you make a video card fit?", "How do I make a video of my repair?"):
             self.assertFalse(router.is_self_question(q), q)
 
     def test_generic_you_questions_are_not_about_frank(self):

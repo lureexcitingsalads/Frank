@@ -214,6 +214,7 @@ class App:
                      "nothing to do with the graphics card, and it's no reason to suggest another model.")
         lines.append("Pictures: " + ("type /picture and a description in Frank's window; drawn on this PC, saved in the "
                                      "Pictures folder. Drop a picture on the window to change it." if picture.available() else "not set up on this drive."))
+        lines.append("Videos: I can't make or edit videos.")
         lines.append("Parts for 3D printing: " + ("type /part and a description with measurements in Frank's window; it "
                                                   "writes a .stl file for the slicer into the Parts folder."
                                                   if parts.available() else "not set up on this drive."))

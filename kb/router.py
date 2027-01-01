@@ -76,6 +76,10 @@ _SELF = [
     re.compile(r"\byou('?re| are| were| got| get| keep| kept|'?ve been)( \w+)? (stuck|looping|thinking|going (in|round))\b|"
                r"\byour (thinking|thought process|thoughts|last (answer|response|reply))\b.{0,60}\b(loop\w*|stuck|long|slow|circles|"
                r"seconds|minutes|stop\w*)\b", re.I),
+    # "Can Frank generate videos from a picture?": without Frank's own facts the model guesses.
+    re.compile(r"\b(can|could|does|do|is|are|will)\s+(you|frank)\s+(?:able to\s+)?(?:(?:also|even|still|now|already|actually|please)\s+)?(make|making|create|creating|generate|generating|draw|drawing|film|edit|animate|"
+               r"produce)\s+((me|an?|some|any|my|short|3d|3-d|from)\s+)*(videos?|clips?|animations?|pictures?|images?|photos?|"
+               r"drawings?|3d models?|stl( files?)?)\s*([?.!]|$|\b(from|of|out of|for me|too|yet|as well|with (ai|\w+ words))\b)", re.I),
     # Frank by name. "Frank" is also a common name (Anne Frank, Frank Sinatra), so only
     # when it is used like an app: "use/open/update Frank", "Frank's packs", "Frank on my phone".
     re.compile(r"\b(use|using|open|run|start|launch|update|install|set ?up|connect(?: to)?|access|reach|reset|"

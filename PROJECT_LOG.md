@@ -1882,3 +1882,12 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
   `morluto/rea` (lets a coding agent take programs apart; needs Ghidra or similar), `cloudflare/security-audit-skill` (audits code; for the assistant
   working on Frank, not for Frank), `mattpocock/skills` (two ideas noted in HANDOFF items 6 and 7), `Hack-with-Github/Awesome-Hacking` (a list of
   lists: three of them used).
+
+## 89. Videos tried and dropped, and what Frank says he can make (2027-01-01)
+
+- **`/video`** was built with Wan 2.2 5B (words or a picture to a 3 second .mp4, made by Windows' own converter) and worked from start to finish: the
+  answer model left memory, came back by itself, 288 seconds a clip on the RTX 2070. The clip itself was poor: a purple flash halfway, coloured streaks on
+  the road, and a truck driving backwards (the prompt said right, the truck faced left). The user: not worth the hassle. Not in Frank; the code is on the
+  local branch `video-shelved`, never pushed.
+- **Found on the way**: "Can Frank generate videos from a picture?" wasn't seen as a question about Frank, so the model answered from its own guesses
+  about Ollama. Questions like "can you / can Frank make pictures, videos, 3D models" now get Frank's own facts, which say he can't make videos.
