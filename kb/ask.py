@@ -149,6 +149,9 @@ MODEL_ALONE_PROMPT = "\n\n".join(p for i, p in enumerate(MODEL_FIRST_PROMPT.spli
     " cite a passage when one states them, and", "")
 
 
+_CITED = re.compile(r" ?\[\d{1,2}(?:, ?\d{1,2})*\]")
+
+
 def _reference(hits: list[Hit]) -> str:
     from . import facts
     if facts.rule(hits):
@@ -161,12 +164,17 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
                    about: str | None = None, self_question: bool = False, urgent: bool = False,
                    memories: list[dict] | None = None, deep: bool = False,
                    careful: bool = True, library: bool = True, model_first: bool = False,
-                   past_chats: str = "", tools: tuple = (), gap: bool = False, lessons: list[str] = ()) -> list[dict]:
+                   past_chats: str = "", tools: tuple = (), gap: bool = False, lessons: list[str] = (),
+                   card: str = "", look_in: str = "") -> list[dict]:
     """``model_first`` (Frank's default): the model answers as itself with the passages after the
     question as backup reference. Otherwise library first: ``careful`` = sources only (strict mode on
     safety topics), else OPEN_EVIDENCE (own knowledge allowed, uncited)."""
-    from . import facts, fresh, gaps, safety, memory as memory_mod
+    from . import facts, focus, fresh, gaps, safety, memory as memory_mod
     today = "\n\n" + fresh.today_line()
+    if card:  # the user's own setup, in every prompt (kb/focus.py)
+        today += f"\n\n{card}\n{focus.RULES}"
+        if focus.about_setup(question, hits):
+            today += "\n\n" + focus.HOME_RULES
     if facts.rule(hits):
         today += "\n\n" + facts.rule(hits)
     if any(h.pack in route.PERSONAL for h in hits):
@@ -180,9 +188,13 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     for name, rule in (("calculate", CALCULATE), ("search", SEARCH)):
         if name in tools:
             today += "\n\n" + rule
+    if history:  # a [3] in an earlier answer was about other passages: it copied them onto an answer that had one source
+        history = [{**m, "content": _CITED.sub("", m["content"])} if m["role"] == "assistant" else m for m in history]
     memory_context = memory_mod.format_context(memories or [])
     asked = question + ("\n\n" + LESSONS + "\n" + "\n".join(f"- {t}" for t in lessons)
                         + ("\n" + KEEP if _SHORT.search(" ".join(lessons)) else "") + ")" if lessons else "")
+    if look_in:
+        asked += "\n\n" + focus.note(look_in)
     if model_first and not careful and not self_question:
         system = (MODEL_FIRST_PROMPT if hits else MODEL_ALONE_PROMPT) + today + ("" if library else f"\n\n{NO_LIBRARY}") \
             + (f"\n\n{DEEP_RULES}" if deep else "") \

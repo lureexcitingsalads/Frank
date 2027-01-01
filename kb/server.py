@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import base64
 import filecmp
+import hashlib
 import hmac
 import re
 import shutil
@@ -27,6 +28,7 @@ import subprocess
 import json
 import os
 import socket
+import sqlite3
 import sys
 import time
 import threading
@@ -40,7 +42,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, improve, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, parts, picture, retrieve, router, settings, updater, web
+from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, focus, fresh, gaps, improve, research, sources, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, parts, picture, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -102,6 +104,8 @@ class App:
         self.lock = threading.Lock()  # SQLite connections are shared between request threads
         self.packs = []
         self._seen: dict = {}
+        self._card: tuple = (None, "")     # the homelab pack's date and its card (kb/focus.py)
+        self._focus: dict[str, str] = {}   # last answer of a chat -> the pack that chat stays on
         self.hold: set[str] = set()  # packs released while they're being rebuilt
         Path(packs_dir).mkdir(parents=True, exist_ok=True)
         try:
@@ -402,7 +406,9 @@ class App:
             ask = self._local_ask(overnight=automatic)
             log(f"Model for judging pages: {getattr(ask, 'model', None) or 'none (keyword rules only)'}")
             budget = night.Budget(automatic=automatic, last_activity=lambda: self.last_question_at)
-            ok, msg = research.run(log, ask=ask, offline=research.offline_copies(self.installed()), budget=budget)
+            ok, msg = research.run(log, ask=ask, offline=research.offline_copies(self.installed()), budget=budget,
+                                   save=lambda page, q, text: web.save(self.packs_dir, page, q, text, by="research"))
+            self.refresh()
             return ok, msg
         return self.builder.enqueue_task("task:research", "Research online" + (" (overnight)" if automatic else ""),
                                          job, yields=automatic)
@@ -1352,6 +1358,8 @@ class App:
             words = retrieve.keywords(question)
             sims = [0.9 if len(words) >= 2 and sum(w[:5] in f"{h.title} {h.section} {h.body}".lower() for w in words)
                     >= 0.8 * len(words) else 0.0 for h in found]
+        kept = {id(h) for h in no_copies(own, found)}
+        found, sims = zip(*[(h, s) for h, s in zip(found, sims) if id(h) in kept]) if kept else ((), ())
         best = {}
         for h, s in zip(found, sims):
             best[h.pack] = max(best.get(h.pack, 0.0), s)
@@ -1365,6 +1373,66 @@ class App:
             listed = self.search(route.ADDRESSES, None, k=1, packs=mine) if mine else []
             out += [h for h in listed if (h.pack, h.rowid) not in {(o.pack, o.rowid) for o in out}]
         return out, sure
+
+    def home_card(self, names: list[str] | None = None) -> str:
+        """The short card about the user's homelab, made again whenever the pack changes."""
+        pack = next((p for p in self.select(names) if p.name == focus.HOME), None)
+        if not pack:
+            return ""
+        try:
+            stamp = pack.path.stat().st_mtime
+            if self._seen.get(pack.path) != stamp:  # rebuilt from outside Frank
+                self.refresh()
+                pack = next((p for p in self.select(names) if p.name == focus.HOME), None)
+            if pack and self._card[0] != stamp:
+                self._card = (stamp, focus.read_card(pack))
+        except (OSError, sqlite3.Error):  # being rebuilt right now: the card from before is still right
+            pass
+        return self._card[1]
+
+    @staticmethod
+    def _chat_key(answer: str) -> str:
+        return hashlib.sha1(" ".join(answer.split())[:400].encode("utf-8", "replace")).hexdigest()
+
+    def held_focus(self, history: list[dict], packs: list) -> str:
+        """The pack this chat is staying on. Known by the last answer, so every page and phone gets it without
+        sending anything; after a restart of Frank, by what the user's last message named."""
+        last = next((m["content"] for m in reversed(history) if m["role"] == "assistant"), "")
+        if last and self._chat_key(last) in self._focus:
+            name = self._focus[self._chat_key(last)]
+        else:
+            name = focus.named(next((m["content"] for m in reversed(history) if m["role"] == "user"), ""), packs)[0]
+        return name if any(p.name == name for p in packs) else ""
+
+    def hold_focus(self, answer: str, name: str) -> None:
+        if answer.strip():
+            self._focus[self._chat_key(answer)] = name
+            while len(self._focus) > 200:
+                self._focus.pop(next(iter(self._focus)))
+
+    def focus_hits(self, name: str, outright: bool, question: str, earlier: str, others: list[Hit]) -> list[Hit] | None:
+        """What to answer from while the chat stays on one pack: its passages, then others only if they are very close
+        to the question. None: the subject has changed."""
+        pack = next((p for p in self.packs if p.name == name), None)
+        if not pack:
+            return None
+        inside = self.search(question, None, k=4, packs=[pack])
+        if earlier:  # with the earlier words as well, never only with them: they can drown "where is the off-site copy?"
+            more = self.search(question, None, k=3, packs=[pack], extra_terms=[earlier], rerank_text=f"{earlier} {question}")
+            inside = inside[:3] + [h for h in more if h.rowid not in {x.rowid for x in inside[:3]}][:2]
+        others = no_copies(self.packs, [h for h in others if h.pack != name])
+        sims = self.embedder.similarities(
+            question, [f"{h.title}. {h.section}. {h.body}" if h.section else f"{h.title}. {h.body}" for h in inside + others],
+            keys=[(h.pack, h.rowid) for h in inside + others]) if inside or others else []
+        if sims is None:  # no search model: only what the user says outright, or a clear follow-up
+            return inside if outright or earlier else None
+        near, far = sims[:len(inside)], sims[len(inside):]
+        if not outright and focus.moved_on(max(near, default=0.0), max(far, default=0.0)):
+            return None
+        front = focus.glance(pack) if name == focus.HOME else None  # what it is, whatever the search made of the words
+        if front and front.rowid not in {h.rowid for h in inside}:
+            inside = inside + [front]
+        return inside + [h for h, s in zip(others, far) if s >= focus.ALSO][:2]
 
     def notes_suffice(self, question: str, hits: list[Hit]) -> bool:
         """Can the user's notes stand in for the library? Only for a plain look-up whose every word is in them:
@@ -1987,17 +2055,33 @@ def make_handler(app: App, password: str | None = None):
                 online = fresh.online()
                 backed = wants is not False or (not online and safety.is_urgent(question))
                 before = app.followup(question, history, force) if backed or history else ""
+                # The pack the user names, now or earlier in this chat, until the subject changes (kb/focus.py).
+                enabled = app.select(req.get("packs") or None) if backed and not about_frank else []
+                look_in, outright = focus.named(question, enabled)
+                named = bool(look_in)
+                if named and not router.refers_back(question):
+                    before = ""  # "look at the homelab manual" is not about the car they asked about before
+                look_in = look_in or (app.held_focus(history, enabled) if history else "")
+                if look_in and not outright and focus.says_so(question, app.pack(look_in), named):
+                    look_in, named = "", False
+                    before = "" if router.topic_changed(question) else before
                 # "and at 3000 ft?" is the same kind of question as the one it continues.
                 kind = route.kind(f"{before}\n{question}" if before else question)
+                if kind == "logic" and before and not re.search(r"\d", question):
+                    kind = route.kind(question)  # the figures were in the question before ("250,000 km")
                 own, personal = (app.own_hits(question, req.get("packs") or None, before or "")
                                  if backed and not about_frank else ([], False))
                 if kind != "fact" and not personal:
                     own = []  # sums, code and small talk only get a sure match
                 if personal and kind == "chat":
                     kind = "fact"
+                if named and kind == "chat":
+                    kind = "fact"
+                staying = look_in if kind == "fact" and not safety.is_urgent(question) else ""
                 recent = (backed and online and not about_frank and not safety.is_urgent(question)
                           and fresh.needs_fresh(question) and kind != "code")
                 library = backed and (wants == "on" or req.get("strict") is True or about_frank or recent
+                                      or staying
                                       or (kind == "fact" and not (personal and app.notes_suffice(question, own))))
                 # Model first (default): the model answers as itself, the library backs it up. "strict":
                 # sources only on safety topics, the way Frank used to answer them.
@@ -2009,12 +2093,13 @@ def make_handler(app: App, password: str | None = None):
                 # The web look-up runs while the library is searched. Urgent questions skip it:
                 # they're answered at once from the trusted library.
                 web_box: dict = {}
+                read: list = []  # web pages read for this question; the ones that help are saved
                 web_thread = None
                 if recent and use_web:
                     skip = research.offline_copies(app.installed())  # sites the library already holds in full
                     web_q = f"{earlier} {question}" if earlier else question
                     def run_web():
-                        web_box["r"] = web.lookup(web_q, app.packs_dir, skip_hosts=skip, keep_pages=not private)
+                        web_box["r"] = web.lookup(web_q, app.packs_dir, skip_hosts=skip, keep_pages=not private, read=read)
                     web_thread = threading.Thread(target=run_web, daemon=True, name="frank-web")
                     web_thread.start()
                 # Model pack picks cost a model call per question (seconds on a big model) and Smart
@@ -2028,6 +2113,18 @@ def make_handler(app: App, password: str | None = None):
                     hits, info = search_library()
                 else:
                     hits, info = [], {"packs": [], "used": [], "terms": [], "auto": False, "self": False}
+                if staying:
+                    found = app.focus_hits(staying, outright, question, earlier, hits)
+                    if found is None:
+                        look_in = staying = ""
+                        named = False
+                        if earlier:  # found with the words of the subject they have left
+                            earlier = ""
+                            hits, info = search_library()
+                    else:
+                        hits, own = found, []
+                        personal = personal or staying in route.PERSONAL
+                info["focus"] = staying
                 if own:
                     seen = {(h.pack, h.rowid) for h in own}
                     hits = own + [h for h in hits if (h.pack, h.rowid) not in seen]
@@ -2061,24 +2158,40 @@ def make_handler(app: App, password: str | None = None):
                     web_hits, info["web"] = web_box.get("r", ([], {"state": "slow"}))
                     known = {h.source for h in hits if h.source}
                     hits = hits + [h for h in web_hits if h.source not in known]
-                    if web_hits:
-                        app.refresh()  # the web pack was created or grew
                 # Nothing found covers it: search the web too, and if that doesn't help either, say so and note it.
                 judged = f"{earlier} {question}" if earlier else question
-                gap = (library and kind == "fact" and not info.get("self") and not personal and not info["urgent"]
-                       and not careful and not gaps.covered(judged, hits))
-                if gap and online and not recent and use_web:
-                    send("searching", gaps.web_query(judged))
+                judging = (library and kind == "fact" and not info.get("self") and not personal and not info["urgent"]
+                           and not careful)
+                # Sharing words isn't answering: the model says which passages help (kb/sources.py).
+                def fitting(found):
+                    """(what to answer from, better search words, is the question covered)"""
+                    if cards or not found:  # a checked fact covers it, and never hides the library (the user's rule)
+                        return found, "", bool(found)
                     t0 = time.monotonic()
-                    more, info["web"] = web.lookup(gaps.web_query(judged), app.packs_dir,
-                                                   skip_hosts=research.offline_copies(app.installed()),
-                                                   keep_pages=not private)
+                    good, search = sources.fitting(judged, found, model, app.url)
+                    timings["fit"] = timings.get("fit", 0) + round((time.monotonic() - t0) * 1000)
+                    return (found, search, gaps.covered(judged, found)) if good is None else (good, search, bool(good))
+                query, gap = "", False
+                if judging:
+                    if app.make_room(model):
+                        send("loading", {"model": model, "deep": deep})
+                    helps, query, fits = fitting(hits)
+                    gap = not fits
+                    info["left_out"] = len(hits) - len(helps)
+                    hits = helps
+                if gap and online and not recent and use_web:
+                    query = query or gaps.web_query(judged)
+                    send("searching", query)
+                    t0 = time.monotonic()
+                    more, info["web"] = web.lookup(query, app.packs_dir, keep_pages=not private, read=read,
+                                                   skip_hosts=research.offline_copies(app.installed()))
                     timings["web_wait"] = round((time.monotonic() - t0) * 1000)
+                    more, _, fits = fitting(more)
                     known = {h.source for h in hits if h.source}
                     hits = hits + [h for h in more if h.source not in known]
-                    if more:
-                        app.refresh()
-                    gap = not gaps.covered(judged, hits)
+                    gap = not fits
+                if read and not private and web.keep_used(app.packs_dir, read, hits):
+                    app.refresh()  # the web pack was created or grew
                 info["gap"] = gap
                 timings["sources"] = ms()
                 send("routed", info)
@@ -2098,13 +2211,15 @@ def make_handler(app: App, password: str | None = None):
                 # Sums are done by Frank, and an unsure model can look things up itself.
                 tools = [] if info.get("self") or careful else [
                     t for name, t, on in (("calculate", calc.TOOL, kind == "logic" or re.search(r"\d", question)),
-                                          ("search", route.SEARCH_TOOL, backed and (kind != "fact" or gap))) if on]
+                                          ("search", route.SEARCH_TOOL, backed and (kind != "fact" or gap or staying))) if on]
                 messages = ask_mod.build_messages(question, hits, history,
                                                   about=app.self_description(req.get("packs") or None, model),
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
                                                   memories=memories, deep=deep, careful=careful, library=backed,
                                                   model_first=not careful, past_chats=past, gap=gap, lessons=lessons,
+                                                  card=app.home_card(req.get("packs") or None),
+                                                  look_in=titles.get(look_in, look_in) if named and staying else "",
                                                   tools=tuple(t["function"]["name"] for t in tools))
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
@@ -2121,6 +2236,8 @@ def make_handler(app: App, password: str | None = None):
                     send("searching", query)
                     found = app.routed_search(query, req.get("packs") or None, model, auto=False, expand=False, k=4,
                                               earlier="")[0]
+                    if staying:  # the pack they named first here too
+                        found = app.focus_hits(staying, True, query, "", found) or found
                     if online and use_web and fresh.needs_fresh(f"{question} {query}"):
                         found = web.lookup(query, app.packs_dir, keep_pages=not private)[0] + found
                     known = {(h.pack, h.rowid, h.title, h.section) for h in hits}
@@ -2179,11 +2296,18 @@ def make_handler(app: App, password: str | None = None):
                     stream(model)
                 timings.pop("thinking_from", None)
                 timings["total"] = ms()
+                # The user already has the answer: now compare it with its sources.
+                answer, checked = "".join(answer_parts), None
+                app.hold_focus(answer, look_in)
+                if not trial and library and kind in ("fact", "logic") and not info.get("self") and sources.worth_checking(answer, hits):
+                    send("checking", len(hits))
+                    checked = sources.check(judged, answer, hits, model, app.url)
+                    timings["check"] = ms() - timings["total"]
                 app.load_problem = ""
                 send("done", {"timings": timings, "model": model, "deep": deep, "think": think, "careful": careful,
-                              "past_chats": info.get("past_chats", []),
+                              "past_chats": info.get("past_chats", []), "check": sources.lines(checked or {}) + ([sources.NO_SOURCE] if gap and sources.risky_figures(answer) else []),
                               "used": used_line(hits, "".join(answer_parts), titles, did, timings,
-                                                info.get("self", False), bool(info.get("past_chats")), gap and not private)})
+                                                info.get("self", False), bool(info.get("past_chats")), gap and not private, bool(checked), bool(staying))})
                 if private:
                     return
                 app.last_timings = {"question_chars": len(question), "model": model, **timings}
@@ -2201,8 +2325,17 @@ def make_handler(app: App, password: str | None = None):
     return Handler
 
 
+def no_copies(packs: list, hits: list[Hit]) -> list[Hit]:
+    """The manual was also added as a document once: an old copy must not speak next to the current one."""
+    conn = next((getattr(p, "conn", None) for p in packs if p.name == focus.HOME), None)
+    if not conn or not any(h.pack == "your-documents" for h in hits):
+        return hits
+    titles = {t for (t,) in conn.execute("SELECT title FROM docs")}
+    return [h for h in hits if h.pack != "your-documents" or h.title not in titles]
+
+
 def used_line(hits: list[Hit], text: str, titles: dict, did: dict, timings: dict, about: bool,
-              past: bool = False, gap: bool = False) -> str:
+              past: bool = False, gap: bool = False, checked: bool = False, staying: bool = False) -> str:
     """One line for under an answer: what it was made from. Only what the answer cites counts as used."""
     def name(h):
         if h.pack == web.PACK_NAME:
@@ -2215,6 +2348,8 @@ def used_line(hits: list[Hit], text: str, titles: dict, did: dict, timings: dict
         bits = ["Frank's own settings and manual"]
     elif from_:
         bits = [" + ".join(from_[:4])]
+    elif staying and looked:
+        bits = [f"{looked[0]} (no passage named)"]
     else:
         bits = ["the model's own knowledge" + (f" (looked in {', '.join(looked[:3])})" if looked else "")]
     if past:
@@ -2225,6 +2360,8 @@ def used_line(hits: list[Hit], text: str, titles: dict, did: dict, timings: dict
         bits.append("searched when unsure")
     if gap:
         bits.append("no good source, noted in /gaps")
+    if checked:
+        bits.append("compared with its sources")
     if timings.get("thinking"):
         bits.append(f"thought {max(1, round(timings['thinking'] / 1000))} s")
     if timings.get("total"):

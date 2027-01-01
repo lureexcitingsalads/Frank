@@ -287,7 +287,7 @@ COMMANDS = [
     ("deep", "", "ask the last question again with the big model, in depth", "Answers"),
     ("think", "", "thinking first: always / only with /deep / off", "Answers"),
     ("strict", "", "sources only on safety topics (doses, wiring, gas, canning): on / off", "Answers"),
-    ("sources", "[n]", "the last answer's sources; /sources 2 shows one in full", "Answers"),
+    ("sources", "[n|saved]", "the last answer's sources; /sources saved: web pages kept offline", "Answers"),
     ("thoughts", "[on|off]", "show the thinking as it happens: on / off; alone: what it thought last", "Answers"),
     ("remember", "<fact>", "save a fact to Frank's memory", "Answers"),
     ("memory", "", "what Frank remembers; /memory forget <n>", "Answers"),
@@ -592,7 +592,7 @@ class Terminal(SetupCommands):
         self.complained = not self.private and not deep and improve.complaint(question) and self.weak_spot(question, "chat")
         think_from = None
         renderer = None
-        failed = stopped = False
+        failed = stopped = complete = False
         req = urllib.request.Request(self.base + "/api/ask", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         keys = EscWatch(self.interactive)
@@ -627,6 +627,11 @@ class Terminal(SetupCommands):
                     elif event == "searching":
                         if renderer is None:
                             spin.set(f"Looking up: {str(data)[:60]}…")
+                    elif event == "checking":
+                        if renderer:  # the answer is complete: Esc from here on only skips the comparison
+                            renderer.finish()
+                            complete = True
+                            spin.start("Comparing it with its sources…")
                     elif event == "think":
                         if think_from is None:
                             think_from = time.monotonic()
@@ -653,17 +658,18 @@ class Terminal(SetupCommands):
                     elif event == "done":
                         done = data
         except KeyboardInterrupt:
-            stopped = True
+            stopped = not complete
+            done = done or {"used": "Used: see /sources · comparison with them skipped"}
             live.end()
             spin.stop()
         except (urllib.error.URLError, OSError, ValueError) as e:
-            failed = True
+            failed = not complete
             live.end()
             spin.stop()
             self.say(f"Frank's server didn't answer ({e}).", RED)
         live.end()
         spin.stop()
-        if renderer:
+        if renderer and not complete:
             renderer.finish()
         if stopped:
             self.dim("Stopped.")
@@ -691,6 +697,8 @@ class Terminal(SetupCommands):
     def footer(self, info: dict, done: dict, hits: list[dict], text: str):
         """One dim line: what the answer was made from. /sources has the rest."""
         self.out.line()
+        for line in done.get("check") or []:
+            self.say(line, ACCENT)
         self.dim(done.get("used") or "Used: the model's own knowledge")
 
     # -- commands -----------------------------------------------------------------------------------
@@ -1077,7 +1085,27 @@ class Terminal(SetupCommands):
         except urllib.error.HTTPError as e:
             return json.loads(e.read() or b"{}")
 
+    def saved_pages(self, arg: str):
+        """The web pages kept for offline use: every page that helped with an answer, and what the nightly look-up added."""
+        d = self.api("/api/research")
+        pages = d.get("web_saved") or []
+        drop = [int(n) for n in re.findall(r"\d+", arg)] if "drop" in arg.lower() else []
+        for n in drop:
+            if 1 <= n <= len(pages):
+                r = self.api("/api/research", {"action": "web_remove", "id": pages[n - 1]["id"]})
+                self.dim(r["error"] if r.get("error") else f"Removed: {pages[n - 1]['title'][:80]}")
+        if drop:
+            return
+        if not pages:
+            return self.dim("No web pages saved yet. Every page that helps with an answer is kept for offline use.")
+        self.out.line()
+        for n, p in enumerate(pages[:40], 1):
+            self.out.line(f"  {self.out.c(ACCENT, f'[{n}]')} {p['title'][:70]}" + self.out.c(DIM, f"  · {p['site']} · {p['fetched']}"))
+        self.dim(f"{d.get('web_count', len(pages))} saved, not reviewed. /sources saved drop <n> removes one.")
+
     def show_sources(self, arg: str):
+        if arg.lower().startswith("saved"):
+            return self.saved_pages(arg)
         if not self.last_hits:
             return self.dim("The last answer had no sources.")
         if arg.isdigit() and 1 <= int(arg) <= len(self.last_hits):

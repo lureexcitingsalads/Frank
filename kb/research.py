@@ -561,9 +561,11 @@ def offline_copies(installed: list[dict]) -> dict[str, str]:
 
 
 def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, ask=None,
-        offline: dict[str, str] | None = None, budget=None) -> tuple[bool, str]:
+        offline: dict[str, str] | None = None, budget=None, save=None) -> tuple[bool, str]:
     """Research the first questions in the queue, keeping a log the Research page shows.
-    ``ask(prompt) -> str``: the local model, if there is one (see search_phrases and judge)."""
+    ``ask(prompt) -> str``: the local model, if there is one (see search_phrases and judge).
+    ``save(page, question, passage)``: adds a page the model found helpful to the offline library at once, as a web page
+    nobody reviewed (the user, 2027-01-01). Without the model's judgement a page still waits for the user's yes."""
     lines: list[str] = []
 
     def logged(line):
@@ -579,9 +581,9 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, a
     ok, msg = False, "Stopped before finishing."
     try:
         try:
-            ok, msg = _run(logged, max_questions, per_question, opener, ask, offline or {}, budget)
+            ok, msg = _run(logged, max_questions, per_question, opener, ask, offline or {}, budget, save)
         except night.StopNight as e:
-            ok, msg = True, f"Stopped for tonight: {str(e).rstrip('.')}. What was found so far is waiting for your review."
+            ok, msg = True, f"Stopped for tonight: {str(e).rstrip('.')}. What was found so far is in /gaps."
         logged(budget.summary())
         return ok, msg
     finally:
@@ -589,7 +591,7 @@ def run(log=print, max_questions: int = 8, per_question: int = 3, opener=None, a
                                 "lines": lines[-300:]})
 
 
-def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=None, budget=None) -> tuple[bool, str]:
+def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=None, budget=None, save=None) -> tuple[bool, str]:
     todo = queue()[:max_questions]
     if not todo:
         return True, "Nothing in the research queue."
@@ -602,7 +604,7 @@ def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=N
             site_list.append(site)
     f = Fetcher({h for s in site_list for h in s.get("hosts", [])}, opener, budget)
     seen = _seen()
-    found_total, reached = 0, False
+    found_total, added, reached = 0, 0, False
     for i, item in enumerate(todo, 1):
         if budget is not None:
             budget.check()
@@ -654,7 +656,12 @@ def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=N
                 continue
             keep.append(p)
         for p in keep:
-            _store(q, best(p), p)
+            if save and p.get("why") is not None:
+                save(p, q, _best_snippet(best(p), p["text"]))
+                _mark_seen(p["url"])
+                added += 1
+            else:
+                _store(q, best(p), p)
             seen.add(p["url"])
             log(f"    found: {p['title']} ({p['site']})" + (f": {p['why']}" if p.get("why") else ""))
         found_total += len(keep)
@@ -665,7 +672,9 @@ def _run(log, max_questions: int, per_question: int, opener, ask=None, offline=N
             _save("history.json", h[:30])
     if not reached:
         return False, "Couldn't reach any research site. Is the PC online?"
-    return True, (f"Found {found_total} page(s) for {len(todo)} question(s). Review them on the Research page."
+    return True, (f"Found {found_total} page(s) for {len(todo)} question(s)" +
+                  (f", {added} added to your offline library" if added else "") +
+                  (". Look them over on the Research page or with /gaps." if found_total > added else ". /gaps shows them.")
                   if found_total else f"Nothing reliable found for {len(todo)} question(s).")
 
 

@@ -363,6 +363,17 @@ _CLARIFY = re.compile(
     r"\b(you (said|say|mentioned|meant|mean|suggested|wrote)|what do you mean|what does .{1,30} mean|"
     r"step \d+|the (first|second|third|last|other|next|previous) (one|step|option|part|method)|"
     r"instead|explain|clarify|elaborate|in more detail|more detail|simpler|example)\b", re.I)
+
+
+def topic_changed(question: str) -> bool:
+    from . import focus
+    return focus.elsewhere(question)
+
+
+def refers_back(question: str) -> bool:
+    return bool(_FOLLOW_START.match(question) or _REFERS_BACK.search(question))
+
+
 RELATED = 0.62  # meaning similarity above which a question continues the earlier one
 
 

@@ -126,8 +126,8 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
     `/new` wipes the window, its pictures and the model's memory of it. Web look-ups still leave this PC;
     `/private offline` stops them
   - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
-    `/sources [n]`, `/thoughts [on|off]` (the thinking on screen as it happens), `/remember <fact>`, `/memory`,
-    `/gaps` (what your sources didn't cover, and pages found since for you to keep or drop),
+    `/sources [n]`, `/sources saved` (web pages kept offline), `/thoughts [on|off]` (the thinking on screen as it happens), `/remember <fact>`, `/memory`,
+    `/gaps` (what your sources didn't cover, and pages found since; helpful ones are added by themselves, `/gaps drop <n>` removes one),
     `/bad [what was wrong]` after an answer you don't like, then `/improve`: Frank works out what went wrong, writes one
     instruction for itself, tests it (answers before and after, a similar question, and questions whose facts must stay
     right) and shows you. Nothing changes until you say yes, and `/improve undo` takes it back. An instruction only goes
@@ -184,6 +184,11 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   to your library, the way Frank used to answer everything.
 - **One model for everything**: it's loaded when Frank starts and stays loaded. Frank never swaps in
   another one by itself; if it doesn't fit, Frank says what is using the memory.
+- **Sources have to fit**: Frank leaves out passages that don't answer your question, looks online when none do, and saves the
+  pages that helped for offline use. When the answer is there, it is compared with its sources: a contradiction or a risky
+  figure without a source is shown under it. Esc skips that.
+- **Name a pack and Frank stays on it**: "check iFixit", "look at the homelab manual". Follow-ups keep using it until you
+  change the subject. With a `homelab` pack, Frank always has a short card of your setup.
 - **Frank picks the sources**: your own packs (`homelab`, `your-documents`, `frank-research`) are
   looked at for every question and used when they match. Books and manuals you add go next to the
   library, never instead of it, and current official advice beats an old book on safety. Facts and how-to use the library, online or

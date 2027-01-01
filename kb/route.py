@@ -46,7 +46,7 @@ _LOGIC = re.compile(
     r"\b(puzzle|riddle|probability|odds of|dice|coin flips?|factorial|prime numbers?|square root|average of|"
     r"percent(age)? of|\d+ ?% of|how many (times does|letters|days (are|is)|zeros)|which (number|is) (is )?(larger|bigger|smaller|greater)|"
     r"(sisters?|brothers?) (has|have|does|do)|days (from|between|until)|hands of a clock|"
-    r"calculate|solve|convert \d)\b|\d\s*[-+*/x×^]\s*\d+(\s|\?|$|=)", re.I)
+    r"calculate|solve|convert \d)\b|\d\s*[-+*/×^]\s*\d+(\s|\?|$|=)|\d(x| x )\d+(\s|\?|$|=)", re.I)  # not "E70 X5"
 _GREETING = re.compile(r"^\W*(hi|hello|hey|yo|good (morning|afternoon|evening|night)|thanks?|thank you|thx|ok(ay)?|cool|"
                        r"great|nice|perfect|awesome|lol|bye|goodbye|see you|sorry|how are you|how'?s it going|what'?s up|"
                        r"yes|no|sure|never ?mind|that (worked|helped))\b", re.I)

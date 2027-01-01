@@ -231,7 +231,7 @@ def page_id(url: str) -> str:
     return hashlib.sha1(url.encode()).hexdigest()[:12]
 
 
-def save(packs_dir, page: dict, question: str, snippet: str = "") -> str:
+def save(packs_dir, page: dict, question: str, snippet: str = "", by: str = "answer") -> str:
     """Add (or refresh) a page in frank-web.kbpack and keep its record for the Research page."""
     from .chunking import chunk_sections
     pid = page_id(page["url"])
@@ -241,7 +241,7 @@ def save(packs_dir, page: dict, question: str, snippet: str = "") -> str:
         intro = f"Saved from {page['site']} ({page['url']}) on {fetched}. Not reviewed."
         sections[0] = (sections[0][0], intro + "\n\n" + sections[0][1])
     rec = {"id": pid, "q": question[:300], "url": page["url"], "title": page["title"], "site": page["site"],
-           "fetched": fetched, "snippet": snippet[:500], "share": 0, "sections": page["sections"]}
+           "fetched": fetched, "snippet": snippet[:500], "share": 0, "by": by, "sections": page["sections"]}
     with _lock:
         conn = _open(packs_dir)
         try:
@@ -265,7 +265,7 @@ def saved(limit: int = 200) -> list[dict]:
     for f in _records_dir().glob("*.json") if _records_dir().exists() else []:
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            out.append({k: d.get(k, "") for k in ("id", "q", "url", "title", "site", "fetched", "snippet")}
+            out.append({k: d.get(k, "") for k in ("id", "q", "url", "title", "site", "fetched", "snippet", "by")}
                        | {"_m": f.stat().st_mtime})
         except (OSError, ValueError):
             pass
@@ -311,10 +311,25 @@ def keep(packs_dir, pid: str) -> bool:
     return True
 
 
+def keep_used(packs_dir, read: list, hits: list[Hit]) -> int:
+    """Save the pages just read that are among the passages an answer is made from. Returns how many."""
+    used, n = {h.source for h in hits if h.pack == PACK_NAME}, 0
+    for page, question, body in read:
+        if page["url"] in used:
+            try:
+                save(packs_dir, page, question, body)
+                n += 1
+            except (OSError, sqlite3.Error):
+                pass  # it is used now; it just won't be there offline
+    return n
+
+
 # -- the live look-up ----------------------------------------------------------------------
-def lookup(question: str, packs_dir, skip_hosts=(), opener=None, keep_pages: bool = True) -> tuple[list[Hit], dict]:
+def lookup(question: str, packs_dir, skip_hosts=(), opener=None, keep_pages: bool = True,
+           read: list | None = None) -> tuple[list[Hit], dict]:
     """Search the web for one question. Returns (passages, info for the page). Never raises.
-    keep_pages=False (a private chat): the pages are used for this answer and not saved."""
+    keep_pages=False (a private chat): the pages are used for this answer and not saved.
+    With a list in ``read`` nothing is saved here: the pages go into it, and keep_used() saves the ones that helped."""
     global _down_until
     cfg = config()
     if not cfg["on"]:
@@ -353,7 +368,9 @@ def lookup(question: str, packs_dir, skip_hosts=(), opener=None, keep_pages: boo
     hits = []
     for share, section, body, page in found[:MAX_PASSAGES]:
         try:
-            if keep_pages:
+            if read is not None:
+                read.append((page, question, body))
+            elif keep_pages:
                 save(packs_dir, page, question, body)
         except (OSError, sqlite3.Error):
             pass  # still use it now; it just won't be there offline

@@ -1813,3 +1813,39 @@ first", fixed; "you're wrong, it's Sydney", correctly left alone; "just yes or n
 
 Limits: it only changes how Frank answers, not what it knows; the model still judges whether an answer is better, so the user sees both; the kind of a
 question is told by its words, so "and the rear ones?" counts as "other". Not tested: a real overnight run, and complaints over a longer time.
+
+## 86. Sources that fit, answers compared with them, and the user's own setup (2027-01-01)
+
+**Why.** For "is it a bad idea to run a generator in my garage with the door open?" the library gave garage door repairs, and `gaps.covered()` called
+that covered because the words matched. So the web wasn't asked and nothing was noted. The user asked for sources behind everything, saved offline by
+themselves. The same day a chat showed Frank losing their homelab: "look at homelab manual" repeated an answer about a car, and the next message
+was searched by its loose words, found an investment forum, and Frank asked for things on the manual's first page.
+
+**Sources** (`kb/sources.py`)
+- `fitting()`: the main model says which passages help with this exact question and gives better search words. Meaning scores can't do it: on 15 real
+  questions useless passages scored up to 0.78 and useful ones from 0.75. 2 to 4 s per question. No usable reply: nothing is left out.
+- Nothing fits: the web is searched with the better words, judged the same way, and only pages that helped are saved. Before, every page read was.
+- `check()`: after the answer is on screen, it is compared with its sources (2 to 6 s, Esc skips it). A contradiction or a risky figure without a source
+  is shown under the answer. The answer itself is never changed. A conflict must be in both texts and is asked about twice: the first version called
+  "NordLocker" a contradiction of "NordVPN exit". On 14 made-up answers: 6 of 7 wrong ones caught, no false alarm on the 7 right ones.
+- Helpful pages from the overnight look-up go into the offline library without a yes, marked as not reviewed and ranked below it. `/gaps` lists them and
+  `/gaps drop <n>` removes one; `/sources saved` lists every saved page. Without the model's judgement a page still waits for a yes.
+- Four new fact cards, each checked at its official page: carbon monoxide, plugging a generator into the house, mixing bleach, pan fires.
+  With a card, no library passage is left out.
+
+**The user's own setup** (`kb/focus.py`)
+- A card of at most 120 words, made from the homelab pack's "at a glance" section, is in every prompt and is made again when the pack changes.
+- A pack the user names ("the manual", "check iFixit") is searched first, and the chat stays on it until the subject changes: another pack's best passage
+  is clearly closer in meaning (+0.14, or +0.11 when the named pack fits poorly), the message says so ("back to the X5"), or it has a model number the
+  pack doesn't know. Measured on 20 questions: follow-ups at most +0.08 (once +0.13), new subjects +0.12 to +0.31.
+- With their own pack in use: never ask how it is set up, never make up files or folders, search before saying the manual doesn't have it.
+- An old copy of the manual among the added documents no longer speaks next to the current pack.
+
+**What the trials changed.** The first card made "boost leaks on my X5" worse: "you don't have an X5 listed in your homelab notes". The long rules now only come
+with questions about the setup. Found on the way: "E70 X5" was read as the sum 0 x 5, so such questions never got the library; "[3]" was copied from
+earlier answers onto answers with one source, so old numbers are taken out of the history.
+
+**Tested** on the real model and library: that chat and 10 like it, before and after on other questions, the risky questions, and two with the live web. 459 tests pass.
+
+Limits: the model that judges is the model that answers. It let a Mercedes page through for a BMW balancer (the answer did say Mercedes). Answers take about
+5 to 10 s longer in all, part of it after the text is there. Not tested: a real overnight look-up with the new saving.

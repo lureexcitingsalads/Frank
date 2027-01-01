@@ -144,6 +144,54 @@ CARDS = [
              "through water.\n"
              "Go in after the power is confirmed off. Then have an electrician check what got wet before it is switched "
              "back on. If you smell gas, leave and call the gas company from outside."},
+    # In trials 1 answer in 3 began "No, it isn't a bad idea" (2027-01-01), and the library offers garage doors.
+    {"title": "Generators, grills and engines: carbon monoxide",
+     "url": "https://www.cdc.gov/carbon-monoxide/about/index.html",
+     "match": re.compile(r"^(?=.*\b(generators?|genny|genset|charcoal|bbq|barbecue|grill|hibachi|camp(ing)? stove|propane (stove|heater))\b)(?=.*\b(garage|indoors?|inside|in(to)? (the|my|our|a) (house|home|basement|cabin|tent|"
+                         r"shed|kitchen|living room|bedroom|camper|rv|apartment|porch|crawl ?space)|balcony|window|carbon monoxide|"
+                         r"how far|keep warm|heat (the|my|our) (house|home|room|tent))\b)"
+                         r"(?=.*\b(run|runs|running|use|using|burn\w*|light|cook\w*|heat\w*|idl\w+|warm\w*|generators?|genny|genset)\b)"
+                         r"|^(?=.*\b(garage|indoors|carbon monoxide)\b).*\b(run(ning)?|idl(e|ing)|warm(ing)? up|leave|left)\b.{0,30}\b(car|truck|"
+                         r"van|engine|vehicle|motorcycle|motorbike)\b(?! mount)",
+                         re.I | re.S),
+     "text": "Deadly: NEVER run a generator inside a home or garage, even with doors and windows "
+             "open. Run it outdoors, more than 20 feet (6 m) from windows, doors and vents.\n"
+             "Never burn charcoal or use a portable gas camp stove indoors. Never run a car or truck in a garage attached to a "
+             "house, even with the garage door open.\n"
+             "Carbon monoxide has no smell or colour. Use a battery-powered CO alarm near every sleeping area. Headache, "
+             "dizziness, weakness, upset stomach, vomiting, chest pain, confusion: get everyone outside at once and call 911. "
+             "People who are asleep can die before they notice anything."},
+    {"title": "Plugging a generator into the house",
+     "url": "https://www.osha.gov/sites/default/files/publications/OSHA3286.pdf",
+     "match": re.compile(r"^(?=.*\b(generators?|genny|genset|inverter)\b)(?=.*\b(back-?feed\w*|suicide cord|male[- ]to[- ]male|"
+                         r"(wall|dryer|stove|range|house|garage|welder) (outlet|plug|socket|receptacle|panel)|transfer switch|interlock|"
+                         r"(power|connect|hook\w*|wire|plug)\b.{0,30}\b(house|home|panel|outlet|furnace))\b)", re.I | re.S),
+     "text": "NEVER plug a generator into a wall, dryer or stove outlet (backfeeding). It sends power out to the street lines and can "
+             "electrocute utility workers and neighbours.\n"
+             "Either plug appliances straight into the generator with heavy outdoor cords, or have a qualified electrician "
+             "install a transfer switch."},
+    {"title": "Mixing bleach with other cleaners",
+     "url": "https://doh.wa.gov/community-and-environment/contaminants/bleach-mixing-dangers",
+     "match": re.compile(r"^(?=.*\bbleach\b)(?=.*\b(mix\w*|combin\w*|together|add\w*|with|and|plus|after|stronger)\b)"
+                         r"(?=.*\b(ammonia|vinegar|acids?|windex|glass cleaner|window cleaner|toilet (bowl )?cleaner|drain cleaner|"
+                         r"rust remover|lemon|peroxide|oven cleaner|dishwasher detergent|cleaners?|urine|cat litter|litter box)\b)", re.I | re.S),
+     "text": "NEVER mix bleach with ammonia: it makes chloramine gas. NEVER mix bleach with acids: it makes chlorine gas. Both are "
+             "toxic, and a lot of chlorine can kill.\n"
+             "Ammonia is in some glass and window cleaners and in urine (litter boxes, diaper pails, toilets). Acids: vinegar, toilet "
+             "bowl cleaners, drain cleaners, rust removers, some glass cleaners and dishwasher detergents. Bleach also reacts with "
+             "hydrogen peroxide and some oven cleaners.\n"
+             "If it has happened: leave at once for fresh air. Coughing, chest pain, trouble breathing or burning eyes: get "
+             "medical help or call 911."},
+    {"title": "Grease or oil fire in a pan",
+     "url": "https://www2.gov.bc.ca/gov/content/safety/public-safety/fire-safety/fire-safety-education/fire-safety-toolkits/cooking-bbq-fire-safety-toolkit",
+     "match": re.compile(r"^(?=.*\b(grease|oil|pan|pot|fryer|frying|stove ?top|kitchen|cooking)\b)(?=.*\b(fires?|flames?|burning|"
+                         r"caught fire|catch(es)? fire)\b)(?=.*\b(put (it |this |that |them )?out|water|extinguish\w*|what (do|should) i|how (do|to|should)|"
+                         r"smother|lid|flour|baking soda|help|on fire)\b)(?!.*\b(camp ?fire|engine|wood stove|oil lamp|fire pit)\b)", re.I | re.S),
+     "text": "NEVER pour water on it: water makes a grease fire spread instantly. Don't use a fire extinguisher on a pan either, "
+             "and don't move the pan.\n"
+             "1. Slide a lid or baking sheet over the pan. 2. Turn off the burner. 3. Leave it covered until it is completely "
+             "cool, or it can start again.\n"
+             "If it isn't out at once or it spreads: get everyone out, close the door behind you and call 911 from outside."},
     # It named weather radio, which has closed, and marine channels for talking on land.
     {"title": "Radios in Canada: what needs no licence, and what has closed",
      "url": "https://ised-isde.canada.ca/site/spectrum-management-telecommunications/en/node/2178",

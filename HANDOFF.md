@@ -39,7 +39,11 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
   short check (about 5 s) when they ask to have an idea judged or dispute an answer (`route.weighs`, §71).
 - **Be Frank** (§71): the honesty rules they asked for are one constant, `ask.BE_FRANK`, in every answering prompt.
 - **Gaps** (§71): `kb/gaps.py` notices when nothing found covers a question, searches the web, says so, and notes it
-  for the overnight look-up; `/gaps` shows what was found. Nothing joins the library without their yes.
+  for the overnight look-up; `/gaps` shows what was found. Since §86 pages the model finds helpful join
+  the offline library by themselves (the user's wish), marked as not reviewed.
+- **Sources** (§86): `kb/sources.py` leaves out passages that don't answer the question and compares the answer with the rest.
+- **Their own setup** (§86): `kb/focus.py` gives every prompt a short card from the homelab pack, and keeps a chat on the pack
+  they named. Its rules must stay short for other questions: a longer version made answers about their car worse.
 - Nine packs added on their word, 2026-12-31: the Meshtastic manual (a copy converted to text in
   `Library\My documents\Meshtastic`, it doesn't update itself) and eight question-and-answer sites.
 - **They add files by dropping them on Frank's window** (§70). Added books sit beside the library, never

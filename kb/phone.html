@@ -138,6 +138,7 @@ async function ask(text, deep) {
     paint();
     const meta = { used: done.used || "", model: (done.model || "").split("/").pop(), seconds: Math.round((Date.now() - started) / 1000), deep: !!deep,
       sources: hits.map(h => ({ title: h.title, href: /^https?:\/\//.test(h.source || "") ? h.source : h.read })) };
+    if ((done.check || []).length) say(done.check.join("\n"));
     footer(meta);
     state.messages.push({ role: "user", content: text }, { role: "assistant", content: full + (failed ? "\n\n(stopped)" : ""), meta });
     save();

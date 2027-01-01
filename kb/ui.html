@@ -510,6 +510,10 @@ async function doAsk(question, opts = {}) {
       else if (ev === "error") { failed = true; bubble.innerHTML = `<div class="error">${/doesn't fit|graphics card/.test(data) ? "The model couldn't start." : "The model isn't reachable."}\n\n${esc(data)}</div>`; }
     }
   }
+  if ((doneData.check || []).length) {
+    const r = document.createElement("div"); r.className = "routed"; r.textContent = doneData.check.join(" ");
+    m.appendChild(r);
+  }
   if (routed && routed.auto) {
     const r = document.createElement("div"); r.className = "routed";
     const used = (routed.used_titles || []).filter(t => !routed.titles.includes(t));

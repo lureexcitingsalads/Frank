@@ -63,7 +63,7 @@ class PrivateChatTests(unittest.TestCase):
     def test_web_pages_are_not_kept_and_offline_means_offline(self):
         seen = []
 
-        def lookup(q, packs_dir, skip_hosts=(), opener=None, keep_pages=True):
+        def lookup(q, packs_dir, skip_hosts=(), opener=None, keep_pages=True, read=None):
             seen.append(keep_pages)
             return [], {"state": "ok", "pages": 0, "searched": 0}
         with patch.dict("os.environ", KB_ONLINE="1"), patch.object(web, "enabled", return_value=True), \

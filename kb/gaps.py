@@ -3,7 +3,8 @@
 A search always returns its best matches, however poor, so "found something" says little. Here a question
 counts as covered only when one passage mentions most of what it is about. When none does, Frank searches
 the web if there is internet, tells the model so it can say which part has no source, and puts the question
-on the research list for the overnight look-up (kb/research.py), where found pages wait for the user's yes.
+on the research list for the overnight look-up (kb/research.py). Pages the model finds helpful go into the offline
+library by themselves, marked as not reviewed.
 It never holds an answer back: the model still answers as fully as it can.
 """
 

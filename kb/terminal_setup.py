@@ -513,13 +513,15 @@ class SetupCommands:
 
     # -- /memory ---------------------------------------------------------------------------------------
     def gaps(self, arg: str):
-        """What Frank's sources didn't cover, and the pages it found since. Nothing is added without a yes."""
+        """What Frank's sources didn't cover, and the pages it found since. Pages the model found helpful are already in the
+        library, marked as not reviewed; the others wait for a yes."""
         word, _, rest = arg.partition(" ")
         word, rest = word.lower(), rest.strip()
         d = self.api("/api/research")
         if d.get("error"):
             return self.say(d["error"], RED)
         found, waiting = d.get("pending") or [], d.get("queue") or []
+        added = [p for p in d.get("web_saved") or [] if p.get("by") == "research"][:15]
         if word == "now":
             return self._done(self.api("/api/research", {"action": "run"}),
                               "Looking them up now. /gaps shows what turns up, usually within a few minutes.")
@@ -528,24 +530,36 @@ class SetupCommands:
             return self.dim("On the list." if r.get("ok") else "Already on the list, or too short to look up.")
         if word in ("keep", "drop"):
             picks = range(1, len(found) + 1) if rest.lower() == "all" else [int(n) for n in re.findall(r"\d+", rest)]
+            if word == "drop" and rest.lower() != "all":  # the added ones are numbered after the waiting ones
+                for n in {int(n) for n in re.findall(r"\d+", rest)}:
+                    if len(found) < n <= len(found) + len(added):
+                        p = added[n - len(found) - 1]
+                        self._done(self.api("/api/research", {"action": "web_remove", "id": p["id"]}), f"Removed: {p['title'][:80]}")
+                        picks = [*picks, 0]
+            dropped = 0 in picks
             picks = [n for n in picks if 1 <= n <= len(found)]
             for n in picks:
                 r = self.api("/api/research", {"action": "keep" if word == "keep" else "discard", "id": found[n - 1]["id"]})
                 self._done(r, f"{'Added to your library' if word == 'keep' else 'Dropped'}: {found[n - 1]['title'][:80]}")
-            return None if picks else self.dim(f"Which one? Like: /gaps {word} 1")
+            return None if picks or dropped else self.dim(f"Which one? Like: /gaps {word} 1")
         self.out.line()
-        if not found and not waiting:
+        if not found and not waiting and not added:
             return self.dim("No gaps noted. When Frank's sources don't cover a question, it goes on this list.")
         if found:
             self.say("Found for you, waiting for your yes", BOLD)
             for n, p in enumerate(found, 1):
                 self.row(n, p["title"][:70], f"{p['site']} · for: {p['q'][:60]}")
                 self.dim(f"     {p['url']}")
+        if added:
+            self.say("Found and added to your offline library (not reviewed)", BOLD)
+            for n, p in enumerate(added, len(found) + 1):
+                self.row(n, p["title"][:70], f"{p['site']} · for: {p['q'][:60]}")
+                self.dim(f"     {p['url']}")
         if waiting:
             self.say("Still to look up", BOLD)
             for x in waiting[-15:]:
                 self.say(f"  {x['q'][:100]}")
-        self.dim(("/gaps keep <n> or all · /gaps drop <n> · " if found else "") + "/gaps now looks them up · /gaps add <question>")
+        self.dim(("/gaps keep <n> or all · " if found else "") + ("/gaps drop <n> · " if found or added else "") + "/gaps now looks them up · /gaps add <question>")
 
     # -- getting better (kb/improve.py) ---------------------------------------------------------------
     def weak_spot(self, why: str, by: str = "you") -> bool:
