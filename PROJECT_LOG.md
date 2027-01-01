@@ -1920,3 +1920,10 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
 - **One rule instead** ("run the finished version in your head with a real example"), thinking on: with one seed it fixed three programs the plain answer hadn't. With
   another seed it was the other way round on two of the same three (pump timer half fixed, button without its pull-up). The first result was luck, so it's out too.
 - **For next time**: test with thinking on, and with two seeds before believing a difference. These answers vary more between seeds than with the instructions tried.
+
+## 93. Right answers, counted (2027-01-01)
+
+- `evals/accuracy.json`: 34 questions with known answers (repair, car, electrical, ESP32, code, security, safety). `tools/accuracy.py` asks each at least twice in
+  three ways (thinking first; quick; quick without the rewording step) and scores them: wanted and forbidden phrases, and for Python the function is run on
+  known cases, but only if it does nothing but sums and text. Own data folder, no web, stops when Frank is opened, carries on where it stopped.
+- The score is a first sieve: phrases can't judge a whole answer, so the ones marked wrong, and a sample of the rest, still need reading.

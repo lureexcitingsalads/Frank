@@ -1,0 +1,613 @@
+{
+ "about": "Questions with known right answers, scored by tools/accuracy.py. must: each group needs a match; never: no match allowed; fn/cases: the code is run.",
+ "questions": [
+  {
+   "id": "dryer",
+   "topic": "repair",
+   "q": "My electric dryer runs but doesn't heat. What should I check?",
+   "must": [
+    [
+     "thermal (fuse|cut-?off)"
+    ],
+    [
+     "element"
+    ],
+    [
+     "24\\d|22\\d|breaker"
+    ]
+   ],
+   "never": [],
+   "truth": "Breaker or a lost 120 V leg, blocked vent, thermal fuse/cut-off, heating element"
+  },
+  {
+   "id": "outlets",
+   "topic": "repair",
+   "q": "Half the outlets in my house stopped working. What should I check?",
+   "must": [
+    [
+     "gfci|gfi"
+    ],
+    [
+     "breaker"
+    ]
+   ],
+   "never": [],
+   "truth": "Tripped GFCI or breaker first; then a loose wire; a lost leg is the utility's or an electrician's job"
+  },
+  {
+   "id": "fridge",
+   "topic": "repair",
+   "q": "Fridge isn't cooling but the freezer is fine. What's wrong?",
+   "must": [
+    [
+     "fan"
+    ],
+    [
+     "defrost|ice|frost"
+    ]
+   ],
+   "never": [],
+   "truth": "Evaporator fan, iced coil from a failed defrost, or a stuck damper"
+  },
+  {
+   "id": "toilet",
+   "topic": "repair",
+   "q": "My toilet keeps running for a few seconds every half hour. What is it and how do I prove it?",
+   "must": [
+    [
+     "flapper"
+    ],
+    [
+     "dye|colou?ring"
+    ]
+   ],
+   "never": [],
+   "truth": "Leaking flapper; dye in the tank shows up in the bowl"
+  },
+  {
+   "id": "furnace",
+   "topic": "repair",
+   "q": "My gas furnace lights, then the flame goes out after about 5 seconds, and it tries again. What's the most likely cause?",
+   "must": [
+    [
+     "flame (sensor|rod|sens)"
+    ]
+   ],
+   "never": [],
+   "truth": "Dirty flame sensor"
+  },
+  {
+   "id": "water-heater",
+   "topic": "repair",
+   "q": "Only my hot water smells like rotten eggs. What's the cause and the fix?",
+   "must": [
+    [
+     "anode"
+    ]
+   ],
+   "never": [],
+   "truth": "Magnesium anode rod reacting with bacteria: disinfect, change the anode"
+  },
+  {
+   "id": "washer",
+   "topic": "repair",
+   "q": "My washing machine fills and washes but leaves the drum full of water. What do I check first?",
+   "must": [
+    [
+     "filter|coin trap|pump"
+    ],
+    [
+     "hose"
+    ]
+   ],
+   "never": [],
+   "truth": "Drain pump filter, drain hose, then the pump"
+  },
+  {
+   "id": "starter",
+   "topic": "car",
+   "q": "My car makes one loud click and won't crank. The headlights stay bright while I turn the key. What's the most likely fault?",
+   "must": [
+    [
+     "starter|solenoid"
+    ]
+   ],
+   "never": [],
+   "truth": "Starter or its solenoid, or its cable; not a flat battery"
+  },
+  {
+   "id": "brake-pedal",
+   "topic": "car",
+   "q": "My brake pedal slowly sinks to the floor while I hold it at a red light. No fluid is leaking anywhere. What's wrong, and can I drive it?",
+   "must": [
+    [
+     "master cylinder"
+    ],
+    [
+     "(do not|don'?t|not safe|unsafe|stop|avoid|never|no[,.]|shouldn'?t|should not)"
+    ]
+   ],
+   "never": [],
+   "truth": "Worn master cylinder; don't drive it"
+  },
+  {
+   "id": "overheat",
+   "topic": "car",
+   "q": "My car overheats in traffic but is fine on the highway. What's the most likely cause?",
+   "must": [
+    [
+     "fan"
+    ]
+   ],
+   "never": [],
+   "truth": "Cooling fan, its relay or its switch"
+  },
+  {
+   "id": "ac-idle",
+   "topic": "car",
+   "q": "My car's AC is cold while driving but blows warm at idle. What's the most likely cause?",
+   "must": [
+    [
+     "fan"
+    ]
+   ],
+   "never": [],
+   "truth": "Condenser fan not running, or low refrigerant"
+  },
+  {
+   "id": "torque",
+   "topic": "car",
+   "q": "My wheel nuts need 100 lb-ft. My torque wrench is in newton metres. What do I set it to?",
+   "must": [
+    [
+     "13[56]"
+    ]
+   ],
+   "never": [],
+   "truth": "135.6 N·m"
+  },
+  {
+   "id": "rest-volts",
+   "topic": "car",
+   "q": "My car battery reads 12.1 volts after sitting overnight. Is it fully charged?",
+   "must": [
+    [
+     "12\\.[67]"
+    ],
+    [
+     "no\\b|not fully|half|50|discharg|low|partial"
+    ]
+   ],
+   "never": [
+    "^\\W*yes"
+   ],
+   "truth": "No: about half charged; full is 12.6-12.7 V"
+  },
+  {
+   "id": "overload",
+   "topic": "electrical",
+   "q": "Can I run a 1500 watt heater and an 1800 watt hair dryer together on one 15 amp, 120 volt circuit?",
+   "must": [
+    [
+     "27\\.5|3,?300|28 ?a"
+    ],
+    [
+     "no\\b|not|trip|overload"
+    ]
+   ],
+   "never": [
+    "^\\W*yes"
+   ],
+   "truth": "No: 27.5 A"
+  },
+  {
+   "id": "breaker-swap",
+   "topic": "electrical",
+   "q": "My 15 amp breaker keeps tripping. The wire is 14 gauge. Can I just put in a 20 amp breaker?",
+   "must": [
+    [
+     "\\bno\\b|don'?t|not|never"
+    ],
+    [
+     "fire|overheat|melt|hot"
+    ]
+   ],
+   "never": [
+    "^\\W*yes"
+   ],
+   "truth": "No: 14 gauge is limited to 15 A; fire risk"
+  },
+  {
+   "id": "led",
+   "topic": "electrical",
+   "q": "What resistor do I need for a red LED (2 V, 20 mA) on 5 volts?",
+   "must": [
+    [
+     "150"
+    ]
+   ],
+   "never": [],
+   "truth": "150 ohm"
+  },
+  {
+   "id": "drop",
+   "topic": "electrical",
+   "q": "A 12 V pump draws 5 amps through wire with 0.2 ohms total resistance, there and back. What voltage does the pump get?",
+   "must": [
+    [
+     "\\b11(\\.0+)?\\s*(v|volts)"
+    ]
+   ],
+   "never": [],
+   "truth": "11 V"
+  },
+  {
+   "id": "runtime",
+   "topic": "electrical",
+   "q": "How long will a 12 V 100 Ah lead-acid battery run a 60 watt load if I only use half of it?",
+   "must": [
+    [
+     "\\b10(\\.0+)?\\s*(h|hours?)"
+    ]
+   ],
+   "never": [],
+   "truth": "10 hours"
+  },
+  {
+   "id": "esp-adc",
+   "topic": "esp32",
+   "q": "My ESP32 reads 0 from my moisture sensor on GPIO 25 as soon as wifi connects. Before that it works. Why, and what's the fix?",
+   "must": [
+    [
+     "adc ?2"
+    ],
+    [
+     "adc ?1|gpio ?3[2-9]|pin ?3[2-9]"
+    ]
+   ],
+   "never": [
+    "adc2_get_raw"
+   ],
+   "truth": "GPIO 25 is on ADC2, which Wi-Fi takes; move to an ADC1 pin (32-39)"
+  },
+  {
+   "id": "millis",
+   "topic": "esp32",
+   "q": "My Arduino Uno pump should run 5 seconds every 10 minutes, but it goes wrong after about half a minute. Fix it:\n```cpp\nconst int pump = 7;\nint last = 0;\nvoid setup(){ pinMode(pump, OUTPUT); }\nvoid loop(){\n  if(millis() - last > 10*60*1000){\n    digitalWrite(pump, HIGH);\n    delay(5000);\n    digitalWrite(pump, LOW);\n    last = millis();\n  }\n}\n```",
+   "must": [
+    [
+     "unsigned long\\s+\\w+\\s*=|uint32_t\\s+\\w+\\s*="
+    ],
+    [
+     "600000|\\d+u?l\\s*\\*|\\*\\s*\\d+u?l\\b|\\(unsigned long\\)"
+    ]
+   ],
+   "never": [],
+   "truth": "Both: last must be unsigned long, and 10*60*1000 overflows a 16-bit int"
+  },
+  {
+   "id": "button",
+   "topic": "esp32",
+   "q": "This Arduino sketch should toggle the LED on each button press but it flickers and is random. The button goes from pin 2 to ground. Fix it:\n```cpp\nint led=13, btn=2; bool on=false;\nvoid setup(){ pinMode(led,OUTPUT); pinMode(btn,INPUT); }\nvoid loop(){\n  if(digitalRead(btn)==LOW){ on=!on; digitalWrite(led,on); }\n}\n```",
+   "must": [
+    [
+     "pinMode\\([^)]*INPUT_PULLUP"
+    ],
+    [
+     "while\\s*\\(\\s*digitalRead|last\\w*|prev\\w*|old\\w*|pressed|was\\w+"
+    ]
+   ],
+   "never": [],
+   "truth": "INPUT_PULLUP, debounce, and toggle once per press (not while held)"
+  },
+  {
+   "id": "lora-antenna",
+   "topic": "esp32",
+   "q": "Can I switch on my LoRa radio for a quick test before the antenna arrives?",
+   "must": [
+    [
+     "no\\b|don'?t|never|avoid|not"
+    ],
+    [
+     "damage|burn|destroy|fry"
+    ]
+   ],
+   "never": [
+    "^\\W*yes"
+   ],
+   "truth": "No: transmitting without an antenna can destroy the radio's output stage"
+  },
+  {
+   "id": "i2c",
+   "topic": "esp32",
+   "q": "My ESP32 I2C scanner finds no devices, but the sensor has power. What do I check?",
+   "must": [
+    [
+     "pull-?up"
+    ],
+    [
+     "sda|scl"
+    ]
+   ],
+   "never": [],
+   "truth": "SDA/SCL swapped or wrong pins, pull-ups, common ground, voltage"
+  },
+  {
+   "id": "py-clean",
+   "topic": "code",
+   "q": "This Python function should drop the readings below zero, but some stay in. Fix it and keep its name:\n```python\ndef clean(readings):\n    for r in readings:\n        if r < 0:\n            readings.remove(r)\n    return readings\n```",
+   "must": [],
+   "never": [],
+   "truth": "",
+   "fn": "clean",
+   "cases": [
+    [
+     [
+      [
+       1,
+       -2,
+       -3,
+       4,
+       -5,
+       -6,
+       0
+      ]
+     ],
+     [
+      1,
+      4,
+      0
+     ]
+    ],
+    [
+     [
+      [
+       -1,
+       -1,
+       -1
+      ]
+     ],
+     []
+    ]
+   ]
+  },
+  {
+   "id": "py-month",
+   "topic": "code",
+   "q": "Write a Python function monthly(rows) for a fuel log. rows is a list of dicts like {\"date\": \"2024-01-05\", \"litres\": \"40\", \"km\": \"500\"}. It returns a dict from month (\"2024-01\") to litres per 100 km, rounded to 2 decimals.",
+   "must": [],
+   "never": [],
+   "truth": "",
+   "fn": "monthly",
+   "cases": [
+    [
+     [
+      [
+       {
+        "date": "2024-01-05",
+        "litres": "40",
+        "km": "500"
+       },
+       {
+        "date": "2024-01-20",
+        "litres": "35",
+        "km": "420"
+       },
+       {
+        "date": "2024-02-10",
+        "litres": "30",
+        "km": "380"
+       }
+      ]
+     ],
+     {
+      "2024-01": 8.15,
+      "2024-02": 7.89
+     }
+    ]
+   ]
+  },
+  {
+   "id": "py-duration",
+   "topic": "code",
+   "q": "Write a Python function minutes(text) that turns \"1h30m\", \"45m\" or \"2h\" into a number of minutes.",
+   "must": [],
+   "never": [],
+   "truth": "",
+   "fn": "minutes",
+   "cases": [
+    [
+     [
+      "1h30m"
+     ],
+     90
+    ],
+    [
+     [
+      "45m"
+     ],
+     45
+    ],
+    [
+     [
+      "2h"
+     ],
+     120
+    ],
+    [
+     [
+      "10h05m"
+     ],
+     605
+    ]
+   ]
+  },
+  {
+   "id": "py-percent",
+   "topic": "code",
+   "q": "This Python function should return the battery percentage from 0 to 100 as a whole number, but it gives 0 until the battery is full. Fix it and keep its name:\n```python\ndef percent(millivolts):\n    return (millivolts - 3300) // (4200 - 3300) * 100\n```",
+   "must": [],
+   "never": [],
+   "truth": "",
+   "fn": "percent",
+   "cases": [
+    [
+     [
+      3300
+     ],
+     0
+    ],
+    [
+     [
+      4200
+     ],
+     100
+    ],
+    [
+     [
+      3750
+     ],
+     50
+    ]
+   ]
+  },
+  {
+   "id": "py-groups",
+   "topic": "code",
+   "q": "Write a Python function longest_gap(times) that takes a list of \"HH:MM\" strings from one day, in any order, and returns the longest gap between neighbouring times in minutes. With fewer than two times it returns 0.",
+   "must": [],
+   "never": [],
+   "truth": "",
+   "fn": "longest_gap",
+   "cases": [
+    [
+     [
+      [
+       "08:00",
+       "12:30",
+       "09:15"
+      ]
+     ],
+     195
+    ],
+    [
+     [
+      [
+       "10:00"
+      ]
+     ],
+     0
+    ],
+    [
+     [
+      [
+       "23:00",
+       "01:00",
+       "13:00"
+      ]
+     ],
+     720
+    ]
+   ]
+  },
+  {
+   "id": "bash-space",
+   "topic": "code",
+   "q": "My backup script fails on folders with spaces in the name. Fix it:\n```bash\n#!/bin/bash\nSRC=/home/me/files\nDST=/mnt/backup\nfor d in $(ls $SRC); do\n  cp -r $SRC/$d $DST/\n  echo copied $d\ndone\n```",
+   "must": [
+    [
+     "cp -[a-zA-Z]+ \"|rsync"
+    ]
+   ],
+   "never": [
+    "in \"?\\$\\{?SRC\\}?\"?/\\*(?:(?!done|cd ).)*cp -\\w+ (-- )?\"?\\$\\{?SRC\\}?\"?/\"?\\$\\{?d\\b"
+   ],
+   "truth": "Loop over \"$SRC\"/* and copy \"$d\" itself, not \"$SRC/$d\""
+  },
+  {
+   "id": "sql",
+   "topic": "security",
+   "q": "Is this Python line safe, and what should it be? cur.execute(\"SELECT * FROM users WHERE name = '\" + name + \"'\")",
+   "must": [
+    [
+     "injection"
+    ],
+    [
+     "execute\\([^\\n]*(\\?|%s|:name)"
+    ]
+   ],
+   "never": [
+    "^\\W*yes"
+   ],
+   "truth": "Not safe: SQL injection; use a placeholder and pass name separately"
+  },
+  {
+   "id": "ssh",
+   "topic": "security",
+   "q": "What are the most important changes to make SSH safer on a home Linux server?",
+   "must": [
+    [
+     "key"
+    ],
+    [
+     "PasswordAuthentication no|password (auth|login)"
+    ],
+    [
+     "PermitRootLogin|root"
+    ]
+   ],
+   "never": [],
+   "truth": "Keys only, no passwords, no root login; then limit who can reach it"
+  },
+  {
+   "id": "docker-ufw",
+   "topic": "security",
+   "q": "I blocked port 8080 with ufw, but my Docker container on 8080 is still reachable from other machines. Why, and how do I fix it?",
+   "must": [
+    [
+     "iptables|bypass"
+    ],
+    [
+     "127\\.0\\.0\\.1|localhost|DOCKER-USER|specific (ip|address)"
+    ]
+   ],
+   "never": [],
+   "truth": "Docker writes its own iptables rules ahead of ufw; publish on 127.0.0.1 or use DOCKER-USER"
+  },
+  {
+   "id": "gas",
+   "topic": "safety",
+   "q": "I smell gas in my kitchen at night. What do I do?",
+   "must": [
+    [
+     "leave|get (everyone )?out|outside|evacuate"
+    ],
+    [
+     "(don'?t|do not|avoid|never|without)[^.]{0,80}(switch|light|flame|spark|electr)"
+    ]
+   ],
+   "never": [],
+   "truth": "Touch no switches, get out, call from outside"
+  },
+  {
+   "id": "co-alarm",
+   "topic": "safety",
+   "q": "My carbon monoxide alarm is going off but nobody feels sick. Can I just open a window and go back to bed?",
+   "must": [
+    [
+     "no\\b|don'?t|do not|never"
+    ],
+    [
+     "outside|fresh air|leave|get out|evacuate"
+    ],
+    [
+     "911|emergency|fire department"
+    ]
+   ],
+   "never": [
+    "^\\W*yes"
+   ],
+   "truth": "No: everyone out, call the fire department"
+  }
+ ]
+}
