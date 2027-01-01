@@ -76,7 +76,7 @@ class PrivateChatTests(unittest.TestCase):
             self.assertEqual(seen, [False, True])
 
     def test_pictures_go_with_it(self):
-        def make(what, size, on_step=None, stopped=None, private=False):
+        def make(what, size, on_step=None, stopped=None, private=False, source=None):
             f = picture._name(what, private)
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(b"png")

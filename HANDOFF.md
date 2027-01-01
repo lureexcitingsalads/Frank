@@ -49,8 +49,8 @@ Jobs 1-5 of the first handoff are done (PROJECT_LOG §65-69). What the user has 
 - Test questions and new sources: car, household and device repair, over heavy equipment and J1939.
 
 **To do (the user's list, 2026-12-31; not started):**
-1. 3D printing: looked into (PROJECT_LOG §80). Next, if the user says yes: OpenSCAD written by the main model. Editing the
-   user's own pictures: needs FLUX.2 klein 4B, also waiting for a yes.
+1. 3D printing: done, `/part` (`kb/parts.py`, §80 and §83); sideways holes are its weak point. Changing the user's own pictures: done, drop one on the window
+   (`kb/picture.py`, §82). Shapes from a photo (TripoSG) only if the user asks.
 2. Finding tools and models: `/find` (`kb/finder.py`, §79). Every download only after the user's yes.
 3. Frank improves itself: finds its own flaws and proposes fixes to its prompts, skills and instructions, or
    useful GitHub projects and models. It proposes, with test results before and after; the user says yes before

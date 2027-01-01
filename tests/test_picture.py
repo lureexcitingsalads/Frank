@@ -36,7 +36,19 @@ class PictureCase(unittest.TestCase):
         def command(*a):
             self.args = real(*a)
             return [sys.executable, "-c", script, *self.args[1:]]
-        for p in (patch.object(picture, "available", return_value=True), patch.object(picture, "_command", command)):
+        edit = picture._edit_command
+
+        def edit_command(*a):
+            self.args = edit(*a)
+            self.copy = Path(self.args[self.args.index("-r") + 1])
+            return [sys.executable, "-c", script, *self.args[1:]]
+
+        def prepare(source, out):
+            out.write_bytes(b"copy of " + source.read_bytes())
+            return 1184, 880
+        for p in (patch.object(picture, "available", return_value=True), patch.object(picture, "_command", command),
+                  patch.object(picture, "can_edit", return_value=True), patch.object(picture, "_edit_command", edit_command),
+                  patch.object(picture, "_prepare", prepare)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -116,6 +128,73 @@ class CommandTests(PictureCase):
     def test_without_the_program_it_says_so(self):
         with patch.object(picture, "available", return_value=False):
             self.assertIn("aren't set up on this drive", self.run_terminal("/picture a truck"))
+
+
+class EditTests(PictureCase):
+    def setUp(self):
+        super().setUp()
+        self.photo = self.root / "my dog.v2.JPG"
+        self.photo.write_bytes(b"photo")
+
+    def test_the_picture_and_the_change_are_told_apart(self):
+        plain = self.root / "a.png"
+        plain.write_bytes(b"x")
+        for text, want in ((f'"{self.photo}" make the sky red', (self.photo, "make the sky red")),
+                           (f"{self.photo} make it a.png style", (self.photo, "make it a.png style")),
+                           (f"{plain}", (plain, "")), ("make the truck blue", (None, "make the truck blue")),
+                           (f'"{self.root / "gone.png"}" redder', (None, f'"{self.root / "gone.png"}" redder'))):
+            self.assertEqual(picture.read_edit(text), want, text)
+
+    def test_the_original_is_not_touched_and_no_copy_is_left(self):
+        self.program()
+        made = picture.make("make the sky red", source=self.photo)
+        self.assertEqual(self.photo.read_bytes(), b"photo")
+        self.assertFalse(self.copy.exists())
+        self.assertEqual(list(made.parent.iterdir()), [made])
+        self.assertEqual(self.args[self.args.index("-W") + 1], "1184")
+        self.assertEqual(self.args[-2:], ["-p", "make the sky red"])
+
+    def talk(self, *lines):
+        out = io.StringIO()
+        t = terminal.Terminal("http://127.0.0.1:9", inp=io.StringIO("\n".join(lines) + "\n/quit\n"), out=out, colour=False)
+        with patch.object(t, "ask") as ask, patch.object(t, "add_files") as add, \
+                patch.object(t, "wait_for_model"), patch.object(t, "job_notices"):
+            t.run()
+        self.asked, self.added = ask.call_args_list, add.call_args_list
+        return out.getvalue()
+
+    def test_drop_a_picture_then_say_what_to_change(self):
+        self.program()
+        text = self.talk(f'"{self.photo}"', "make the sky red", "/picture edit now make it night", "/picture again",
+                         f'"{self.photo}" remove the dog', f'"{self.photo}"', "")
+        self.assertIn("What should change in my dog.v2.JPG?", text)
+        for name in ("make the sky red.png", "now make it night.png", "now make it night (2).png", "remove the dog.png"):
+            self.assertIn(name, text)
+        self.assertIn("Nothing changed.", text)
+        self.assertEqual((self.asked, self.added), ([], []))
+
+    def test_other_lines_are_left_alone(self):
+        self.program()
+        pdf = self.root / "manual.pdf"
+        pdf.write_bytes(b"x")
+        self.talk(f'"{pdf}"', f'"{self.photo}" what breed is this?', "/picture edit redder")
+        self.assertEqual((len(self.added), len(self.asked)), (1, 1))
+
+    def test_without_the_second_model_it_says_what_is_missing(self):
+        with patch.object(picture, "available", return_value=True), patch.object(picture, "can_edit", return_value=False):
+            self.assertIn("needs one more download", self.talk(f'"{self.photo}"'))
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows reads the picture")
+    def test_a_sideways_phone_picture_is_turned_upright(self):
+        # 2 x 1, left red and right blue, stored with the note "turn me 90 degrees clockwise"
+        from tests.sideways import JPEG
+        photo, out = self.root / "$(calc) & 'x'.jpg", self.root / "out.png"
+        photo.write_bytes(JPEG)
+        w, h = picture._prepare(photo, out)
+        self.assertGreater(h, w)
+        self.assertEqual(out.read_bytes()[:4], b"\x89PNG")
+        with self.assertRaisesRegex(RuntimeError, "can't open"):
+            picture._prepare(self.photo, out)
 
 
 if __name__ == "__main__":

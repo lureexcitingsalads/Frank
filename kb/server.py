@@ -40,7 +40,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, picture, retrieve, router, settings, updater, web
+from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, parts, picture, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -205,7 +205,10 @@ class App:
                      + f". Saved web pages: {web.count()}.")
         lines.append(gaps.summary())
         lines.append("Pictures: " + ("type /picture and a description in Frank's window; drawn on this PC, saved in the "
-                                     "Pictures folder." if picture.available() else "not set up on this drive."))
+                                     "Pictures folder. Drop a picture on the window to change it." if picture.available() else "not set up on this drive."))
+        lines.append("Parts for 3D printing: " + ("type /part and a description with measurements in Frank's window; it "
+                                                  "writes a .stl file for the slicer into the Parts folder."
+                                                  if parts.available() else "not set up on this drive."))
         try:
             checks = doctor.run(self)
             bad = [c for c in checks if c["status"] in ("fail", "warn")]
@@ -1765,6 +1768,34 @@ def make_handler(app: App, password: str | None = None):
             else:
                 self._json({"error": "not found"}, 404)
 
+        def _design(self, req: dict):
+            """Ask the main model for a part's design (kb/parts.py). Nothing about it is written down here."""
+            asked = [{"role": m["role"], "content": m["content"]} for m in req.get("messages") or []
+                     if isinstance(m, dict) and m.get("role") in ("system", "user", "assistant")
+                     and isinstance(m.get("content"), str)]
+            if not asked:
+                return self._json({"error": "bad request"}, 400)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+
+            def send(event: str, data):
+                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+                self.wfile.flush()
+            app.last_question_at = time.time()
+            model = req.get("model") or app.model
+            try:
+                if app.make_room(model):
+                    send("loading", {"model": model})
+                for kind, piece in llm.chat_parts(asked, model, app.url, 0.2, think=req.get("think") is True):
+                    send("think" if kind == "think" else "token", piece)
+                send("done", {})
+            except llm.LLMUnavailable as e:
+                send("error", str(e))
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # stopped
+
         def do_POST(self):
             if not self._check_auth():
                 return
@@ -1775,7 +1806,7 @@ def make_handler(app: App, password: str | None = None):
             if path == "/api/upload":
                 return self._upload()
             if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback",
-                            "/api/memory", "/api/research", "/api/autopilot", "/api/chats"):
+                            "/api/memory", "/api/research", "/api/autopilot", "/api/chats", "/api/part"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -1889,6 +1920,10 @@ def make_handler(app: App, password: str | None = None):
                     return self._json({"error": "Do this on the PC running Frank."}, 403)
                 body, status = app.doctor_fix(req)
                 return self._json(body, status)
+            if path == "/api/part":
+                if not self._local():
+                    return self._json({"error": "Parts are designed on the computer running Frank."}, 403)
+                return self._design(req)
             # A private chat (/private): the answer is made as usual and nothing about it is written down.
             private = req.get("private") is True
             use_web = web.enabled() and not (private and req.get("web") is False)

@@ -1726,3 +1726,59 @@ Found while reading the SAS handbook again with MinerU, before anything was repl
 The handbook, 576 pages, compared before it was replaced: 16 topics searched for, 8 found before, 14 after (sheep and diphtheria still not).
 Measurements: 25 of 974 didn't match, and those looked at were the same number written differently, or right only in the new version.
 The old pack is kept as `Library/Packs/.old/your-documents 2026-12-31.kbpack`.
+
+## 82. Changing the user's own pictures (2026-12-31)
+
+Downloaded with the user's yes: FLUX.2 klein 4B (Apache 2.0, 2.5 GB) and its decoder (0.17 GB, the file in the makers' own repository
+works as it is). It reads the request with the text model `/picture` already had.
+
+- Drop a picture on Frank's window: it asks what should change. Words after the path in the same line work too, and
+  `/picture edit <change>` goes on with the last one. The original is never written to; the copy is saved in `Pictures`.
+- Windows opens the picture, turns it upright (phones store it sideways with a note, which the picture program ignores: without
+  this the truck stayed on its side) and makes a copy of about 1 megapixel, deleted afterwards. File names go in as environment
+  variables, never as part of a command.
+- A line with a picture that ends in "?" is still a question to the model. In a private chat the changed copy is deleted at the end.
+
+Tested on pictures made here: colour changed, winter, the truck removed, each with the rest of the picture intact, 21-22 s. Words
+come out misspelled ("CHOSED TODAY" for "CLOSED TODAY"). Not tested: .heic, photos of people.
+
+## 83. /part: a part to 3D print, from a description (2026-12-31)
+
+OpenSCAD (71 MB, downloaded with the user's yes) in `Program/runtime/openscad`. `kb/parts.py`: the main model writes the design, OpenSCAD
+makes the `.stl`, Frank measures the file (size, separate pieces, holes right through, closed surface) and shows those numbers
+with a picture. Saved in `Parts`. `/part change <what>` alters the last one.
+
+What it took, measured on parts whose size and volume are known exactly:
+
+- First version, thinking off: 2 of 7 right. Causes: one sentence in the instructions made it add holes as pegs; OpenSCAD's error messages come out
+  on the normal output, so the model never saw them; round hexagons; hollows cut through floors.
+- New instructions with one worked example, and no more `center = true`: the first designs were mostly right.
+- **Asked whether its own design was right, the model said OK to wrong ones**, and with thinking off it expected a hole in an
+  open box and then made one. So it works out the expected numbers first, thinking, without seeing a design, and Frank's code compares.
+- Thinking for the design as well took 70-110 s for a washer or a plate, and the quick designs were right too: it thinks only when
+  something has to be corrected, or when it argued with itself in the comments. Thinking about one question stops at 9,000 letters (one went on for over four minutes).
+- Fractions (1/4, 1 1/2) become decimals before the model sees them: it had read 1/4 inch as 1 inch.
+
+- **The amount of material is compared too.** A cone had come out as a cylinder and a cap with a closed end half as thick, and size, pieces and holes
+  didn't show it. The model now also writes the sum for the volume ("pi/4*(40^2*12 - 36^2*10)") and Frank works it out (`work_out`).
+- A quick correction (about 5 s) comes before one with thinking, which often went round in circles for over a minute. If the part still differs,
+  the numbers are worked out a second time, in case the sum was wrong and not the part.
+
+Results: 28 parts, 22 right; of the 6 wrong ones Frank warned about 4, one gave no file, and one (a three-step block) passed unnoticed. 5 right ones got a
+false warning. The last version was run only on those 11: 7 right, 4 wrong, 3 of them with a warning. A round cover was right in one run and
+wrong in the next. Simple parts take about a minute, hard ones 3 to 8.
+
+**Holes through an upright wall mostly fail**, and the 28 parts hardly tested that. An L bracket with a screw hole in each leg came out
+wrong, and `/part change` on it gave three loose pieces (warned both times). Two rules and an example for such holes didn't help: 2 of 8 right, a hole
+that stops halfway, and a hole nobody asked for in a part that had been right. Taken out again. The measuring script counted three of those 8 as right,
+since a hole can be under its 1% limit: it has to compare the holes too. Next idea: give the model a ready-made `hole_x(y, z, d)` that always goes right through.
+
+A wall or hole of the wrong width doesn't show in size, pieces and holes, so Frank says to check it in the slicer.
+
+## 84. The thinking is on screen (2026-12-31)
+
+The user likes reading it. Whenever Frank thinks, in answers and in `/part`, it is written out dim as it comes; `/thoughts off` goes back to
+a word count. When it thinks is unchanged (`/think`).
+
+Tested with the real model in Frank's terminal: `/picture edit` twice, `/part`, `/part change`, an answer with `/think on`, and a private chat with two
+changed pictures, which were gone after `/quit`. Thinking shows as it comes. Not tested: a real window with a mouse drop, and Esc.

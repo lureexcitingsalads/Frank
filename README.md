@@ -126,12 +126,19 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
     `/new` wipes the window, its pictures and the model's memory of it. Web look-ups still leave this PC;
     `/private offline` stops them
   - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
-    `/sources [n]`, `/thoughts`, `/remember <fact>`, `/memory`,
+    `/sources [n]`, `/thoughts [on|off]` (the thinking on screen as it happens), `/remember <fact>`, `/memory`,
     `/gaps` (what your sources didn't cover, and pages found since for you to keep or drop),
     `/picture <what>` (draws it on this PC in about half a minute, saves it in `Pictures` and opens it;
     `-wide`, `-tall` or `-small` first for another size, `/picture again` for a new version; "draw me a
     picture of…" works too). They look real but aren't accurate: no wiring or parts diagrams. Optional:
-    `python -m kb.picture --install` downloads about 8 GB, for Windows with an NVIDIA card
+    `python -m kb.picture --install` downloads about 10 GB, for Windows with an NVIDIA card.
+    **To change a picture you have**, drop it on the window and say what to change; `/picture edit <change>` goes on
+    with the last one. It saves a changed copy of about 1 megapixel and leaves yours alone. Words in pictures
+    often come out misspelled,
+    `/part <what>` (a part to 3D print, from a description with measurements: a `.stl` for your slicer, the design
+    and a picture of it in `Parts`, and what it really measures; `/part change <what>` alters it). About three in four simple parts come out right, in 1 to 7 minutes; holes through
+    upright walls mostly don't yet. It says so when the part doesn't measure what you asked for. Optional:
+    `python -m kb.parts --install` downloads OpenSCAD, 71 MB, for Windows
   - **Setup**: `/status` (with `/fix <n>` for anything wrong), `/packs [n]` (on/off), `/build`
     (downloads → packs), `/models` (`get`, `remove`, `deep`), `/update`, `/autopilot [on|off|run]`,
     `/find models` (new models without refusals that fit this PC), `/find tool <what for>` (GitHub), `/find get <n>`

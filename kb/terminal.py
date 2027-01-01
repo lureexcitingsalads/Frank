@@ -20,11 +20,11 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from . import chats, picture, router, settings
+from . import chats, parts, picture, router, settings
 from .terminal_setup import SetupCommands, dropped
 
 # -- colours -----------------------------------------------------------------------------------------
-ACCENT, DIM, BOLD, ITALIC, CODE, RED, GREEN = "38;5;173", "2", "1", "3", "36", "31", "32"
+ACCENT, DIM, BOLD, ITALIC, CODE, RED, GREEN, YELLOW = "38;5;173", "2", "1", "3", "36", "31", "32", "33"
 
 
 def enable_colour(stream) -> bool:
@@ -288,11 +288,14 @@ COMMANDS = [
     ("think", "", "thinking first: always / only with /deep / off", "Answers"),
     ("strict", "", "sources only on safety topics (doses, wiring, gas, canning): on / off", "Answers"),
     ("sources", "[n]", "the last answer's sources; /sources 2 shows one in full", "Answers"),
-    ("thoughts", "", "what the model thought before the last answer", "Answers"),
+    ("thoughts", "[on|off]", "show the thinking as it happens: on / off; alone: what it thought last", "Answers"),
     ("remember", "<fact>", "save a fact to Frank's memory", "Answers"),
     ("memory", "", "what Frank remembers; /memory forget <n>", "Answers"),
     ("gaps", "[now|add ...]", "what Frank couldn't find sources for, and pages found since; keep or drop them", "Answers"),
     ("picture", "<what>", "draw a picture; start with -wide, -tall or -small for another size; again: a new version",
+     "Answers"),
+    ("picture edit", "<change>", "change the last picture; to change one of yours, drop it on this window", "Answers"),
+    ("part", "<what>", "design a part to 3D print, from a description with measurements; change <what>: alter the last one",
      "Answers"),
     ("status", "", "how Frank is doing, and anything to fix", "Setup"),
     ("fix", "<n>", "fix a problem /status found", "Setup"),
@@ -399,6 +402,33 @@ class Spinner:
             self.out.write("\r\x1b[2K")
 
 
+class Thoughts:
+    """The model's thinking, dim, as it comes. The moving line makes room for it."""
+
+    def __init__(self, out: Out, spin: Spinner):
+        self.out, self.spin, self.r = out, spin, None
+
+    def feed(self, text: str):
+        if self.r is None:
+            text = text.lstrip()
+            if not text:
+                return
+            self.spin.stop()
+            self.out.line()
+            self.out.line("  " + self.out.c(ACCENT, "Thinking") + self.out.c(DIM, f" · {self.spin.hint}" if self.spin.hint else ""))
+            self.r = Renderer(self.out, base=DIM)
+        self.r.feed(text)
+
+    def end(self, then: str = ""):
+        """The thinking is over; ``then`` is what the moving line says next."""
+        if self.r is None:
+            return
+        self.r.finish()
+        self.r = None
+        if then:
+            self.spin.start(then)
+
+
 class Terminal(SetupCommands):
     def __init__(self, base_url: str, inp=None, out=None, colour: bool | None = None, page_url: str = ""):
         self.base = base_url.rstrip("/")
@@ -412,13 +442,17 @@ class Terminal(SetupCommands):
         self.last_hits: list[dict] = []
         self.last_thoughts = ""
         self.last_question = ""
-        self.last_picture: tuple[str, str] | None = None
+        self.last_picture: tuple[str, str, Path | None] | None = None  # size, words, the picture it was made from
+        self.last_made: Path | None = None
+        self.spin = Spinner(self.out)
+        self.last_part: tuple[str, str] | None = None  # what was asked for, its design
         self.private = False      # /private: nothing is saved, and it is wiped when it ends
         self.private_web = True
         s = settings.load()
         self.model = s.get("model") or None
         self.think = s.get("terminal_think") if s.get("terminal_think") in THINK_MODES else "auto"
         self.strict = bool(s.get("terminal_strict"))
+        self.show_thoughts = s.get("terminal_thoughts") is not False
 
     # -- talking to Frank's server ------------------------------------------------------------------
     def _get(self, path: str):
@@ -492,7 +526,8 @@ class Terminal(SetupCommands):
         if not self.private:
             return
         self.chat = {"id": None, "title": "", "library": True, "messages": []}
-        self.last_hits, self.last_thoughts, self.last_question, self.last_picture = [], "", "", None
+        self.last_hits, self.last_thoughts, self.last_question = [], "", ""
+        self.last_picture = self.last_made = self.last_part = None
         self.private = False
         if self.out.colour:
             self.out.write("\x1b[H\x1b[2J\x1b[3J")
@@ -557,6 +592,7 @@ class Terminal(SetupCommands):
                                      headers={"Content-Type": "application/json"})
         keys = EscWatch(self.interactive)
         spin.hint = keys.hint
+        live = Thoughts(self.out, spin)
         try:
             with urllib.request.urlopen(req, timeout=900) as resp:
                 event = None
@@ -570,6 +606,8 @@ class Terminal(SetupCommands):
                     if not line.startswith("data: "):
                         continue
                     data = json.loads(line[6:])
+                    if event != "think":
+                        live.end("Writing…")
                     if event == "routed":
                         info = data
                         if info.get("library_forced"):
@@ -588,7 +626,10 @@ class Terminal(SetupCommands):
                         if think_from is None:
                             think_from = time.monotonic()
                         thoughts += data
-                        spin.set(f"Thinking ({len(thoughts.split()):,} words so far)…")
+                        if self.show_thoughts and renderer is None:
+                            live.feed(data)
+                        else:
+                            spin.set(f"Thinking ({len(thoughts.split()):,} words so far)…")
                     elif event == "notice":
                         spin.stop()
                         self.dim(str(data))
@@ -608,11 +649,14 @@ class Terminal(SetupCommands):
                         done = data
         except KeyboardInterrupt:
             stopped = True
+            live.end()
             spin.stop()
         except (urllib.error.URLError, OSError, ValueError) as e:
             failed = True
+            live.end()
             spin.stop()
             self.say(f"Frank's server didn't answer ({e}).", RED)
+        live.end()
         spin.stop()
         if renderer:
             renderer.finish()
@@ -662,7 +706,7 @@ class Terminal(SetupCommands):
             self.help()
             return True
         name = name.lower()
-        names = [c[0] for c in COMMANDS]
+        names = [c[0] for c in COMMANDS if " " not in c[0]]
         matches = ([name] if name in names else ["quit"] if name in ("bye", "exit", "q")
                    else [n for n in names if n.startswith(name)])
         if len(matches) != 1:
@@ -743,7 +787,12 @@ class Terminal(SetupCommands):
         elif cmd == "sources":
             self.show_sources(arg)
         elif cmd == "thoughts":
-            if self.last_thoughts:
+            if arg.lower() in ("on", "off"):
+                self.show_thoughts = arg.lower() == "on"
+                settings.update(terminal_thoughts=self.show_thoughts)
+                self.dim("The thinking is shown as it happens. /think says when Frank thinks first." if self.show_thoughts else
+                         "The thinking isn't shown. /thoughts shows it afterwards.")
+            elif self.last_thoughts:
                 self.out.line()
                 r = Renderer(self.out, base=DIM)
                 r.feed(self.last_thoughts.strip())
@@ -776,6 +825,8 @@ class Terminal(SetupCommands):
             self.gaps(arg)
         elif cmd == "picture":
             self.picture(arg)
+        elif cmd == "part":
+            self.part(arg)
         elif cmd == "startup":
             on = not settings.load().get("open_page_on_start")
             settings.update(open_page_on_start=on)
@@ -792,33 +843,151 @@ class Terminal(SetupCommands):
         """Draw a picture on this PC, save it in the Pictures folder and open it."""
         if not picture.available():
             return self.dim("Pictures aren't set up on this drive. It takes about 8 GB and an NVIDIA card; README.md says how.")
+        source = None
+        edit = re.match(r"edit(?:\s+(.*))?$", arg, re.I | re.S)
         if arg.lower() in ("again", "another"):
             if not self.last_picture:
                 return self.dim("Nothing to draw again yet. Like: /picture a red truck by a lake")
-            size, what = self.last_picture
+            size, what, source = self.last_picture
+        elif edit:
+            size = ""
+            source, what = picture.read_edit(edit.group(1) or "")
+            if source is None and re.search(r"[\\/].*\.\w{3,4}\b", what):
+                return self.say("That picture isn't there. Drop it on this window instead: that types its full name.")
+            source = source or self.last_made
+            if source is None:
+                return self.dim("Which picture? Drop it on this window and press Enter.")
         else:
             size, what = picture.read_request(arg)
+        if source and not picture.can_edit():
+            return self.dim("Changing a picture needs one more download, about 2.6 GB; README.md says how.")
+        if source and not source.is_file():
+            return self.say(f"{source.name} isn't there any more.")
         if not what:
-            return self.dim("Say what to draw, like: /picture a red truck by a lake at sunrise, photograph")
-        self.last_picture = (size, what)
-        spin, keys = Spinner(self.out), EscWatch(self.interactive)
-        spin.hint = keys.hint
+            return self.dim("Say what to change, like: /picture edit make the truck blue" if source else
+                            "Say what to draw, like: /picture a red truck by a lake at sunrise, photograph")
+        doing = "Changing it" if source else "Drawing"
         self.out.line()
-        spin.start("Drawing, about half a minute…")
         try:
-            path = picture.make(what, size, on_step=lambda n, of: self.out.colour and spin.set(f"Drawing, step {n} of {of}…"),
-                                stopped=keys.pressed, private=self.private)
+            path = self.with_progress(f"{doing}, about half a minute…", lambda tell, stopped: picture.make(
+                what, size, on_step=lambda n, of: tell(f"{doing}, step {n} of {of}…"), stopped=stopped,
+                private=self.private, source=source))
         except (picture.Stopped, KeyboardInterrupt):
-            spin.stop()
             return self.dim("Stopped. No picture was kept.")
         except (RuntimeError, OSError) as e:
-            spin.stop()
             return self.say(f"No picture: {e}.", RED)
-        spin.stop()
+        self.last_picture, self.last_made = (size, what, source), path
         self.say(str(path))
+        if source:
+            self.dim("The original is unchanged.")
+        self.show_file(path, "/picture again makes another version, /picture edit <change> changes this one.")
+
+    def part(self, arg: str):
+        """Design a part with the main model, make the .stl file and show what it really measures."""
+        if not parts.available():
+            return self.dim("Parts for 3D printing aren't set up on this drive. It takes a 71 MB download; README.md says how.")
+        code = change = ""
+        if m := re.match(r"change(?:\s+(.*))?$", arg, re.I | re.S):
+            if not self.last_part:
+                return self.dim("No part to change yet. Like: /part a 60 x 40 x 3 mm plate with a 5 mm hole in each corner")
+            (arg, code), change = self.last_part, (m.group(1) or "").strip()
+            if not change:
+                return self.dim("Say what to change, like: /part change make it 5 mm taller")
+        if not arg:
+            return self.dim("Say what to make, with measurements, like: /part an L bracket, 50 x 40 mm, 30 mm wide, 4 mm thick")
+        thoughts: list[str] = []
+        self.out.line()
+        try:
+            path, code, shape, differs = self.with_progress("Working out the measurements…", lambda tell, stopped: parts.make(
+                arg, lambda asked, think: self.design(asked, think or self.think == "on", tell, stopped, thoughts),
+                code, change, tell, stopped, self.private))
+        except (parts.Stopped, KeyboardInterrupt):
+            return self.dim("Stopped. No part was kept.")
+        except parts.Failed as e:
+            self.say(f"No part: {parts.TRIES} designs in a row didn't work. Simpler words or fewer features may help.", RED)
+            return self.dim(f"The last problem: {str(e).splitlines()[0][:200]}")
+        except OSError as e:
+            return self.say(f"No part: {str(e).rstrip('.')}.", RED)
+        finally:
+            self.last_thoughts = "\n\n".join(t for t in thoughts if t)
+        self.last_part = (f"{arg}\n{change}".strip(), code)
+        self.say(str(path))
+        self.say(f"It measures {shape.words()}.")
+        if differs:
+            self.say(f"Look at this one closely. {differs}", YELLOW)
+        if not shape.closed:
+            self.say("Its surface isn't closed, so your slicer may have to repair it.", YELLOW)
+        self.dim("Check it in your slicer before printing: the model can misplace a hole that the size doesn't show.")
+        self.show_file(path.with_suffix(".png"), "/part change <what> alters it.")
+
+    def design(self, asked: list[dict], think: bool, tell, stopped, thoughts: list[str]) -> str:
+        """One question to the main model through Frank's server. Returns its whole reply."""
+        body = {"messages": asked, "model": self.model, "think": think and self.think != "off"}
+        req = urllib.request.Request(self.base + "/api/part", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        thoughts.append("")
+        live = Thoughts(self.out, self.spin)
+        try:
+            return self._design(req, live, asked, tell, stopped, thoughts)
+        finally:
+            live.end()
+
+    def _design(self, req, live: Thoughts, asked: list[dict], tell, stopped, thoughts: list[str]) -> str:
+        reply, event = "", ""
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            for raw in resp:
+                if stopped():
+                    raise parts.Stopped()
+                line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                if line.startswith("event: "):
+                    event = line[7:]
+                elif line.startswith("data: "):
+                    data = json.loads(line[6:])
+                    if event != "think":
+                        live.end("Writing…")
+                    if event == "token":
+                        reply += data
+                        if parts.stuck(reply):
+                            break
+                    elif event == "think":
+                        thoughts[-1] += data
+                        if len(thoughts[-1]) > parts.THOUGHT:
+                            break
+                        if self.show_thoughts:
+                            live.feed(data)
+                            continue
+                        tell(f"Thinking ({len(thoughts[-1].split()):,} words so far)…")
+                    elif event == "loading":
+                        tell(f"Loading {data.get('model')} into memory (this takes a minute)…")
+                    elif event == "error":
+                        raise OSError(data)
+        if not reply and len(thoughts[-1]) > parts.THOUGHT:
+            live.end("That took too much thinking. Writing it without…")
+            return self.design(asked, False, tell, stopped, thoughts)
+        return reply
+
+    def edit_dropped(self, line: str) -> bool:
+        """A picture dropped on the window, alone or with what to change after it. False: it's something else."""
+        source, what = picture.read_edit(line)
+        if source is None or what.endswith("?") and not re.match(r"(can|could|would) you\b", what, re.I):
+            return False
+        if not what and picture.can_edit():
+            try:
+                self.out.write(f"  What should change in {source.name}? (Enter: nothing) ")
+                what = self.readline().strip()
+            except EOFError:
+                pass
+            if not what:
+                self.dim("Nothing changed.")
+                return True
+        self.picture(f'edit "{source}" {what}')
+        return True
+
+    def show_file(self, path: Path, tip: str):
+        """Open a finished picture, unless the chat is private."""
         if self.private:
             return self.dim("Deleted when this chat ends. Not opened for you: Windows may remember pictures it opens.")
-        self.dim("/picture again draws a new version.")
+        self.dim(tip)
         if self.interactive and os.name == "nt":
             try:
                 os.startfile(path)
@@ -830,6 +999,7 @@ class Terminal(SetupCommands):
         spin, keys = Spinner(self.out), EscWatch(self.interactive)
         spin.hint = keys.hint
         spin.start(text)
+        self.spin = spin
         try:
             return work(lambda t: self.out.colour and spin.set(t), keys.pressed)
         finally:
@@ -1014,6 +1184,8 @@ class Terminal(SetupCommands):
                     self.picking = []
                     continue
             self.picking = [] if not line.startswith("/") else self.picking
+            if self.edit_dropped(line):
+                continue
             files = dropped(line)
             if files:
                 self.add_files(files)
@@ -1034,6 +1206,10 @@ class Terminal(SetupCommands):
                 else:
                     self.say("Yes. Type /picture and what you want to see, like: /picture a red truck by a lake")
                 self.out.line()
+                continue
+            part = None if line.startswith("//") or not parts.available() else parts.asked_for(line)
+            if part:
+                self.part(part)
                 continue
             self.ask(line[2:] if line.startswith("//") else line)
         self.out.line()
