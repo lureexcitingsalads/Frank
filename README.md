@@ -128,6 +128,11 @@ Copy the whole outer folder (e.g. `S:\OLLM`) to the drive and double-click
   - **Answers**: `/library [auto|on|off]`, `/model`, `/deep`, `/think`, `/strict`,
     `/sources [n]`, `/thoughts [on|off]` (the thinking on screen as it happens), `/remember <fact>`, `/memory`,
     `/gaps` (what your sources didn't cover, and pages found since for you to keep or drop),
+    `/bad [what was wrong]` after an answer you don't like, then `/improve`: Frank works out what went wrong, writes one
+    instruction for itself, tests it (answers before and after, a similar question, and questions whose facts must stay
+    right) and shows you. Nothing changes until you say yes, and `/improve undo` takes it back. An instruction only goes
+    along with the kind of question you complained about. It takes 5 to 10 minutes; with `/autopilot on` Frank does it
+    overnight. A wrong fact goes to `/gaps` instead. `/improve list` shows it all,
     `/picture <what>` (draws it on this PC in about half a minute, saves it in `Pictures` and opens it;
     `-wide`, `-tall` or `-small` first for another size, `/picture again` for a new version; "draw me a
     picture of…" works too). They look real but aren't accurate: no wiring or parts diagrams. Optional:

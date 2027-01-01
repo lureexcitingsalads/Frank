@@ -94,6 +94,8 @@ def rename(chat_id: str, title: str) -> bool:
 def delete(chat_id: str) -> bool:
     try:
         _path(chat_id).unlink()
+        from . import improve  # imports half of Frank, so only when needed
+        improve.forget_chat(chat_id)
         return True
     except (OSError, ValueError):
         return False

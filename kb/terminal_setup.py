@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import finder, packs as packs_mod, qr, settings
+from . import finder, improve, packs as packs_mod, qr, settings
 
 ACCENT, DIM, BOLD, RED, GREEN, YELLOW = "38;5;173", "2", "1", "31", "32", "33"
 MARK = {"ok": ("✓", GREEN), "warn": ("!", YELLOW), "fail": ("✗", RED)}
@@ -546,6 +546,137 @@ class SetupCommands:
             for x in waiting[-15:]:
                 self.say(f"  {x['q'][:100]}")
         self.dim(("/gaps keep <n> or all · /gaps drop <n> · " if found else "") + "/gaps now looks them up · /gaps add <question>")
+
+    # -- getting better (kb/improve.py) ---------------------------------------------------------------
+    def weak_spot(self, why: str, by: str = "you") -> bool:
+        """Note the last answer in this chat as a weak spot."""
+        msgs = self.chat["messages"]
+        at = next((i for i in range(len(msgs) - 1, 0, -1) if msgs[i]["role"] == "assistant" and msgs[i - 1]["role"] == "user"), 0)
+        if not at:
+            return False
+        improve.note(msgs[at - 1]["content"], msgs[at]["content"], why, msgs[:at - 1], self.chat.get("id"), by)
+        return True
+
+    def bad(self, arg: str):
+        if not self.weak_spot(arg):
+            return self.dim("There's no answer in this chat yet. After one you don't like: /bad and, if you want, what was wrong.")
+        self.dim("Noted. /improve works on it now (several minutes); with /autopilot on, Frank does it overnight."
+                 + ("" if arg else " Saying what was wrong helps a lot, like: /bad too long, I only wanted the steps"))
+
+    def improve(self, arg: str):
+        """Find what went wrong, test an instruction against it, and ask. Nothing changes without a yes."""
+        word, _, rest = arg.partition(" ")
+        word = word.lower()
+        d = improve.load()
+        if word == "list":
+            return self._improve_list(d)
+        if word == "undo":
+            gone = improve.undo(int(rest) if rest.strip().isdigit() else None)
+            return self.dim(f"Taken back: {gone}" if gone else "There's no such instruction. /improve list shows them.")
+        if word == "drop":
+            n = int(rest) if rest.strip().isdigit() else 0
+            if not 1 <= n <= len(d["spots"]):
+                return self.dim("Which one? /improve list shows the numbers, then: /improve drop 1")
+            improve.drop(d["spots"][n - 1]["id"])
+            return self.dim("Dropped.")
+        if word:
+            return self.dim("/improve · /improve list · /improve undo <n> · /improve drop <n>")
+        if not d["spots"] and not d["proposal"]:
+            return self.dim("No weak spots noted. After an answer you don't like, type /bad and what was wrong with it.")
+        got = {"state": "proposal", **d["proposal"]} if d["proposal"] else self._improve_run()
+        if not got:
+            return
+        if got["state"] == "proposal":
+            return self._improve_ask(got)
+        self.out.line()
+        if got.get("cause"):
+            self.say(f"What went wrong: {got['cause']}")
+        if got["state"] == "knowledge":
+            self.say("An instruction can't fix that: Frank was missing a fact, or had it wrong.")
+            for q in got["questions"]:
+                self.api("/api/research", {"action": "add", "q": q})
+            for spot in got["spots"]:
+                improve.drop(spot)
+            return self.dim("It's on the /gaps list instead, so Frank looks for a source.")
+        if got["state"] == "full":
+            return self.say(f"Frank already has {improve.MAX_LESSONS} instructions, and more would get in each other's way. "
+                            "/improve list shows them; take one back with /improve undo <n>.")
+        if got["state"] == "failed":
+            return self.say("Nothing Frank tried clearly helped, so nothing is changed. It stays on the list.")
+        self.say("Frank found nothing an instruction would fix, so nothing is changed.")
+        self.dim("It stays on the list. /bad with what was wrong may help; /improve drop <n> removes it.")
+
+    def _improve_run(self) -> dict | None:
+        self.out.line()
+        self.dim("Looking for what went wrong, then testing a fix. This takes several minutes.")
+        try:
+            def work(tell, stopped):
+                thinking = self.live_thoughts()
+                frank = improve.Frank(self.base, self.model, stopped, tell, thinking.feed if self.show_thoughts else None,
+                                      lambda: thinking.end("Working on it…"),
+                                      {"think": self.think, "strict": self.strict})
+
+                def say(text):
+                    self.spin.stop()
+                    self.say(text)
+                    self.spin.start("Testing it…")
+                return improve.run(frank, tell, say)
+            return self.with_progress("Working out what went wrong…", work)
+        except (improve.Stopped, KeyboardInterrupt):
+            self.dim("Stopped. Nothing is changed, and the list is as it was.")
+        except (OSError, ValueError) as e:
+            self.say(f"That didn't work: {str(e).rstrip('.')}.", RED)
+        return None
+
+    def _improve_ask(self, p: dict):
+        r = p["result"]
+        self.out.line()
+        self.say("What went wrong", BOLD)
+        self.say(f"  {p['cause'] or 'Frank could not say.'}")
+        self.say("New instruction for Frank", BOLD)
+        self.say(f"  {p['instruction']}")
+        self.dim(f"Only for {improve.KINDS[p['kind']]}. Everything else stays exactly as it is.")
+        s = max(r["samples"], key=lambda x: x["vote"])
+        self.say("For example", BOLD)
+        self.say(f"  {s['question'][:300]}")
+        for name, text in (("Before", s["before"]), ("After", s["after"])):
+            self.out.line()
+            self.say(f"{name} · {len(text.split())} words", BOLD)
+            self.answer_text(text if len(text) <= 1800 else text[:1800].rstrip() + " …")
+        self.out.line()
+        self.say("Tests", BOLD)
+        tries = r["better"] + r["worse"] + r["same"]
+        self.say(f"  Answers you didn't like: better in {r['better']} of {tries} tries"
+                 + (f", worse in {r['worse']}" if r["worse"] else "") + (f", no real difference in {r['same']}" if r["same"] else "")
+                 + ". Frank judged that itself, so go by what you see above.")
+        if alike := r.get("similar"):
+            self.say(f"  A similar question ({alike['question'][:90]}): better in {alike['better']} of {alike['tries']}.")
+        change = "" if not r["length"] or 0.85 <= r["length"] <= 1.15 else \
+            f", and about {abs(round(100 * (r['length'] - 1)))}% {'shorter' if r['length'] < 1 else 'longer'}"
+        if r["checked"]:
+            self.say(f"  Other questions of this kind: {r['checked']} of {r['checked']} still right{change}.")
+        if self.confirm("Use this from now on? (y/n) "):
+            improve.accept()
+            self.dim("Done. It counts from the next answer. /improve undo takes it back.")
+        else:
+            improve.decline()
+            self.dim("Not used. Frank will try something else next time; /improve drop <n> takes the answer off the list.")
+
+    def _improve_list(self, d: dict):
+        self.out.line()
+        if d["proposal"]:
+            self.say("An improvement is waiting for your yes: /improve", BOLD)
+        if d["lessons"]:
+            self.say("Instructions you said yes to", BOLD)
+            for n, x in enumerate(d["lessons"], 1):
+                self.row(n, x["text"], f"for {improve.KINDS.get(x.get('kind'), '')}, {x['time'][:10]}")
+        if d["spots"]:
+            self.say("Weak spots still to work on", BOLD)
+            for n, s in enumerate(d["spots"], 1):
+                self.row(n, s["question"][:80], (s["why"] or "marked as bad")[:80] + (" · tried, no fix yet" if s.get("tried") else ""))
+        if not d["lessons"] and not d["spots"]:
+            return self.dim("Nothing yet. After an answer you don't like, type /bad and what was wrong with it.")
+        self.dim("/improve works on the next one · /improve undo <n> takes an instruction back · /improve drop <n> forgets a weak spot")
 
     def memory(self, arg: str):
         words = arg.split()

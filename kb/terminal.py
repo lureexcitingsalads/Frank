@@ -20,7 +20,7 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from . import chats, parts, picture, router, settings
+from . import chats, improve, parts, picture, router, settings
 from .terminal_setup import SetupCommands, dropped
 
 # -- colours -----------------------------------------------------------------------------------------
@@ -291,6 +291,8 @@ COMMANDS = [
     ("thoughts", "[on|off]", "show the thinking as it happens: on / off; alone: what it thought last", "Answers"),
     ("remember", "<fact>", "save a fact to Frank's memory", "Answers"),
     ("memory", "", "what Frank remembers; /memory forget <n>", "Answers"),
+    ("bad", "[what was wrong]", "the last answer wasn't good: Frank notes it and works on it with /improve or overnight", "Answers"),
+    ("improve", "[list|undo]", "Frank finds what went wrong, tests a fix and shows you before and after; you say yes or no", "Answers"),
     ("gaps", "[now|add ...]", "what Frank couldn't find sources for, and pages found since; keep or drop them", "Answers"),
     ("picture", "<what>", "draw a picture; start with -wide, -tall or -small for another size; again: a new version",
      "Answers"),
@@ -446,6 +448,7 @@ class Terminal(SetupCommands):
         self.last_made: Path | None = None
         self.spin = Spinner(self.out)
         self.last_part: tuple[str, str] | None = None  # what was asked for, its design
+        self.complained = False   # this message was a complaint about the last answer
         self.private = False      # /private: nothing is saved, and it is wiped when it ends
         self.private_web = True
         s = settings.load()
@@ -585,6 +588,8 @@ class Terminal(SetupCommands):
         spin = Spinner(self.out)
         spin.start("Working on it…")
         text, hits, info, done, thoughts = "", [], {}, {}, ""
+        # "That's not what I asked": the answer before this one goes on the list (kb/improve.py).
+        self.complained = not self.private and not deep and improve.complaint(question) and self.weak_spot(question, "chat")
         think_from = None
         renderer = None
         failed = stopped = False
@@ -675,6 +680,9 @@ class Terminal(SetupCommands):
                                   {"role": "assistant", "content": text + ("\n\n(stopped)" if stopped else ""),
                                    "sources": hits, "meta": meta}]
         self.save()
+        if self.complained:
+            self.complained = False
+            self.dim("Your complaint is noted as a weak spot. /improve works on it, /improve list shows them.")
 
     def mark(self) -> str:
         """Where an answer starts: a small accent diamond in the margin."""
@@ -718,7 +726,7 @@ class Terminal(SetupCommands):
         cmd = matches[0]
         if cmd == "quit":
             return False
-        if self.private and (cmd in ("remember", "rename") or cmd == "gaps" and arg):
+        if self.private and (cmd in ("remember", "rename", "bad", "improve") or cmd == "gaps" and arg):
             self.dim("Private chat: that would be saved, so nothing was done.")
         elif cmd == "help":
             self.help()
@@ -823,6 +831,10 @@ class Terminal(SetupCommands):
             self.memory(arg)
         elif cmd == "gaps":
             self.gaps(arg)
+        elif cmd == "bad":
+            self.bad(arg)
+        elif cmd == "improve":
+            self.improve(arg)
         elif cmd == "picture":
             self.picture(arg)
         elif cmd == "part":
@@ -931,6 +943,15 @@ class Terminal(SetupCommands):
             return self._design(req, live, asked, tell, stopped, thoughts)
         finally:
             live.end()
+
+    def live_thoughts(self) -> Thoughts:
+        return Thoughts(self.out, self.spin)
+
+    def answer_text(self, text: str):
+        """An answer in the usual layout, outside the chat itself."""
+        r = Renderer(self.out)
+        r.feed(text)
+        r.finish()
 
     def _design(self, req, live: Thoughts, asked: list[dict], tell, stopped, thoughts: list[str]) -> str:
         reply, event = "", ""
@@ -1158,6 +1179,8 @@ class Terminal(SetupCommands):
             self.out.line()
             title = recent[0]["title"] if len(recent[0]["title"]) <= 40 else recent[0]["title"][:39] + "…"
             self.dim(f"Last chat: “{title}” · {when(recent[0]['updated'])} · /resume")
+        if improve.load()["proposal"]:
+            self.dim("Frank worked out how to do something better: /improve shows it and asks you.")
         self.wait_for_model()
         interrupts = 0
         self.job_notices()

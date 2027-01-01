@@ -88,6 +88,8 @@ def record_feedback(question: str, answer: str, rating: str, packs: list[str], n
                             "answer": answer[:4000], "packs": packs, "note": note}, ensure_ascii=False) + "\n")
     if rating == "down":
         add_test(question, topic="from 👎")
+        from . import improve
+        improve.note(question, answer, note, by="page")
 
 
 # -- grading ----------------------------------------------------------------------

@@ -32,7 +32,8 @@ SAVED = "Saved from the web"
 UPLOADS = "From the chat"
 
 _TO_DATA = ["frank-settings.json", "offlm-settings.json", "frank-memory.sqlite3", "frank-memory.sqlite3-wal",
-            "frank-memory.sqlite3-shm", "frank-feedback.jsonl", "frank-tests.json", "evals", "ocr-cache", "autopilot"]
+            "frank-memory.sqlite3-shm", "frank-feedback.jsonl", "frank-tests.json", "frank-improve.json",
+            "evals", "ocr-cache", "autopilot"]
 _STARTERS = {"mechanical-starter", "programming-starter"}  # shipped with Frank, stay in Program\Frank\packs-src
 
 

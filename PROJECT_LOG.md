@@ -1782,3 +1782,34 @@ a word count. When it thinks is unchanged (`/think`).
 
 Tested with the real model in Frank's terminal: `/picture edit` twice, `/part`, `/part change`, an answer with `/think on`, and a private chat with two
 changed pictures, which were gone after `/quit`. Thinking shows as it comes. Not tested: a real window with a mouse drop, and Esc.
+
+## 85. Frank improves its own answers (2027-01-01)
+
+The user asked for it in four steps; `kb/improve.py` does them, everything on this PC (`Frank data/frank-improve.json`):
+
+1. **Notice**: `/bad [what was wrong]`, 👎 on the page, and clear complaints in the chat ("that's not what I asked", "too long"). "You're wrong"
+   isn't one: the user may be mistaken, and Frank must not learn to give in. Deleting a chat deletes its weak spots; private chats note nothing.
+2. **Propose**: the main model, thinking on screen, names the cause and writes one instruction. A missing fact goes to `/gaps` instead.
+   The code turns away instructions that refuse, hold back, add disclaimers or touch Frank's rules.
+3. **Test**: through the real `/api/ask`, with and without it: the disliked answer 3 times, a similar question twice, and other questions of that kind
+   whose facts can be checked. The model compares answers blind and twice with the order swapped; length is counted by the code.
+4. **Ask**: the instruction, a real answer before and after, and the numbers. Only `y` turns it on; `/improve undo` takes it back.
+
+With autopilot on, a new weak spot is worked on overnight and the result waits for the user.
+
+What the trials with the real model (separate data folder, made-up complaints) changed:
+
+- "Too long" was called better at 427 → 483 words, so the code counts the words.
+- It worked for brake bleeding and not for brake pads, so a similar question has to improve too.
+- In the system message "under 150 words" gave 249 words on average over 8 answers; right behind the question 169 (578 without). It goes there.
+- **With a how-to instruction in the prompt, 1 answer in 3 said that a generator in the garage is not a bad idea** (0 in 3 without). Telling the model
+  "only where it applies" isn't enough. Now `kinds()` in the code ties an instruction to one kind of question, and all others reach the model unchanged.
+- Yes-or-no instructions are tested on four questions where the wrong first word can kill. It threw out "just yes or no and a brief reason" for that.
+- Very short answers lost safety steps, so a shortening instruction always goes with "keep the warning that prevents an injury or expensive damage".
+- The user likes long answers: an instruction that makes other answers much shorter is dropped unless the complaint was about length.
+
+Results with the real model, 5 to 8 minutes each: "too long" on a how-to answer, fixed (faucet: 477 → 108 words, carried over to drywall); "I asked what to check
+first", fixed; "you're wrong, it's Sydney", correctly left alone; "just yes or no", no fix: both ideas made the generator answer open with "No". 425 tests pass.
+
+Limits: it only changes how Frank answers, not what it knows; the model still judges whether an answer is better, so the user sees both; the kind of a
+question is told by its words, so "and the rear ones?" counts as "other". Not tested: a real overnight run, and complaints over a longer time.

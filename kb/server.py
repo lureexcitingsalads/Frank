@@ -40,7 +40,7 @@ import html as htmllib
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import ask as ask_mod
-from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, parts, picture, retrieve, router, settings, updater, web
+from . import autopilot, ocr, calc, doctor, embed, evaluate, facts, fresh, gaps, improve, research, library, memory as memory_mod, memory_use, route, safety, tailscale, llm, ollama_api, packs as packs_mod, parts, picture, retrieve, router, settings, updater, web
 from .zimserve import ZimShelf
 from . import chats, meaning, night
 from .store import Hit
@@ -683,9 +683,24 @@ class App:
                                   "questions": [x["q"] for x in r["results"]]})
                 return True, f"{s_['passed']} of {s_['tests']} gap question(s) now pass"
             self.builder.enqueue_task("task:autopilot-retest", "Autopilot: re-ask the gap questions", check, yields=True)
+        # 4. answers you didn't like: work out an instruction that helps and test it. It waits for your yes.
+        if improve.waiting():
+            self.builder.enqueue_task("task:improve", "Improving answers you marked as bad", self._improve_job, yields=True)
         parts = ([f"downloaded {len(got)} of {len(items)}"] if items else ["nothing to download"]) + \
                 ([f"{len(new)} new build(s) queued"] if new else [])
         return True, "; ".join(parts).capitalize()
+
+    def _improve_job(self, log) -> tuple[bool, str]:
+        since = self.last_question_at
+        busy = lambda: self.builder.cancelled() or self.last_question_at != since
+        host = "127.0.0.1" if self.host in ("", "0.0.0.0", "::") else self.host
+        try:
+            got = improve.run(improve.Frank(f"http://{host}:{self.port}", self.working_model(), busy), log, log)
+        except improve.Stopped:
+            return False, "Stepped aside because you're using Frank."
+        if got["state"] == "proposal":
+            return True, "Frank has an improvement to show you: /improve"
+        return True, "No improvement found this time. /improve list shows what is still open."
 
     def autopilot_state(self) -> dict:
         roots = self._library_roots()
@@ -1769,7 +1784,7 @@ def make_handler(app: App, password: str | None = None):
                 self._json({"error": "not found"}, 404)
 
         def _design(self, req: dict):
-            """Ask the main model for a part's design (kb/parts.py). Nothing about it is written down here."""
+            """Ask the main model for a part's design (kb/parts.py) or about a weak spot (kb/improve.py). Nothing is written down here."""
             asked = [{"role": m["role"], "content": m["content"]} for m in req.get("messages") or []
                      if isinstance(m, dict) and m.get("role") in ("system", "user", "assistant")
                      and isinstance(m.get("content"), str)]
@@ -1783,7 +1798,8 @@ def make_handler(app: App, password: str | None = None):
             def send(event: str, data):
                 self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
                 self.wfile.flush()
-            app.last_question_at = time.time()
+            if req.get("trial") is not True:  # Frank's own overnight work isn't the user at the PC
+                app.last_question_at = time.time()
             model = req.get("model") or app.model
             try:
                 if app.make_room(model):
@@ -1806,7 +1822,7 @@ def make_handler(app: App, password: str | None = None):
             if path == "/api/upload":
                 return self._upload()
             if path not in ("/api/ask", "/api/library", "/api/setup", "/api/health", "/api/eval", "/api/feedback",
-                            "/api/memory", "/api/research", "/api/autopilot", "/api/chats", "/api/part"):
+                            "/api/memory", "/api/research", "/api/autopilot", "/api/chats", "/api/part", "/api/improve"):
                 return self._json({"error": "not found"}, 404)
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -1920,16 +1936,21 @@ def make_handler(app: App, password: str | None = None):
                     return self._json({"error": "Do this on the PC running Frank."}, 403)
                 body, status = app.doctor_fix(req)
                 return self._json(body, status)
-            if path == "/api/part":
+            if path in ("/api/part", "/api/improve"):
                 if not self._local():
-                    return self._json({"error": "Parts are designed on the computer running Frank."}, 403)
+                    return self._json({"error": "This is done on the computer running Frank."}, 403)
                 return self._design(req)
             # A private chat (/private): the answer is made as usual and nothing about it is written down.
             private = req.get("private") is True
+            # Frank testing an instruction on itself (kb/improve.py): with the ones it names, not the approved ones.
+            trial = private and req.get("trial") is True and self._local()
+            lessons = ([str(t)[:600] for t in req.get("lessons") or []][:improve.MAX_LESSONS + 1] if trial else None)
+            seed = req.get("seed") if trial and isinstance(req.get("seed"), int) else None
             use_web = web.enabled() and not (private and req.get("web") is False)
             question = str(req.get("question", "")).strip()
             if not question:
                 return self._json({"error": "empty question"}, 400)
+            lessons = improve.lessons(question) if lessons is None else lessons
             # The model's context is ~8k tokens: 5 exchanges; 3 in strict mode, where sources take more room.
             keep = 6 if req.get("strict") is True else 10
             raw_history = req.get("history", []) if isinstance(req.get("history"), list) else []
@@ -1948,7 +1969,8 @@ def make_handler(app: App, password: str | None = None):
 
             started = time.monotonic()
             ms = lambda: round((time.monotonic() - started) * 1000)
-            app.last_question_at = time.time()  # overnight work steps aside while you use Frank
+            if not trial:
+                app.last_question_at = time.time()  # overnight work steps aside while you use Frank
             try:
                 model = req.get("model") or app.model
                 deep = req.get("deep") is True
@@ -2082,7 +2104,7 @@ def make_handler(app: App, password: str | None = None):
                                                   self_question=info.get("self", False),
                                                   urgent=info.get("urgent", False),
                                                   memories=memories, deep=deep, careful=careful, library=backed,
-                                                  model_first=not careful, past_chats=past, gap=gap,
+                                                  model_first=not careful, past_chats=past, gap=gap, lessons=lessons,
                                                   tools=tuple(t["function"]["name"] for t in tools))
                 if app.make_room(model):
                     send("loading", {"model": model, "deep": deep})
@@ -2132,7 +2154,7 @@ def make_handler(app: App, password: str | None = None):
                         if notes.strip():
                             messages = ask_mod.with_check(messages, notes)
                     for part, piece in llm.chat_with_tools(messages, tools, run_tool, model=use_model, base_url=app.url,
-                                                           think=think, temperature=0.2 if careful else None):
+                                                           think=think, temperature=0.2 if careful else None, seed=seed):
                         if part == "think":
                             if "thinking_from" not in timings:
                                 timings["thinking_from"] = ms()

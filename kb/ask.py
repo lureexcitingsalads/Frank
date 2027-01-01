@@ -119,6 +119,14 @@ CALCULATE = """ARITHMETIC: never work out a number in your head. Use the calcula
 
 SEARCH = """SEARCH: if the answer depends on a fact you aren't sure of, use the search tool before you answer. Don't guess, and don't say you can't look things up."""
 
+# Instructions Frank proposed after answers the user didn't like, tested, and approved by the user (kb/improve.py).
+# They go right behind the question: among the rules in the system message, "under 150 words" gave 249 words on average; here 169.
+# kb/improve.py picks the ones for this kind of question; the others never see them.
+LESSONS = "(How I want this answered; don't mention it:"
+# Brake bleeding in 59 words had lost what keeps the user and the car safe.
+KEEP = "- However short, keep the warning that prevents an injury or expensive damage."
+_SHORT = re.compile(r"\b(short|brief|concise|words|sentences?|lines?|only the)\b", re.I)
+
 NO_LIBRARY = """NO LIBRARY: the user switched the library off for this chat, so there are no sources. Answer from your own knowledge and reasoning, honestly: say when you're unsure or the answer may be out of date. Don't use citation numbers. For exact numbers someone's safety depends on (doses, ratings, canning times), say to check a reliable source or ask with the library on."""
 
 
@@ -153,7 +161,7 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
                    about: str | None = None, self_question: bool = False, urgent: bool = False,
                    memories: list[dict] | None = None, deep: bool = False,
                    careful: bool = True, library: bool = True, model_first: bool = False,
-                   past_chats: str = "", tools: tuple = (), gap: bool = False) -> list[dict]:
+                   past_chats: str = "", tools: tuple = (), gap: bool = False, lessons: list[str] = ()) -> list[dict]:
     """``model_first`` (Frank's default): the model answers as itself with the passages after the
     question as backup reference. Otherwise library first: ``careful`` = sources only (strict mode on
     safety topics), else OPEN_EVIDENCE (own knowledge allowed, uncited)."""
@@ -173,13 +181,15 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
         if name in tools:
             today += "\n\n" + rule
     memory_context = memory_mod.format_context(memories or [])
+    asked = question + ("\n\n" + LESSONS + "\n" + "\n".join(f"- {t}" for t in lessons)
+                        + ("\n" + KEEP if _SHORT.search(" ".join(lessons)) else "") + ")" if lessons else "")
     if model_first and not careful and not self_question:
         system = (MODEL_FIRST_PROMPT if hits else MODEL_ALONE_PROMPT) + today + ("" if library else f"\n\n{NO_LIBRARY}") \
             + (f"\n\n{DEEP_RULES}" if deep else "") \
             + (f"\n\n{memory_context}" if memory_context else "") \
             + (f"\n\n{past_chats}" if past_chats else "")
         return [{"role": "system", "content": system}, *(history or []),
-                {"role": "user", "content": question + (_reference(hits) if library else "")}]
+                {"role": "user", "content": asked + (_reference(hits) if library else "")}]
     if not library:
         careful = urgent = False
     system = _PROMPT.replace("{evidence}", CAREFUL_EVIDENCE if careful or urgent else OPEN_EVIDENCE) \
@@ -193,14 +203,14 @@ def build_messages(question: str, hits: list[Hit], history: list[dict] | None = 
     if self_question:
         user = (f"This question is about you, Frank. Answer it from ABOUT YOU; the sources below are "
                 f"Frank's manual, cite them only for how-to steps.\n\nSOURCES:\n\n{format_sources(hits)}"
-                f"\n\nQUESTION: {question}")
+                f"\n\nQUESTION: {asked}")
         return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": user}]
     if not library:
-        return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": question}]
+        return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": asked}]
     user = (
-        f"SOURCES:\n\n{format_sources(hits)}\n\nQUESTION: {question}"
+        f"SOURCES:\n\n{format_sources(hits)}\n\nQUESTION: {asked}"
         if hits
-        else f"(No matching sources were found in the installed packs.)\n\nQUESTION: {question}"
+        else f"(No matching sources were found in the installed packs.)\n\nQUESTION: {asked}"
     )
     return [{"role": "system", "content": system}, *(history or []), {"role": "user", "content": user}]
 
