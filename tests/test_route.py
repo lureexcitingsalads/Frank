@@ -119,6 +119,38 @@ class AnswerTests(base.AskDefaultsTests):
         self.assertEqual(sent["messages"][-1], {"role": "tool", "tool_call_id": "c1", "content": "1517"})
         self.assertIn("the model's own knowledge \\u00b7 calculator", self.reply)
 
+    def written(self, *turns, tools=("search",)):
+        """What is shown, and what was asked of the model, when it writes these texts."""
+        turns, sent, ran = list(turns), [], []
+
+        def parts(messages, tools=None, calls=None, **kw):
+            sent.append((messages, tools))
+            for piece in turns.pop(0):
+                yield "text", piece
+        with patch.object(llm, "chat_parts", parts):
+            out = "".join(p for _, p in llm.chat_with_tools([{"role": "user", "content": "q"}], [{"function": {"name": t}} for t in tools],
+                                                            lambda n, a: ran.append((n, a)) or "nothing", model="m"))
+        return out, sent, ran
+
+    CALL = ["<tool", "_call>\n<function=search>\n<parameter=query>\nfridge kWh\n", "</parameter>\n</function>\n</tool_call>"]
+
+    def test_a_search_written_as_text_is_run_and_never_shown(self):
+        out, _, ran = self.written(["Let me look. ", *self.CALL], ["453 kWh."])
+        self.assertEqual(out.split(), "Let me look. 453 kWh.".split())
+        self.assertEqual(ran, [("search", {"query": "fridge kWh"})])
+
+    def test_after_the_last_search_he_answers(self):
+        """Six searches, and the seventh was shown as the answer."""
+        out, sent, ran = self.written(*[self.CALL] * 7, ["I didn't find it."])
+        self.assertEqual((out, len(ran)), ("I didn't find it.", llm.MAX_ROUNDS))
+        self.assertIsNone(sent[6][1])
+        self.assertIn(llm.NO_MORE, sent[6][0][-1]["content"])
+        self.assertEqual(self.written(*[self.CALL] * 8)[0], llm.NOT_FOUND)
+
+    def test_text_that_only_looks_like_a_call_is_shown(self):
+        for text in ("a < b and <tool", "```\n<tool_call>\n<function=search>\n```", "<tool_call> is a tag"):
+            self.assertEqual(self.written([c for c in text])[0], text)
+
     def test_thinks_first_only_when_asked_to(self):
         self.assertEqual(self.ask(question="Thanks, that worked!").get("reasoning_effort", "none"), "none")
         self.assertEqual(self.ask(question="What relieves pain?").get("reasoning_effort", "none"), "none")

@@ -1927,3 +1927,9 @@ Limits: the model that judges is the model that answers. It let a Mercedes page 
   three ways (thinking first; quick; quick without the rewording step) and scores them: wanted and forbidden phrases, and for Python the function is run on
   known cases, but only if it does nothing but sums and text. Own data folder, no web, stops when Frank is opened, carries on where it stopped.
 - The score is a first sieve: phrases can't judge a whole answer, so the ones marked wrong, and a sample of the rest, still need reading.
+
+## 97. A search shown as the answer (2027-01-02)
+
+- **Fixed: "<tool_call> <function=search>..." as the whole answer**, 2 of 39 offline questions. After six searches the tools are taken away, he wasn't told, and wrote the
+  next search as text. Now he is told it was the last one and to answer with what he has; a search written as text is run while searches are left, and never shown.
+  Covered by tests; not yet tried again with the real model.

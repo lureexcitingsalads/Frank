@@ -145,14 +145,37 @@ def chat_with_tools(messages: list[dict], tools: list[dict], run, **kw) -> Itera
     """chat_parts, and when the model calls a tool: ``run(name, arguments)`` -> text, then it goes on.
     Text it wrote before a call stays part of the answer."""
     messages = list(messages)
+    names = {t["function"]["name"] for t in tools or []}
     for round_ in range(MAX_ROUNDS + 1):
         calls: list = []
-        said, thought = [], []
-        # The last round has no tools, so it has to answer.
-        for kind, piece in chat_parts(messages, tools=tools if round_ < MAX_ROUNDS else None, calls=calls, **kw):
-            (thought if kind == "think" else said).append(piece)
-            yield kind, piece
-        if not calls or round_ == MAX_ROUNDS:
+        said, thought, written = [], [], _WrittenCalls(names)
+        last = round_ == MAX_ROUNDS  # has no tools, so it has to answer, and is told so
+        if last:
+            messages[-1] = {**messages[-1], "content": f"{messages[-1]['content']}\n\n{NO_MORE}"}
+        for kind, piece in chat_parts(messages, tools=None if last else tools, calls=calls, **kw):
+            if kind == "think":
+                thought.append(piece)
+                yield kind, piece
+            elif piece := written.feed(piece):
+                said.append(piece)
+                yield kind, piece
+        asked, rest = written.end()
+        if rest:
+            said.append(rest)
+            yield "text", rest
+        if last and asked and not "".join(said).strip():  # it still wants to search: once more, without thinking
+            written = _WrittenCalls(names)
+            for kind, piece in chat_parts(messages, calls=[], **{**kw, "think": False}):
+                if kind == "text" and (piece := written.feed(piece)):
+                    said.append(piece)
+                    yield kind, piece
+            if rest := written.end()[1]:
+                said.append(rest)
+                yield "text", rest
+            if not "".join(said).strip():
+                yield "text", NOT_FOUND
+        calls += [[f"written_{round_}_{i}", n, a] for i, (n, a) in enumerate(asked)]
+        if not calls or last:
             return
         turn = {"role": "assistant", "content": "".join(said), "tool_calls": [
             {"id": i, "type": "function", "function": {"name": n, "arguments": a or "{}"}} for i, n, a in calls]}
@@ -168,6 +191,46 @@ def chat_with_tools(messages: list[dict], tools: list[dict], run, **kw) -> Itera
             messages.append({"role": "tool", "tool_call_id": i, "content": result})
         if said and not said[-1].endswith("\n"):
             yield "text", "\n\n"
+
+
+NO_MORE = ("That was the last look-up; no tool works any more. Answer the question now from what you found and what you know. "
+           "If you didn't find the fact that was asked for, say so plainly.")
+NOT_FOUND = "I searched several times and didn't find this, and I don't know it for sure myself."
+
+
+class _WrittenCalls:
+    """A tool call the model writes out as text. Without tools the server doesn't recognise it, and after six searches
+    "<tool_call><function=search>..." was shown as the answer. It is held back, and run if there are still tools."""
+    MARK = "<tool_call>"
+
+    def __init__(self, names):
+        self.names, self.buf, self.shown, self.holding = names, "", "", False
+
+    def feed(self, piece: str) -> str:
+        """What can be shown already."""
+        self.buf += piece
+        if self.holding or not self.names:
+            out = "" if self.holding else self.buf
+            self.buf = self.buf if self.holding else ""
+            return out
+        at = self.buf.find(self.MARK)
+        if at >= 0 and (self.shown + self.buf[:at]).count("```") % 2 == 0:  # in a code block it is an example
+            self.holding = True
+        else:
+            at = next((len(self.buf) - n for n in range(len(self.MARK) - 1, 0, -1) if self.buf.endswith(self.MARK[:n])), len(self.buf))
+        out, self.buf = self.buf[:at], self.buf[at:]
+        self.shown += out
+        return out
+
+    def end(self) -> tuple[list[tuple[str, str]], str]:
+        """([(tool, arguments)], text that was held back but is no call)"""
+        found = []
+        for name, inside in re.findall(r"<function=(\w+)>(.*?)(?:</function>|</tool_call>|$)", self.buf, re.S) if self.holding else ():
+            if name in self.names:
+                args = re.findall(r"<parameter=(\w+)>\s*(.*?)\s*(?:</parameter>|$)", inside, re.S)
+                found.append((name, json.dumps(dict(args))))
+        rest, self.buf = "" if found else self.buf, ""
+        return found, rest
 
 
 class Circles:
